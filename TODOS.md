@@ -2,12 +2,9 @@
 
 ## P2 — Ship soon
 
-### E2E tests for demo happy path
-**What:** Playwright test that opens /demo, clicks a suggested prompt, waits for a response, and asserts (a) a message appears and (b) at least one tool call appears in the trace panel.
-**Why:** Ship-confidence test — the one you'd want passing before sharing with the AI Minister's chief of staff.
-**Context:** No test framework is installed. Install Playwright, configure it to run against `localhost:3000`, and write the happy-path test for each of the three modes (BBC, Justice, Planning).
-**Effort:** M (human: ~1 day) → S with CC (~15 min)
-**Depends on:** /demo page being shipped
+### E2E tests for the Justice and Planning modes
+**What:** `e2e/demo.spec.ts` covers a BBC question end to end with a fake stream. Add the same for Justice and Planning, and assert that a tool call shows in the trace.
+**Effort:** S
 
 ### Live usage counter
 **What:** A counter showing "X questions answered today" on the /demo page, backed by Vercel KV or Upstash Redis. Increment on each successful /api/chat response.
