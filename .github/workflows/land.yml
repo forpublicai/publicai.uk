@@ -1,0 +1,75 @@
+# Lands a reviewed pull request on `next`, the working branch. Never touches `main`.
+#
+# Off unless the repository variable LANDING is set to `on` (Settings, Secrets and variables,
+# Actions, Variables). Set it to anything else to stop landing at once.
+#
+# A pull request lands only when all of these hold for its latest commit:
+#   - it targets `next`, is not a draft, and comes from a `claude/` branch in this repository
+#   - the CI job `checks` passed
+#   - the commit status `independent-review` is success
+#   - it changes nothing under .github/, so no pull request can loosen this rule and land itself
+#
+# The review status is a matter of trust: anyone who can push can set it. Before turning this on,
+# protect `main`, and create `next` from a `main` that has these workflows.
+name: Land on next
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  status:
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+  actions: write
+
+# One run at a time per commit. A single shared group would drop waiting runs.
+concurrency:
+  group: land-${{ github.event.workflow_run.head_sha || github.event.sha }}
+
+jobs:
+  land:
+    if: vars.LANDING == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.event.sha }}
+    steps:
+      - name: Land if every condition holds
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" | jq -r --arg repo "$REPO" --arg sha "$SHA" '
+            [.[] | select(.state == "open" and (.draft | not) and .base.ref == "next"
+              and .head.repo.full_name == $repo and .head.sha == $sha
+              and (.head.ref | startswith("claude/")))][0].number // empty')
+          [ -n "$pr" ] || { echo "No pull request to land for $SHA."; exit 0; }
+
+          checks=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=checks&filter=latest&app_id=15368" \
+            --jq '[.check_runs[].conclusion] | if length > 0 and all(. == "success") then "ok" else "no" end')
+          review=$(gh api "repos/$REPO/commits/$SHA/status" \
+            --jq 'if any(.statuses[]; .context == "independent-review" and .state == "success") then "ok" else "no" end')
+          echo "PR $pr: checks=$checks review=$review"
+          [ "$checks" = ok ] && [ "$review" = ok ] || exit 0
+
+          # Each read is its own statement, so an API error stops the run instead of landing the change.
+          count=$(gh api "repos/$REPO/pulls/$pr" --jq .changed_files)
+          [ "$count" -lt 3000 ] || { echo "PR $pr is too large to check."; exit 0; }
+          files=$(gh api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.github/' <<<"$files"; then
+            echo "PR $pr changes .github/, so a person has to land it."
+            exit 0
+          fi
+
+          # Read the target again right before landing, in case it was changed to another branch.
+          base=$(gh api "repos/$REPO/pulls/$pr" --jq .base.ref)
+          [ "$base" = next ] || { echo "PR $pr now targets $base."; exit 0; }
+
+          gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=squash -f sha="$SHA"
+          # A merge made with this token starts no workflow by itself, so check `next` explicitly.
+          gh workflow run ci.yml --repo "$REPO" --ref next
