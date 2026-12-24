@@ -8,6 +8,9 @@
 #   - the CI job `checks` passed
 #   - the commit status `independent-review` is success
 #   - it changes nothing under .github/, so no pull request can loosen this rule and land itself
+#
+# The review status is a matter of trust: anyone who can push can set it. Before turning this on,
+# protect `main`, and create `next` from a `main` that has these workflows.
 name: Land on next
 
 on:
@@ -23,8 +26,9 @@ permissions:
   statuses: read
   actions: write
 
+# One run at a time per commit. A single shared group would drop waiting runs.
 concurrency:
-  group: land
+  group: land-${{ github.event.workflow_run.head_sha || github.event.sha }}
 
 jobs:
   land:
@@ -45,18 +49,26 @@ jobs:
               and (.head.ref | startswith("claude/")))][0].number // empty')
           [ -n "$pr" ] || { echo "No pull request to land for $SHA."; exit 0; }
 
-          checks=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=checks&filter=latest" \
+          checks=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=checks&filter=latest&app_id=15368" \
             --jq '[.check_runs[].conclusion] | if length > 0 and all(. == "success") then "ok" else "no" end')
           review=$(gh api "repos/$REPO/commits/$SHA/status" \
             --jq 'if any(.statuses[]; .context == "independent-review" and .state == "success") then "ok" else "no" end')
           echo "PR $pr: checks=$checks review=$review"
           [ "$checks" = ok ] && [ "$review" = ok ] || exit 0
 
-          if gh api --paginate "repos/$REPO/pulls/$pr/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' | grep -q '^\.github/'; then
+          # Each read is its own statement, so an API error stops the run instead of landing the change.
+          count=$(gh api "repos/$REPO/pulls/$pr" --jq .changed_files)
+          [ "$count" -lt 3000 ] || { echo "PR $pr is too large to check."; exit 0; }
+          files=$(gh api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.github/' <<<"$files"; then
             echo "PR $pr changes .github/, so a person has to land it."
             exit 0
           fi
+
+          # Read the target again right before landing, in case it was changed to another branch.
+          base=$(gh api "repos/$REPO/pulls/$pr" --jq .base.ref)
+          [ "$base" = next ] || { echo "PR $pr now targets $base."; exit 0; }
 
           gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=squash -f sha="$SHA"
           # A merge made with this token starts no workflow by itself, so check `next` explicitly.
