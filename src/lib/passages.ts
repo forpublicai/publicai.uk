@@ -1,0 +1,401 @@
+import { CHAT_LIMITS, readBodyText } from "./chat-limits";
+
+// Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
+// one-line description a search gives. News is left alone: only its public feed is used.
+
+export const USER_AGENT = "PublicAI-Demo/1.0 (publicai.uk)";
+
+/** For all the pages of one search together, so a slow page never holds up the answer for longer. */
+const PASSAGES_TIME_MS = 3000;
+/** A law's data starts with a list of changes to it, which alone can pass 100 KB. */
+const PAGE_BYTES = 2_000_000;
+const MAX_REDIRECTS = 3;
+const HOSTS = ["www.gov.uk", "www.legislation.gov.uk"];
+
+/** Every result has one of the two: the passage, or why there is none. */
+export type Passage = { passage: string } | { noPassage: string };
+
+const NO_MATCH = { noPassage: "No part of this page fits the search words." };
+const NOT_READ = { noPassage: "This page could not be read." };
+const TOO_SLOW = { noPassage: "This page took too long to read." };
+const NOT_OPENED = { noPassage: "This page was not opened." };
+
+/** The words of a text that say something about its topic, each in one form for all its endings. */
+export type WordsOf = (text: string) => string[];
+
+// ─── Reading a page ──────────────────────────────────────────────────────────
+
+/** The address to read, always over https, or null when it is not on one of the two sites. */
+function allowedAddress(address: string, base?: string): URL | null {
+  if (!URL.canParse(address, base)) return null;
+  const url = new URL(address, base);
+  // legislation.gov.uk writes its own addresses with http.
+  if (url.protocol === "http:") url.protocol = "https:";
+  const isPlain = url.protocol === "https:" && !url.port && !url.username && !url.password;
+  return isPlain && HOSTS.includes(url.hostname) ? url : null;
+}
+
+/** Follows redirects itself, so that none can lead to another site. */
+async function readPage(address: string, signal: AbortSignal): Promise<string> {
+  let url = allowedAddress(address);
+  for (let hop = 0; url && hop <= MAX_REDIRECTS; hop++) {
+    const res: Response = await fetch(url.href, {
+      headers: { "User-Agent": USER_AGENT },
+      redirect: "manual",
+      // Next.js reads a page to its end to cache it, whatever its size.
+      cache: "no-store",
+      signal,
+    });
+    if (res.status >= 300 && res.status < 400) {
+      void res.body?.cancel().catch(() => {});
+      url = allowedAddress(res.headers.get("location") ?? "", url.href);
+      continue;
+    }
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {});
+      throw new Error(`The page returned ${res.status}`);
+    }
+    const text = await readBodyText(res, PAGE_BYTES);
+    if (text === null) throw new Error("The page is too large");
+    return text;
+  }
+  throw new Error("The page is not on a site that may be read");
+}
+
+// ─── From markup to lines ────────────────────────────────────────────────────
+
+interface Line {
+  text: string;
+  /** For an item of a list or a row of a table, the line that introduces it. */
+  lead?: string;
+}
+
+interface Section {
+  heading: string;
+  /** From 1 to 6 as in HTML, and 0 for the top of a page. Those below belong to the one above. */
+  level: number;
+  /** The heading without the title of its page. */
+  ownHeading: string;
+  lines: Line[];
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", pound: "£", euro: "€", hellip: "…",
+  ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
+};
+
+function decode(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi, (all, dec, hex, name) => {
+    if (name) return ENTITIES[name] ?? all;
+    const code = dec ? Number(dec) : parseInt(hex, 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
+
+const plain = (markup: string) => decode(markup.replace(/<[^<>]*>/g, "")).replace(/\s+/g, " ").trim();
+
+/** Cuts a text at the end of a word, and shows that it goes on. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const kept = text.slice(0, max - 2);
+  const lastSpace = kept.lastIndexOf(" ");
+  return `${kept.slice(0, lastSpace > 0 ? lastSpace : undefined)} …`;
+}
+
+/** Splits HTML into sections at its headings, and each section into paragraphs, items and rows. */
+function htmlSections(html: string, title: string): Section[] {
+  const sections: Section[] = [{ heading: title, ownHeading: title, level: title ? 1 : 0, lines: [] }];
+  let lead: string | undefined;
+  const pieces = html
+    .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/\s+/g, " ")
+    .replace(/<\/t[dh]>\s*(?=<t[dh]\b)/gi, " | ")
+    // A paragraph inside an item or a cell belongs to it.
+    .replace(/(<(?:li|td|th)\b[^>]*>)\s*<p\b[^>]*>/gi, "$1")
+    .split(/(?=<(?:h[1-6]|p|li|tr|div|ul|ol|table|blockquote|dt|dd)\b)|<\/(?:h[1-6]|p|ul|ol|table|div)>|<br\b[^>]*>/i);
+  for (const piece of pieces) {
+    const text = plain(piece);
+    if (!text) continue;
+    const tag = /^<(\w+)/.exec(piece)?.[1].toLowerCase() ?? "";
+    if (/^h[1-6]$/.test(tag)) {
+      const heading = title ? `${title}: ${text}` : text;
+      sections.push({ heading, ownHeading: text, level: Number(tag[1]), lines: [] });
+      lead = undefined;
+    } else if (tag === "li" || tag === "tr") {
+      sections.at(-1)!.lines.push({ text: tag === "li" ? `- ${text}` : text, lead });
+    } else {
+      sections.at(-1)!.lines.push({ text });
+      lead = text;
+    }
+  }
+  return sections.filter((s) => s.lines.length > 0);
+}
+
+/** The lines of one section of a law, each with its number, as in "(1)" or "(a)". */
+function lawLines(xml: string): Line[] {
+  // Before the text comes a list of changes to the law, and after it come notes and other versions.
+  const text = xml.replace(/^[\s\S]*<\/ukm:Metadata>/, "").replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
+  const lines: Line[] = [];
+  let lead: string | undefined;
+  let number = "";
+  const pieces = text
+    .replace(/<(Title|Number|Reference)\b[^>]*>[\s\S]*?<\/\1>|<CommentaryRef\b[^>]*>/g, "")
+    // The section's own number is in its heading.
+    .replace(/(<P1\b[^>]*>\s*)<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/g, "$1")
+    .split(/(<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>)|<\/Text>|(?=<P2\b)/);
+  for (const piece of pieces) {
+    const words = plain(piece ?? "");
+    if (!words) continue;
+    if (piece.startsWith("<Pnumber")) {
+      number += `(${words}) `;
+      continue;
+    }
+    // Numbered with letters or roman figures: a part of the sentence before the list.
+    const isItem = /\([a-z]+\) $/.test(number);
+    lines.push({ text: number + words, lead: isItem ? lead : undefined });
+    if (!isItem) lead = number + words;
+    number = "";
+  }
+  return lines;
+}
+
+// ─── Choosing the passage ────────────────────────────────────────────────────
+
+/** How much each word tells the texts apart: one that is in all of them says little. */
+function weigh(words: string[], texts: Set<string>[]): Map<string, number> {
+  return new Map(
+    words.map((w) => [w, Math.log(1 + texts.length / Math.max(1, texts.filter((t) => t.has(w)).length))])
+  );
+}
+
+/** Half the words asked for, so that one shared word among many is not taken for an answer. */
+const enough = (words: string[]) => Math.max(1, Math.ceil(words.length / 2));
+
+/** What is asked beyond the page's own title, or all of it when the title says it all. */
+function beyondTitle(words: string[], title: string[]): string[] {
+  const rest = words.filter((w) => !title.includes(w));
+  return rest.length > 0 ? rest : words;
+}
+
+/** Sentences, for a paragraph too long to give whole. */
+const sentences = (line: Line, max: number): Line[] =>
+  line.text.length <= max
+    ? [line]
+    : (line.text.match(/.+?(?:[.;:](?=\s)|$)\s*/g) ?? [line.text]).map((text) => ({ text: text.trim() }));
+
+/** A section's own lines, then those of the sections under it, as far as a passage could reach. */
+function withSectionsBelow(sections: Section[], index: number): Line[] {
+  const { level, lines } = sections[index];
+  const all = [...lines];
+  let chars = 0;
+  for (const below of sections.slice(index + 1)) {
+    if (below.level <= level || chars > CHAT_LIMITS.passageChars) break;
+    all.push({ text: below.ownHeading }, ...below.lines);
+    chars += below.lines.reduce((sum, l) => sum + l.text.length, 0);
+  }
+  return all;
+}
+
+/**
+ * The run of whole lines, from one section and those under it, with the most of the words. Null when none has half of
+ * them. With `orStart`, that is for sections already known to fit, which are then read from the top.
+ */
+function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orStart = false): string | null {
+  const max = CHAT_LIMITS.passageChars;
+  const read = sections.map((section, i) => ({
+    heading: section.heading,
+    headingWords: new Set(wordsOf(section.heading)),
+    lines: withSectionsBelow(sections, i)
+      .flatMap((line) => sentences(line, max / 2))
+      .map((line) => ({ ...line, words: new Set(wordsOf(line.text)) })),
+  }));
+  const weights = weigh(words, read.flatMap((s) => s.lines.map((l) => l.words)));
+
+  let best = { score: 0, text: "" };
+  for (const { heading, headingWords, lines } of read) {
+    const label = heading ? `${cut(heading, 200)}\n` : "";
+    for (let start = 0; start < lines.length; start++) {
+      if (start > 0 && !words.some((w) => lines[start].words.has(w))) continue;
+      const { lead } = lines[start];
+      const isMidList = lead !== undefined && lines[start - 1]?.lead === lead;
+      let text = label + (isMidList ? `${cut(lead, 300)}\n…\n` : "");
+      const covered = new Set(isMidList ? wordsOf(lead) : []);
+      let mentions = 0;
+      let firstMatchAt: number | undefined;
+      let end = start;
+      for (; end < lines.length; end++) {
+        const line = lines[end];
+        // The last two characters are for the mark that the section goes on.
+        if (end > start && text.length + line.text.length + 1 > max - 2) break;
+        if (words.some((w) => line.words.has(w))) firstMatchAt ??= text.length;
+        text += `${line.text}\n`;
+        line.words.forEach((w) => covered.add(w));
+        mentions += words.filter((w) => line.words.has(w)).length;
+      }
+      const isIn = (w: string) => covered.has(w) || headingWords.has(w);
+      if (!covered.size || (!orStart && words.filter(isIn).length < enough(words))) continue;
+      // Words in the text count for most, then in the heading, then how often they come up.
+      const score = words.reduce(
+        (sum, w) => sum + weights.get(w)! * ((covered.has(w) ? 1 : 0) + (headingWords.has(w) ? 0.5 : 0)),
+        // One that comes to the point late may be cut off just as it gets there.
+        Math.min(mentions, 10) * 0.02 - ((firstMatchAt ?? 0) > max / 3 ? 0.3 : 0)
+      );
+      const isFirst = orStart && !best.text;
+      if (score > best.score || isFirst) {
+        best = { score, text: cut(text.trim() + (end < lines.length ? "\n…" : ""), max) };
+      }
+    }
+  }
+  return best.text || null;
+}
+
+// ─── GOV.UK ──────────────────────────────────────────────────────────────────
+
+/** Where the different kinds of GOV.UK page keep their text, in the order it is shown. */
+const TEXT_FIELDS = [
+  "introductory_paragraph", "introduction", "body", "what_you_need_to_know", "need_to_know",
+  "more_information", "other_ways_to_apply",
+];
+
+/** HTML is given as a string, or as a list with the same text in several formats. */
+function htmlOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  const html = value.find((v) => v?.content_type === "text/html")?.content;
+  return typeof html === "string" ? html : "";
+}
+
+async function govUkPassage(page: string, query: string, wordsOf: WordsOf, signal: AbortSignal): Promise<Passage> {
+  // The page's own data, without the menus around it.
+  const address = `https://www.gov.uk/api/content${new URL(page).pathname}`;
+  const data = JSON.parse(await readPage(address, signal)) as {
+    title?: unknown;
+    details?: Record<string, unknown>;
+  } | null;
+  const details = data?.details ?? {};
+  const parts = Array.isArray(details.parts) ? details.parts : [];
+  const sections = [
+    ...TEXT_FIELDS.flatMap((field) => htmlSections(htmlOf(details[field]), "")),
+    ...parts.flatMap((part) => htmlSections(htmlOf(part?.body), String(part?.title ?? ""))),
+  ];
+  const words = beyondTitle(wordsOf(query), wordsOf(String(data?.title ?? "")));
+  const passage = bestPassage(sections, words, wordsOf);
+  return passage ? { passage } : NO_MATCH;
+}
+
+// ─── legislation.gov.uk ──────────────────────────────────────────────────────
+
+interface Provision {
+  number: string;
+  title: string;
+  address: string;
+}
+
+/** The sections, regulations and schedules in a law's list of contents. */
+function provisionsIn(xml: string): Provision[] {
+  const entries = xml.matchAll(
+    /<Contents(?:Item|Schedule)\b([^>]*)>\s*(?:<ContentsNumber\b[^>]*>([\s\S]*?)<\/ContentsNumber>)?\s*<ContentsTitle\b[^>]*>([\s\S]*?)<\/ContentsTitle>/g
+  );
+  return [...entries].flatMap(([, attributes, number = "", title]) => {
+    const address = /\bDocumentURI="([^"]*)"/.exec(attributes)?.[1];
+    return address ? [{ number: plain(number).replace(/\.$/, ""), title: plain(title), address: decode(address) }] : [];
+  });
+}
+
+/** The provision a search asks for by number, as in "section 11", or else by the words of its title. */
+function chooseProvision(
+  provisions: Provision[],
+  query: string,
+  words: string[],
+  wordsOf: WordsOf
+): Provision | undefined {
+  const [, kind, number] = /\b(section|regulation|article|rule|s|reg|art)\.?\s*(\d+[a-z]*)\b/i.exec(query) ?? [];
+  if (kind) {
+    return provisions.find(
+      (p) => p.number.toLowerCase() === number.toLowerCase() && !p.address.includes("/schedule")
+    );
+  }
+  const titles = provisions.map((p) => new Set(wordsOf(p.title)));
+  const weights = weigh(words, titles);
+  let best: { score: number; provision?: Provision } = { score: 0 };
+  titles.forEach((title, i) => {
+    const shared = words.filter((w) => title.has(w));
+    if (shared.length < enough(words)) return;
+    const score = shared.reduce((sum, w) => sum + weights.get(w)!, 0);
+    if (score > best.score) best = { score, provision: provisions[i] };
+  });
+  return best.provision;
+}
+
+/** A law can run to hundreds of pages, so only its list of contents and one section are read. */
+async function lawPassage(
+  page: string,
+  title: string,
+  query: string,
+  wordsOf: WordsOf,
+  signal: AbortSignal
+): Promise<Passage> {
+  const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
+  const words = wordsOf(query);
+  const asked = beyondTitle(words, wordsOf(title));
+  const namesNumber = /\b(section|regulation|article|rule|s|reg|art)\.?\s*\d/i.test(query);
+  // "Housing Act 1988" asks for the law itself.
+  const isOnlyItsName = words.every((w) => wordsOf(title).includes(w)) && /\b\d{4}\b/.test(query);
+  if (isOnlyItsName && !namesNumber) {
+    return { noPassage: "The search gives the name of this law, not what to find in it." };
+  }
+
+  const provisions = provisionsIn(await readPage(`${law}/contents/data.xml`, signal));
+  const chosen = chooseProvision(provisions, query, asked, wordsOf);
+  if (!chosen) return NO_MATCH;
+  const lines = lawLines(await readPage(`${chosen.address}/data.xml`, signal));
+  const heading = [chosen.number, chosen.title].filter(Boolean).join(". ");
+  const passage = bestPassage([{ heading, ownHeading: heading, level: 1, lines }], asked, wordsOf, true);
+  return passage ? { passage } : NO_MATCH;
+}
+
+// ─── For a whole search ──────────────────────────────────────────────────────
+
+/**
+ * Adds to each result the passage that best fits the search, or a line on why there is none. Never
+ * throws: a page that is slow or fails only loses its passage. Logs nothing, as a search may be
+ * personal.
+ */
+export async function addPassages<T extends { title: string; url: string }>(
+  query: string,
+  results: T[],
+  wordsOf: WordsOf
+): Promise<(T & Passage)[]> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeUp = new Promise<Passage>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(TOO_SLOW);
+      stop.abort();
+    }, PASSAGES_TIME_MS);
+  });
+
+  const find = async ({ title, url }: T): Promise<Passage> => {
+    const page = allowedAddress(url);
+    if (!page) return NOT_OPENED;
+    if (wordsOf(query).length === 0) return NO_MATCH;
+    try {
+      return page.hostname === "www.gov.uk"
+        ? await govUkPassage(page.href, query, wordsOf, stop.signal)
+        : await lawPassage(page.href, title, query, wordsOf, stop.signal);
+    } catch {
+      return NOT_READ;
+    }
+  };
+
+  try {
+    return await Promise.all(
+      results.map(async (result, i) => ({
+        ...result,
+        ...(i < CHAT_LIMITS.passagesPerSearch ? await Promise.race([find(result), timeUp]) : NOT_OPENED),
+      }))
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}

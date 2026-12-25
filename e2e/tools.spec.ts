@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { CHAT_LIMITS, parseMessages } from "../src/lib/chat-limits";
 import { modeList, modes } from "../src/lib/modes";
 import {
   bbcNewsSearch,
@@ -13,10 +14,20 @@ import {
 // These call the search functions directly with saved sample answers. Nothing reaches the network.
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
+// The GOV.UK pages and the law (govuk-page-*, legislation-contents, legislation-section) were written
+// by hand in the shape of the real ones, with short, partly made-up texts.
 
 interface Answer {
   query: string;
-  results: { title: string; url: string; summary: string; published: string; source: string }[];
+  results: {
+    title: string;
+    url: string;
+    summary: string;
+    published: string;
+    source: string;
+    passage?: string;
+    noPassage?: string;
+  }[];
   source: string;
   resultCount: number;
   error?: string;
@@ -29,6 +40,9 @@ const search = (tool: { execute?: unknown }, query: string) =>
 const sample = (name: string) => () =>
   new Response(readFileSync(path.join(__dirname, "fixtures", name), "utf8"));
 const status = (code: number) => () => new Response("Sorry", { status: code });
+
+/** The searches made, without the pages opened for their passages. */
+const searches = () => asked.filter((url) => /search\.json|data\.feed/.test(url));
 
 const realFetch = globalThis.fetch;
 let asked: string[] = [];
@@ -334,6 +348,7 @@ test.describe("GOV.UK search", () => {
         "How to take legal action if someone owes you money (small claims court), how much it costs, what happens next.",
       published: "2024-11-05T11:00:01Z",
       source: "GOV.UK",
+      noPassage: "This page could not be read.",
     });
   });
 
@@ -367,6 +382,7 @@ test.describe("legislation search", () => {
       summary: "An Act to consolidate certain provisions of the law of landlord and tenant.",
       published: "1985-10-30T00:00:00Z",
       source: "legislation.gov.uk",
+      noPassage: "The search gives the name of this law, not what to find in it.",
     });
     expect(answer.results[1].summary).toBe("");
   });
@@ -418,7 +434,7 @@ test.describe("planning search", () => {
   test("reads the Planning Inspectorate's results", async () => {
     answerWith({ [INSPECTORATE]: sample("govuk-planning.json") });
     const answer = await search(planningSearch, "loft conversion");
-    expect(asked).toHaveLength(1);
+    expect(searches()).toHaveLength(1);
     expect(answer.resultCount).toBe(1);
     expect(answer.results[0]).toEqual({
       title: "Appeal against a householder planning decision",
@@ -427,6 +443,7 @@ test.describe("planning search", () => {
         "Appeal against a local planning authority decision on a householder planning application - deadlines, how to appeal.",
       published: "2015-09-21T11:15:16Z",
       source: "GOV.UK",
+      noPassage: "This page could not be read.",
     });
   });
 
@@ -437,7 +454,7 @@ test.describe("planning search", () => {
     test(`searches all of GOV.UK when the Inspectorate's pages ${when}`, async () => {
       answerWith({ [INSPECTORATE]: first, "": sample("govuk.json") });
       expect((await search(planningSearch, "loft conversion")).resultCount).toBe(2);
-      expect(asked).toHaveLength(2);
+      expect(searches()).toHaveLength(2);
     });
   }
 
@@ -462,4 +479,225 @@ test("every assistant is told to say when nothing was found", () => {
     expect(mode.systemPrompt).toContain("tell the visitor plainly that you found nothing");
     expect(mode.systemPrompt).toContain("do not answer from memory");
   }
+});
+
+test.describe("passages", () => {
+  const GUIDE = "/api/content/make-court-claim-for-money";
+  const OTHER = "/api/content/respond-to-court-claim-for-money";
+  const CONTENTS = "/ukpga/1985/70/contents/data.xml";
+  const SECTION = "/ukpga/1985/70/section/11/data.xml";
+  const govUk = { "search.json": sample("govuk.json") };
+  const law = { "data.feed": sample("legislation-single.xml") };
+  const redirect = (to: string) => () =>
+    new Response(null, { status: 302, headers: { location: to } });
+  const never = () => new Promise<Response>(() => {});
+
+  /** Like answerWith, for answers that may never come. */
+  function answerSlowly(slow: string, answers: Record<string, () => Response>) {
+    answerWith(answers);
+    const answer = globalThis.fetch;
+    globalThis.fetch = (input, init) => (String(input).includes(slow) ? never() : answer(input, init));
+  }
+
+  test("gives the part of a GOV.UK page that fits, with its heading", async () => {
+    answerWith({ ...govUk, [GUIDE]: sample("govuk-page-guide.json"), [OTHER]: sample("govuk-page-body.json") });
+    const [guide, other] = (await search(govGuidanceSearch, "court claim fees")).results;
+    expect(guide.passage).toBe(
+      [
+        "Fees",
+        "You must pay a fee when you make your claim. The fee amount depends on how much you’re claiming.",
+        "Claim fees",
+        "Claim amount | Fee",
+        "Up to £300 | £35",
+        "£300.01 to £500 | £50",
+      ].join("\n")
+    );
+    expect(guide.noPassage).toBeUndefined();
+    expect(other.passage).toBe(
+      "This page is an example.\nDeadline\nYou must respond by the date in the letter about the fees."
+    );
+  });
+
+  test("starts at the heading that fits when there is much before it", async () => {
+    const body = `<p>${"Some words before it. ".repeat(20)}</p><h2>Permit deadline</h2><p>It is 28 days.</p>`;
+    answerWith({ ...govUk, "/api/content/": () => Response.json({ title: "", details: { body } }) });
+    const { results } = await search(govGuidanceSearch, "permit deadline");
+    expect(results[0].passage).toBe("Permit deadline\nIt is 28 days.");
+  });
+
+  test("keeps the line that introduces a list with an item from it", async () => {
+    answerWith({ ...govUk, [GUIDE]: sample("govuk-page-guide.json") });
+    const { results } = await search(govGuidanceSearch, "barrister solicitor");
+    expect(results[0].passage).toBe(
+      [
+        "What happens at the hearing",
+        "If there’s a hearing, you can:",
+        "- represent yourself",
+        "- pay for a barrister or solicitor to represent you",
+        "- ask someone to advise you in court - they do not have to be a lawyer",
+        "After the hearing",
+        "If you do not agree with the decision, you can ask to appeal. You must do this within 21 days & you will need a good reason.",
+      ].join("\n")
+    );
+  });
+
+  test("says so when no part of a page fits", async () => {
+    answerWith({ ...govUk, [GUIDE]: sample("govuk-page-guide.json"), [OTHER]: () => new Response("{}") });
+    for (const query of ["loft conversion", "loft conversion height hearing"]) {
+      const { results } = await search(govGuidanceSearch, query);
+      expect(results.map((r) => r.passage)).toEqual([undefined, undefined]);
+      expect(results.map((r) => r.noPassage)).toEqual(Array(2).fill("No part of this page fits the search words."));
+    }
+  });
+
+  test("gives the section of a law whose title fits, without the notes on it", async () => {
+    answerWith({ ...law, [CONTENTS]: sample("legislation-contents.xml"), [SECTION]: sample("legislation-section.xml") });
+    const expected = [
+      "11. Repairing obligations in short leases",
+      "(1) In a lease to which this section applies there is implied a covenant by the lessor—",
+      "(a) to keep in repair the structure and exterior of the dwelling-house (including drains, gutters and external pipes),",
+      "(b) to keep in repair and proper working order the installations for the supply of water, gas and electricity and for sanitation, and",
+      "(3) In determining the standard of repair, regard shall be had to the age, character and prospective life of the dwelling-house.",
+    ].join("\n");
+    for (const query of ["short lease repairs", "Landlord and Tenant Act 1985 section 11"]) {
+      asked = [];
+      const { results } = await search(legislationSearch, query);
+      expect(results[0].passage).toBe(expected);
+      expect(asked.slice(-2)).toEqual([
+        `https://www.legislation.gov.uk${CONTENTS}`,
+        `https://www.legislation.gov.uk${SECTION}`,
+      ]);
+    }
+  });
+
+  test("gives no passage of a law when no title in it fits, or only the law was named", async () => {
+    answerWith({ ...law, [CONTENTS]: sample("legislation-contents.xml") });
+    const byWords = await search(legislationSearch, "parking permits");
+    expect(byWords.results[0].noPassage).toContain("No part of this page fits");
+    const byName = await search(legislationSearch, "Landlord and Tenant Act 1985");
+    expect(byName.results[0].noPassage).toContain("gives the name of this law");
+  });
+
+  test("does not wait for a slow page, and keeps what the others gave", async () => {
+    answerSlowly(OTHER, { ...govUk, [GUIDE]: sample("govuk-page-guide.json") });
+    const start = Date.now();
+    const answer = await search(govGuidanceSearch, "court claim fees");
+    expect(Date.now() - start).toBeLessThan(4500);
+    expect(answer.error).toBeUndefined();
+    expect(answer.results[0].passage).toContain("Up to £300 | £35");
+    expect(answer.results[1].noPassage).toBe("This page took too long to read.");
+  });
+
+  test("a page whose text stops halfway counts as slow", async () => {
+    const stalled = () =>
+      new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode("{")) }));
+    answerWith({ ...govUk, [GUIDE]: stalled, [OTHER]: stalled });
+    const { results } = await search(govGuidanceSearch, "court claim fees");
+    expect(results[0].noPassage).toBe("This page took too long to read.");
+  });
+
+  for (const [what, page] of [
+    ["fails", status(500)],
+    ["is not what was expected", () => new Response("<html>Sorry</html>")],
+    ["is too large", () => new Response(`{"a":"${"x".repeat(2_000_000)}"}`)],
+  ] as const) {
+    test(`a page that ${what} loses only its passage`, async () => {
+      answerWith({ ...govUk, [GUIDE]: page, [OTHER]: sample("govuk-page-body.json") });
+      const answer = await search(govGuidanceSearch, "court claim fees");
+      expect(answer.error).toBeUndefined();
+      expect(answer.resultCount).toBe(2);
+      expect(answer.results[0].noPassage).toBe("This page could not be read.");
+      expect(answer.results[0].summary).toContain("small claims court");
+      expect(answer.results[1].passage).toContain("Deadline");
+    });
+  }
+
+  test("follows redirects within the two sites only", async () => {
+    answerWith({
+      ...govUk,
+      [GUIDE]: redirect("/api/content/moved"),
+      "/api/content/moved": sample("govuk-page-guide.json"),
+      [OTHER]: redirect("https://www.gov.uk.example.com/page"),
+      "example.com": sample("govuk-page-guide.json"),
+    });
+    const { results } = await search(govGuidanceSearch, "court claim fees");
+    expect(results[0].passage).toContain("Up to £300 | £35");
+    expect(results[1].noPassage).toBe("This page could not be read.");
+    expect(asked.filter((url) => url.includes("example.com"))).toEqual([]);
+
+    answerWith({ ...govUk, "/api/content/": redirect("/api/content/again") });
+    asked = [];
+    expect((await search(govGuidanceSearch, "court claim fees")).results[0].passage).toBeUndefined();
+    expect(asked.length).toBeLessThan(10);
+  });
+
+  test("opens no page on another site, and only the first three", async () => {
+    const links = ["https://www.example.com/a", "//www.nhs.uk/b", "/c", "/d", "/e"];
+    const found = { results: links.map((link) => ({ title: "Fees", link, description: "" })) };
+    answerWith({ "search.json": () => Response.json(found), "/api/content/": sample("govuk-page-body.json") });
+    const { results } = await search(govGuidanceSearch, "letter fees");
+    expect(asked.slice(1)).toEqual(["https://www.gov.uk/api/content/c"]);
+    expect(results.map((r) => r.noPassage)).toEqual([
+      ...Array(2).fill("This page was not opened."),
+      undefined,
+      ...Array(2).fill("This page was not opened."),
+    ]);
+  });
+
+  test("a long page gives one passage within the limit, cut at whole lines", async () => {
+    const lines = Array.from({ length: 200 }, (_, i) => `<p>Line ${i} says something about parking in the street.</p>`);
+    lines[150] = "<p>The permit deadline is 28 days.</p>";
+    const body = `<h2>Parking</h2>${lines.join("")}`;
+    answerWith({ ...govUk, "/api/content/": () => Response.json({ title: "", details: { body } }) });
+    const { results } = await search(govGuidanceSearch, "permit deadline");
+    expect(results[0].passage).toMatch(/^Parking\nThe permit deadline is 28 days\.\nLine 151 [^]*\n…$/);
+    expect(results[0].passage!.length).toBeLessThanOrEqual(CHAT_LIMITS.passageChars);
+
+    const endless = `<p>permit deadline ${"word ".repeat(2000)}</p>`;
+    answerWith({ ...govUk, "/api/content/": () => Response.json({ details: { body: endless } }) });
+    const long = (await search(govGuidanceSearch, "permit deadline")).results[0].passage!;
+    expect(long.length).toBeLessThanOrEqual(CHAT_LIMITS.passageChars);
+    expect(long.endsWith("…")).toBe(true);
+  });
+
+  test("news results are the feed's title, summary and link only", async () => {
+    answerWith({ "": sample("bbc-top.xml") });
+    const { results } = await search(bbcNewsSearch, "news");
+    expect(results.length).toBeGreaterThan(0);
+    for (const result of results) {
+      expect(Object.keys(result).sort()).toEqual(["published", "source", "summary", "title", "url"]);
+    }
+    expect(asked.every((url) => url.startsWith("https://feeds.bbci.co.uk/"))).toBe(true);
+  });
+
+  test("an answer with very many searches loses its passages, not the conversation", () => {
+    const call = (i: number) => ({
+      state: "result",
+      toolCallId: `call_${i}`,
+      toolName: "gov_guidance_search",
+      args: { query: "fees" },
+      result: {
+        results: Array.from({ length: 5 }, () => ({
+          title: "Fees",
+          url: "https://www.gov.uk/fees",
+          summary: "x".repeat(200),
+          passage: "y".repeat(CHAT_LIMITS.passageChars),
+        })),
+      },
+    });
+    const ask = (count: number) =>
+      parseMessages(
+        [
+          { role: "user", content: "Fees?" },
+          { role: "assistant", content: "", toolInvocations: Array.from({ length: count }, (_, i) => call(i)) },
+          { role: "user", content: "Why?" },
+        ],
+        ["gov_guidance_search"]
+      );
+    expect(JSON.stringify(ask(5))).toContain("yyy");
+    const many = ask(50);
+    expect(many.ok).toBe(true);
+    expect(JSON.stringify(many)).not.toContain("yyy");
+    expect(JSON.stringify(many)).toContain("xxx");
+  });
 });

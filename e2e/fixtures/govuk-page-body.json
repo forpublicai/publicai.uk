@@ -1,0 +1,20 @@
+{
+  "base_path": "/respond-to-court-claim-for-money",
+  "document_type": "detailed_guide",
+  "schema_name": "detailed_guide",
+  "title": "Respond to a court claim for money",
+  "description": "",
+  "details": {
+    "body": [
+      {
+        "content_type": "text/govspeak",
+        "content": "## Deadline"
+      },
+      {
+        "content_type": "text/html",
+        "content": "<div class=\"govspeak\"><p>This page is an example.</p>\n<h2 id=\"deadline\">Deadline</h2>\n<p>You must respond by the date in the letter about the fees.</p></div>"
+      }
+    ]
+  },
+  "links": {}
+}
