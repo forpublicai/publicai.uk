@@ -429,14 +429,14 @@ test.describe("what the visitor sees", () => {
     expect((await ask("bbc", FEE_QUESTION)).answer).toBe(`It is £180.${closing("bbc")}`);
   });
 
-  for (const run of ["*", " ", "\n", "#", "[1", "quote ", "Answer ", "(", '"', "[1]("]) {
+  for (const run of ["*", " ", "\n", "#", "[1", "quote ", "Answer ", "ANSWER: ", "\nANSWER: ", "(", '"', "[1]("]) {
     test(`a model stuck on ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const text = run.repeat(12_000 / run.length);
-      for (const start of ["", "QUOTE: ", "ANSWER: "]) {
-        reply = { pieces: (start + text).match(/[^]{1,8}/g)! };
+      for (const start of ["", "QUOTE: ", 'QUOTE: [1] "', "ANSWER: ", "ANSWER: [1]("]) {
+        reply = { pieces: (start + text).match(/[^]{1,4}/g)! };
         const before = Date.now();
         await ask("bbc", FEE_QUESTION);
-        expect(Date.now() - before, start).toBeLessThan(3_000);
+        expect(Date.now() - before, start).toBeLessThan(2_000);
       }
     });
   }
