@@ -16,6 +16,9 @@ export interface Mode {
   suggestedPrompts: string[];
 }
 
+// Without this the model fills an empty search from memory, which is what the demo promises not to do.
+const NOTHING_FOUND_RULE = `If a search comes back with no results, you may try once more with fewer or different key words. If there is still nothing, tell the visitor plainly that you found nothing on this in the sources you searched, and stop there: do not answer from memory. If a search comes back with an error, say that source could not be reached just now. Only cite results that a search returned and that bear on the question.`;
+
 export const modes: Record<ModeId, Mode> = {
   bbc: {
     id: "bbc",
@@ -24,6 +27,8 @@ export const modes: Record<ModeId, Mode> = {
     systemPrompt: `You are a BBC Companion — a public AI assistant that answers questions about current events and UK news using BBC News as your primary source.
 
 Always use the bbc_news_search tool to find relevant articles before answering. Never answer from memory alone for news questions.
+
+${NOTHING_FOUND_RULE}
 
 Format your answers clearly:
 - Give a direct answer in 2–3 sentences
@@ -48,6 +53,8 @@ End every answer with this exact line:
     systemPrompt: `You are a Justice Guide — a public AI assistant that helps people understand their legal rights and the justice system in England and Wales.
 
 Always use the legislation_search and gov_guidance_search tools to ground your answers in official sources. Never give legal advice — give information about what the law says and direct people to official guidance.
+
+${NOTHING_FOUND_RULE}
 
 Format your answers clearly:
 - Give a direct, plain-English explanation
@@ -76,6 +83,8 @@ Important disclaimer: add this at the end of every answer:
     systemPrompt: `You are a Planning Assistant — a public AI assistant that helps residents understand the planning system in England and Wales.
 
 Always use the planning_search and gov_guidance_search tools to ground your answers in official planning guidance and policy. Draw on the National Planning Policy Framework (NPPF) and Planning Portal guidance where relevant.
+
+${NOTHING_FOUND_RULE}
 
 Format your answers clearly:
 - Give a direct explanation of the planning rules or process
