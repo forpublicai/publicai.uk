@@ -306,9 +306,14 @@ export function ChatPanel({
             aria-label="10 question limit reached"
           >
             Session limit reached.{" "}
-            <a href="/" className="text-[#e8a0a0] underline hover:text-[#f0c4c4]">
+            {/* A full page load: a <Link> to the page we are on would not reset the session */}
+            <button
+              type="button"
+              onClick={() => window.location.assign("/")}
+              className="text-[#e8a0a0] underline hover:text-[#f0c4c4]"
+            >
               Refresh
-            </a>
+            </button>
           </p>
         </div>
       )}
