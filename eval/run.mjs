@@ -116,6 +116,8 @@ function options() {
   });
   const site = values.site ?? "http://localhost:3000";
   if (!URL.canParse(site) || !/^https?:$/.test(new URL(site).protocol)) throw new Error("--site has to start with http:// or https://");
+  // The request would fail with the whole address, password included, in the error that is saved.
+  if (new URL(site).username || new URL(site).password) throw new Error("--site can't have a user name or password in it");
   if (isLive(site) && !values.live) throw new Error("That is the live site. Ask a copy on this machine, or add --live if you mean it.");
   const seconds = (name, fallback, least) => {
     const value = Number(values[name]?.trim() || (values[name] === undefined ? fallback : NaN));

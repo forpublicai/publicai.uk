@@ -140,6 +140,17 @@ test("refuses the live site unless told otherwise", async () => {
   assert.ok(!existsSync(out));
 });
 
+test("refuses an address with a password, without repeating or saving it", async () => {
+  const out = join(tmpdir(), `eval-run-password-${process.pid}.json`);
+  for (const site of [`http://user:${SECRET}@localhost:3000`, `http://${SECRET}@localhost:3000`, `http://:${SECRET}@localhost:3000`]) {
+    const { code, output } = await start("--site", site, "--out", out);
+    assert.equal(code, 2);
+    assert.match(output, /user name or password/);
+    assert.ok(!output.includes(SECRET));
+    assert.ok(!existsSync(out));
+  }
+});
+
 test("refuses options it cannot use", async () => {
   for (const args of [["--site", "localhost:3000"], ["--wait", "-1"], ["--wait="], ["--timeout", "0"], ["--key", "x"]]) {
     assert.equal((await start(...args)).code, 2, args.join(" "));
