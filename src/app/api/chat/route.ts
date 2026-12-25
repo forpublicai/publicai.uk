@@ -1,25 +1,23 @@
-import { anthropic } from "@ai-sdk/anthropic";
 import { streamText } from "ai";
 import { CHAT_LIMITS, parseMessages, readBodyText, trimHistory } from "@/lib/chat-limits";
+import { chatModelFromEnv } from "@/lib/chat-model";
 import { modes, type ModeId } from "@/lib/modes";
 
-// Validate API key at module load time so cold-start errors are caught early
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.error("[api/chat] ANTHROPIC_API_KEY is not set");
-}
+// Check the model settings at module load time so cold-start errors are caught early
+const settings = chatModelFromEnv();
+if (!settings.ok) console.error(`[api/chat] ${settings.error}`);
 
 export const runtime = "edge";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  // Key check per-request so we return a clean error, not an unhandled crash
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return new Response(
-      JSON.stringify({
-        error: "The demo is not yet configured. ANTHROPIC_API_KEY is missing.",
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+  // Settings check per-request so we return a clean error, not an unhandled crash
+  const chatModel = chatModelFromEnv();
+  if (!chatModel.ok) {
+    return new Response(JSON.stringify({ error: chatModel.error }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const text = await readBodyText(req, CHAT_LIMITS.bodyBytes);
@@ -62,7 +60,7 @@ export async function POST(req: Request) {
     }
 
     const result = await streamText({
-      model: anthropic("claude-sonnet-4-6"),
+      model: chatModel.model,
       system: modeConfig.systemPrompt,
       messages: trimHistory(parsed.messages),
       tools: modeConfig.tools as Parameters<typeof streamText>[0]["tools"],

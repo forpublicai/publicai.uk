@@ -34,7 +34,7 @@ async function fakeChat(page: Page, answer: string) {
   return sent;
 }
 
-test("a shared link opens its conversation, and the next question carries on from it", async ({ page }) => {
+test("a shared link keeps its mode until a question clearly belongs elsewhere", async ({ page }) => {
   const turns: Turn[] = [
     { role: "user", content: "Can I appeal a benefits decision? £50 – naïve?" },
     { role: "assistant", content: "Yes. Ask for a mandatory reconsideration first." },
@@ -46,14 +46,19 @@ test("a shared link opens its conversation, and the next question carries on fro
   for (const turn of turns) await expect(conversation(page).getByText(turn.content)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Welcome to Public AI" })).toHaveCount(0);
 
-  // These words would pick the news mode in a new chat. A shared chat keeps its own.
-  await input(page).fill("Is that in the news today?");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(conversation(page).getByText("Within one month.")).toBeVisible();
-  expect(sent).toHaveLength(1);
-  expect(sent[0].mode).toBe("justice");
-  expect(sent[0].messages.map((m) => m.content)).toEqual([
+  const ask = async (question: string, answers: number) => {
+    await input(page).fill(question);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(conversation(page).getByText("Within one month.")).toHaveCount(answers);
+  };
+  await ask("How long do I have?", 1);
+  await ask("Is that in the news today?", 2);
+
+  expect(sent.map((request) => request.mode)).toEqual(["justice", "bbc"]);
+  expect(sent[1].messages.map((m) => m.content)).toEqual([
     ...turns.map((t) => t.content),
+    "How long do I have?",
+    "Within one month.",
     "Is that in the news today?",
   ]);
 });
