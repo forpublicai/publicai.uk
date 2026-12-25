@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 const CONSENT_COOKIE = "publicai_demo_consent_v1";
 
@@ -18,14 +18,19 @@ function setCookie(name: string, value: string, maxAgeSeconds: number) {
   document.cookie = `${name}=${value}; path=/; max-age=${maxAgeSeconds}; samesite=lax`;
 }
 
-export default function DemoConsentGate() {
-  const [hasConsent, setHasConsent] = useState<boolean | null>(null);
-  const [checked, setChecked] = useState(false);
+const neverChanges = () => () => {};
 
-  useEffect(() => {
-    const v = readCookie(CONSENT_COOKIE);
-    setHasConsent(v === "1");
-  }, []);
+export default function DemoConsentGate() {
+  // null on the server, which draws no notice because it hasn't read the cookie
+  const storedConsent = useSyncExternalStore(
+    neverChanges,
+    () => readCookie(CONSENT_COOKIE) === "1",
+    () => null
+  );
+  // Kept apart from the cookie so "Continue" also works when cookies are blocked
+  const [accepted, setAccepted] = useState(false);
+  const hasConsent = accepted || storedConsent;
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     if (hasConsent === false) {
@@ -111,7 +116,7 @@ export default function DemoConsentGate() {
                   disabled={!checked}
                   onClick={() => {
                     setCookie(CONSENT_COOKIE, "1", 365 * 24 * 60 * 60);
-                    setHasConsent(true);
+                    setAccepted(true);
                   }}
                   className="mt-4 w-full rounded-full bg-[#f0442c] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#d33a24] disabled:cursor-not-allowed disabled:opacity-40"
                 >
