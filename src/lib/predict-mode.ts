@@ -72,7 +72,27 @@ const WORDS: Record<ModeId, { clear: string[]; hint: string[] }> = {
 };
 
 /** "I'm planning to move" is not about the planning system. */
-const PLANNING_AS_A_VERB = / planning (?=(to|on|a|an|my|our) )/g;
+const PLANNING_AS_A_VERB = / planning (?=(to|a|an|my|our) )/g;
+
+/**
+ * "Planning on" is nearly always a verb too, whoever does it: "what is the government planning on
+ * tax?". It is the planning system when a place follows, or after a word that only a noun follows.
+ */
+const PLANNING_ON_A_PLACE = [
+  / planning on (my|our|your|this|that) (\w+ )?(street|road|lane|avenue|green|estate|site|plot|land) (?!party|trip)/,
+  / planning on \w+ (\w+ )?(street|road|lane|avenue|green|estate|site|plot) (?=$|(in|near|at|is|and|or) )/,
+];
+const PLANNING_ON_AS_A_NOUN = / (there|there s|there been|any|no|the|about|with|does|decides) planning on (?!\w+ing )/;
+
+/**
+ * Hints that together are about planning, for a chat that is on the news. A justice chat stays
+ * where it is, because courts have applications to object to and permission to ask for as well.
+ * "An extension of time" and "the application of AI" are something else.
+ */
+const PLANNING_TOGETHER = [
+  [/ object(s|ing|ions?)? /, / applications? (?!of )/],
+  [/ permission /, / extensions? (?!of )/],
+];
 
 const count = (text: string, words: string[]) =>
   words.filter((word) => text.includes(` ${word} `) || text.includes(` ${word}s `)).length;
@@ -81,13 +101,16 @@ const count = (text: string, words: string[]) =>
  * The mode a question belongs to, or null when its words don't say.
  *
  * With no `current` mode, any lead will do. Once a chat has one, moving away takes a clear word, so
- * that "what about in Wales?" or "how do I object?" carries on where the visitor already is.
+ * that "what about in Wales?" or "how do I object?" carries on where the visitor already is. From
+ * the news, which can't help with planning, two planning hints that belong together will also do.
  */
 export function predictMode(question: string, current: ModeId | null = null): ModeId | null {
-  const text = ` ${question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `.replace(
-    PLANNING_AS_A_VERB,
-    " "
+  const words = ` ${question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const planningOnIsANoun = [...PLANNING_ON_A_PLACE, PLANNING_ON_AS_A_NOUN].some((noun) =>
+    noun.test(words)
   );
+  const withoutVerb = words.replace(PLANNING_AS_A_VERB, " ");
+  const text = planningOnIsANoun ? withoutVerb : withoutVerb.replace(/ planning (?=on )/g, " ");
 
   const [best, next] = (Object.keys(WORDS) as ModeId[])
     .map((mode) => {
@@ -97,6 +120,9 @@ export function predictMode(question: string, current: ModeId | null = null): Mo
     .sort((a, b) => b.clear - a.clear || b.hint - a.hint);
 
   if (best.clear === next.clear && best.hint === next.hint) return null;
-  if (current && best.clear === 0) return null;
+  if (current && best.clear === 0) {
+    const together = PLANNING_TOGETHER.some((pair) => pair.every((word) => word.test(text)));
+    return current === "bbc" && best.mode === "planning" && together ? "planning" : null;
+  }
   return best.mode;
 }
