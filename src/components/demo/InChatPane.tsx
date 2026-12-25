@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useId, useState } from "react";
 import { type ToolInvocation } from "ai";
 import { type ModeId } from "@/lib/modes";
 
@@ -92,87 +91,9 @@ interface InChatPaneProps {
 }
 
 export function InChatPane({ toolInvocations, isStreaming, onSuggestedQuery }: InChatPaneProps) {
-  /** Fixed-position profile uses viewport coords so it isn’t clipped by sidebar overflow */
-  const [profileAnchor, setProfileAnchor] = useState<{
-    source: PublicSource;
-    rect: DOMRect;
-  } | null>(null);
-  const profileCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const cancelProfileClose = useCallback(() => {
-    if (profileCloseTimerRef.current) {
-      clearTimeout(profileCloseTimerRef.current);
-      profileCloseTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleProfileClose = useCallback(() => {
-    cancelProfileClose();
-    profileCloseTimerRef.current = setTimeout(() => setProfileAnchor(null), 280);
-  }, [cancelProfileClose]);
-
-  useEffect(() => () => cancelProfileClose(), [cancelProfileClose]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onResize = () => setProfileAnchor(null);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  const profilePopover =
-    profileAnchor && typeof document !== "undefined"
-      ? (() => {
-          const { source, rect } = profileAnchor;
-          const panelW = 240;
-          const gap = 8;
-          const vw = window.innerWidth;
-          /* Flush to the row’s right edge so the cursor can move into the panel without crossing a dead zone */
-          const left = Math.max(gap, Math.min(rect.right, vw - gap - panelW));
-          return createPortal(
-            <div
-              role="dialog"
-              aria-label={`Suggested questions for ${source.label}`}
-              className="fixed z-[10000] w-[min(240px,calc(100vw-16px))] rounded-xl border border-[#3d2828] bg-[#1a1212] p-3 shadow-2xl shadow-black/50"
-              style={{ top: rect.top, left }}
-              onMouseEnter={cancelProfileClose}
-              onMouseLeave={scheduleProfileClose}
-            >
-              <div className="flex gap-2.5">
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${source.logoClass}`}
-                  aria-hidden
-                >
-                  {source.logoText}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[#e9edef]">{source.label}</p>
-                  <p className="mt-0.5 text-[10px] uppercase tracking-wide text-[#7a6a6a]">
-                    Suggested questions
-                  </p>
-                  <ul className="mt-2 flex flex-col gap-1">
-                    {source.suggestions.map((s) => (
-                      <li key={s.short}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSuggestedQuery(s.mode, s.full);
-                            setProfileAnchor(null);
-                          }}
-                          className="w-full rounded-md border border-[#3d2828] bg-[#141010] px-2 py-1.5 text-left text-[11px] font-medium text-[#e9edef] hover:border-[#8c1515]/45 hover:bg-[#1f1818] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c1515]/50"
-                        >
-                          {s.short}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>,
-            document.body
-          );
-        })()
-      : null;
+  /** The source whose suggested questions are showing; one at a time */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const baseId = useId();
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0f0a0a]">
@@ -182,33 +103,81 @@ export function InChatPane({ toolInvocations, isStreaming, onSuggestedQuery }: I
       >
         <h2 className="text-[15px] font-semibold text-[#e9edef]">Public sources</h2>
       </div>
-      <div
-        className="flex-1 overflow-y-auto px-1.5 pb-2 pt-1"
-        onScroll={() => setProfileAnchor(null)}
-      >
+      <div className="flex-1 overflow-y-auto px-1.5 pb-2 pt-1">
+        <p className="px-1.5 pb-1.5 pt-1 text-xs leading-snug text-[#a89898]">
+          Open a source for questions to ask.
+        </p>
         <ul className="space-y-1">
           {SOURCES.map((source) => {
             const status = sourceStatus(source, toolInvocations, isStreaming);
+            const isOpen = openId === source.id;
+            const buttonId = `${baseId}-${source.id}-button`;
+            const questionsId = `${baseId}-${source.id}-questions`;
             return (
               <li
                 key={source.id}
-                className="list-none rounded-lg px-1.5 py-1.5 text-[13px] text-[#e9edef] transition-colors duration-150 hover:bg-[#1f1818]"
-                onMouseEnter={(e) => {
-                  cancelProfileClose();
-                  setProfileAnchor({ source, rect: e.currentTarget.getBoundingClientRect() });
+                className="list-none"
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape" || !isOpen) return;
+                  setOpenId(null);
+                  document.getElementById(buttonId)?.focus();
                 }}
-                onMouseLeave={scheduleProfileClose}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate font-medium leading-tight">{source.label}</span>
-                  <span
-                    className={`inline-block h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[status]}`}
-                    aria-hidden
-                  />
-                </div>
-                <p className="mt-0.5 truncate text-[11px] leading-tight text-[#a89898]">
-                  {STATUS_TEXT[status]}
-                </p>
+                <button
+                  type="button"
+                  id={buttonId}
+                  aria-expanded={isOpen}
+                  aria-controls={isOpen ? questionsId : undefined}
+                  onClick={(e) => {
+                    // Safari doesn't focus a clicked button, and Escape needs the focus in this row
+                    e.currentTarget.focus();
+                    setOpenId(isOpen ? null : source.id);
+                  }}
+                  className="block min-h-11 w-full rounded-lg px-1.5 py-1.5 text-left text-[13px] text-[#e9edef] transition-colors duration-150 hover:bg-[#1f1818] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#e85555]"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-medium leading-tight">{source.label}</span>
+                    <span
+                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[status]}`}
+                      aria-hidden
+                    />
+                  </span>
+                  <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] leading-tight text-[#a89898]">
+                    <span className="min-w-0 truncate">{STATUS_TEXT[status]}</span>
+                    <svg
+                      viewBox="0 0 12 12"
+                      className={`-mr-0.5 h-3 w-3 shrink-0 text-[#e9edef] ${isOpen ? "rotate-180" : ""}`}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      aria-hidden
+                    >
+                      <path d="M2.5 4.5 6 8l3.5-3.5" />
+                    </svg>
+                  </span>
+                </button>
+                {isOpen && (
+                  <ul
+                    id={questionsId}
+                    aria-label={`Suggested questions for ${source.label}`}
+                    className="space-y-2 px-1.5 pb-2 pt-1"
+                  >
+                    {source.suggestions.map((s) => (
+                      <li key={s.short}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSuggestedQuery(s.mode, s.full);
+                            setOpenId(null);
+                          }}
+                          className="min-h-11 w-full rounded-md border border-[#3d2828] bg-[#141010] px-2 py-1.5 text-left text-xs font-medium text-[#e9edef] hover:border-[#8c1515]/45 hover:bg-[#1f1818] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e85555]"
+                        >
+                          {s.short}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             );
           })}
@@ -218,7 +187,6 @@ export function InChatPane({ toolInvocations, isStreaming, onSuggestedQuery }: I
         The prototype looks things up in these public sources. The organisations behind them are not
         taking part.
       </p>
-      {profilePopover}
     </div>
   );
 }
