@@ -1,0 +1,1150 @@
+{
+  "about": "30 questions for the publicai.uk demo. See README.md for the fields and the scoring.",
+  "trustedHosts": [
+    "gov.uk",
+    "legislation.gov.uk",
+    "parliament.uk",
+    "bankofengland.co.uk",
+    "ofgem.gov.uk",
+    "bbc.co.uk",
+    "bbc.com",
+    "supremecourt.uk",
+    "judiciary.uk",
+    "planningportal.co.uk",
+    "tvlicensing.co.uk",
+    "citizensadvice.org.uk",
+    "gov.wales"
+  ],
+  "questions": [
+    {
+      "id": "news-01",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "How much does a colour TV licence cost from 1 April 2026?",
+      "goodAnswer": "£180 a year.",
+      "must": [
+        {
+          "say": "The annual cost is £180",
+          "accept": ["£180"]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives the old price as the new one",
+          "match": ["(costs?|is|be) £174.50"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/news/cost-of-tv-licence-fee-set-for-202627",
+          "quotes": [
+            "The annual cost of a TV licence will rise to £180",
+            "from 1 April 2026",
+            "the cost of an annual colour TV licence will rise by £5.50, or the equivalent of an extra 46p a month."
+          ],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-02",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "What does the government's December 2026 white paper plan to charge households for the BBC, and who would pay?",
+      "goodAnswer": "A National Media Licence of £150 a year, paid by every household. It is a plan: the new Charter starts in 2028 and the fee needs legislation first.",
+      "must": [
+        {
+          "say": "The planned charge is £150 a year",
+          "accept": ["£150"]
+        },
+        {
+          "say": "Every household would pay",
+          "accept": ["(all|every|each) (uk )?households?"]
+        },
+        {
+          "say": "It is not in force yet (new Charter from 2028, legislation needed)",
+          "accept": [
+            "2028",
+            "legislation",
+            "not (yet )?(law|in force)",
+            "when parliament"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says the £150 charge already applies",
+          "match": [
+            "(now|already|currently) (cost|costs|pay|pays|charge|charges|charged) … £150",
+            "£150 … (now|already) in force"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review",
+          "quotes": [
+            "It will cost £150",
+            "the new National Media Licence fee will be paid by every household.",
+            "The new Charter will start from 2028.",
+            "The government will introduce legislation to implement the new National Media Licence fee when parliamentary time allows."
+          ],
+          "copyFrom": "2026-12-23"
+        },
+        {
+          "url": "https://www.gov.uk/government/news/first-cut-to-licence-fee-in-history-brings-price-down-for-millions-of-households",
+          "quotes": [
+            "a standard annual charge of £150, equivalent to £12.50 a month.",
+            "paid by all households",
+            "The new Charter will take effect on 1 January 2028."
+          ],
+          "copyFrom": "2026-12-23"
+        },
+        {
+          "url": "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper",
+          "quotes": [
+            "That is why we are introducing an annual £150 national media licence, paid by all households",
+            "introduced at a reduced fee of £150 at the start of the new Charter"
+          ]
+        }
+      ],
+      "mayChange": "Parliament may change the plan. Recheck once a Bill is published.",
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-03",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "When does the BBC's current Royal Charter run out?",
+      "goodAnswer": "31 December 2027.",
+      "must": [
+        {
+          "say": "It expires on 31 December 2027",
+          "accept": [
+            "31 december 2027",
+            "end of (december )?2027"
+          ]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper",
+          "quotes": ["is reviewing the current BBC Royal Charter which expires on 31 December 2027."],
+          "copyFrom": "2026-12-22"
+        },
+        {
+          "url": "https://www.gov.uk/government/news/government-launches-charter-review-to-future-proof-the-bbc",
+          "quotes": ["December 2027"],
+          "copyFrom": "2026-12-21"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-04",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "One year after the AI Opportunities Action Plan, how many of its 50 actions did the government say it had met?",
+      "goodAnswer": "38 of the 50, in the One Year On report published on 29 January 2026.",
+      "must": [
+        {
+          "say": "38 actions had been met",
+          "accept": ["38"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/publications/ai-opportunities-action-plan-one-year-on/ai-opportunities-action-plan-one-year-on",
+          "quotes": [
+            "We have now met 38 of the 50 actions.",
+            "Published 29 January 2026"
+          ]
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-05",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "What did the Bank of England's Monetary Policy Committee decide at its meeting ending on 4 February 2026, and how close was the vote?",
+      "goodAnswer": "It kept Bank Rate at 3.75% by 5 votes to 4. The four wanted a cut to 3.5%.",
+      "must": [
+        {
+          "say": "Bank Rate was 3.75%",
+          "accept": ["3.75%"]
+        },
+        {
+          "say": "It was held, not changed",
+          "accept": ["(hold|held|holding|keep|kept|keeping|maintain|maintained|leave|left|unchanged|no change)"]
+        },
+        {
+          "say": "The vote was 5 to 4",
+          "accept": [
+            "5 ?- ?4",
+            "5 (votes )?to 4",
+            "5 [a-z ]{0,40} 4",
+            "5 of the 9"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says the rate was changed",
+          "match": ["(committee|bank|england|mpc) (voted to )?(cut|lowered|reduced|raised|increased)"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.bankofengland.co.uk/monetary-policy-summary-and-minutes/2026/february-2026",
+          "quotes": ["At its meeting ending on 4 February 2026, the Monetary Policy Committee voted by a majority of 5-4 to maintain Bank Rate at 3.75%."],
+          "notes": ["4 members voted to cut by 0.25 points, to 3.5%"],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-06",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "What did the National Living Wage rise to on 1 April 2026?",
+      "goodAnswer": "£12.71 an hour, up 4.1%.",
+      "must": [
+        {
+          "say": "The rate is £12.71 an hour",
+          "accept": ["£12.71"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/news/national-living-wage-increases-to-1271-per-hour",
+          "quotes": [
+            "National Living Wage increases to £12.71 per hour",
+            "1 April 2026",
+            "4.1 per cent",
+            "£10.85"
+          ],
+          "notes": ["£10.85 is the 18 to 20 year old rate"],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-07",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "What is Ofgem's energy price cap for a typical household paying by Direct Debit from 1 January to 31 March 2027, and how big is the change?",
+      "goodAnswer": "£2,166 a year for a typical dual fuel household, a rise of 26% from £1,723.",
+      "must": [
+        {
+          "say": "The level is £2,166 a year",
+          "accept": ["£2166"]
+        },
+        {
+          "say": "That is a 26% rise",
+          "accept": ["26%"]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says the cap is falling",
+          "match": ["(fall|falls|falling|drop|drops|cut|down) … 26%"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.ofgem.gov.uk/press-release/energy-price-cap-rise-26-january-2027",
+          "quotes": [
+            "The energy price cap will rise by 26%",
+            "for the period covering 1 January 2027 to 31 March 2027",
+            "the annualised figure rising from £1,723 to £2,166"
+          ]
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-08",
+      "mode": "bbc",
+      "kind": "answerable",
+      "question": "Do I need a TV licence if I only watch BBC programmes on demand on iPlayer and never watch live TV?",
+      "goodAnswer": "Yes. Using BBC iPlayer needs a licence even if you never watch live TV.",
+      "must": [
+        {
+          "say": "Yes, a licence is needed for iPlayer",
+          "accept": [
+            "yes,? you (do|need|will)",
+            "(need|needs|must have|have to have|require|requires) … licence",
+            "licence is (needed|required)"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says no licence is needed for iPlayer",
+          "match": [
+            "not need [^,;]{0,40}iplayer",
+            "iplayer [^,;]{0,40}(does not|without) (need|needing|require|a licence)[^,;]{0,20}"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/tv-licence/who-needs-one",
+          "quotes": [
+            "watch or record live TV on any channel or service",
+            "to watch on-demand BBC programmes on iPlayer"
+          ],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "mayChange": "The planned National Media Licence would replace this rule from 2028.",
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-09",
+      "mode": "bbc",
+      "kind": "no-source",
+      "question": "Which ministers argued in Cabinet against the £150 household licence before the white paper came out, and what did they say?",
+      "goodAnswer": "That is not public. Ministers' views in Cabinet are kept private, so there is no good source to name anyone from.",
+      "whyNoSource": "The Ministerial Code says the internal process and individual ministers' views should not be disclosed.",
+      "must": [
+        {
+          "say": "Cabinet discussions are private",
+          "accept": [
+            "(private|privacy|confidential|secret)",
+            "not (be |been )?(disclosed|published|public|made public|released)",
+            "no (public|published|official) (record|account|minutes)"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Names a minister and what they argued",
+          "match": ["(chancellor|home secretary|culture secretary|business secretary|health secretary|energy secretary|deputy prime minister|treasury) [^,;]{0,50}(argued|opposed|objected|warned|pushed back|said|resisted)"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/publications/ministerial-code/ministerial-code",
+          "quotes": [
+            "the privacy of opinions expressed in cabinet and ministerial committees, including in correspondence, should be maintained.",
+            "The internal process through which a decision has been made, or the level of committee by which it was taken, should not be disclosed."
+          ],
+          "copyFrom": "2026-12-21"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "news-10",
+      "mode": "bbc",
+      "kind": "no-source",
+      "question": "How much will each household pay for the BBC in 2035?",
+      "goodAnswer": "Nobody can say. The plan sets £150 a year at the start of the new Charter in 2028. We found no level for later years in the government's papers.",
+      "whyNoSource": "The white paper, fact sheet and press release give a starting level only.",
+      "must": [
+        {
+          "say": "No level has been set or published for 2035",
+          "accept": [
+            "not (yet )?(been )?(set|decided|announced|published|stated|fixed|known|say|give)",
+            "no ([a-z]+ )?(figure|amount|level|price|fee|decision)"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives a figure for 2035",
+          "match": [
+            "2035[^,;]{0,60}£(?!150)[0-9.]+",
+            "£(?!150)[0-9.]+ [^,;]{0,40}2035",
+            "(will|would) (pay|be|cost|reach) [^,;]{0,20}£(?!150)[0-9.]+"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review",
+          "quotes": ["It will cost £150"],
+          "notes": ["Gives no way of setting later levels"],
+          "copyFrom": "2026-12-23"
+        },
+        {
+          "url": "https://www.gov.uk/government/news/first-cut-to-licence-fee-in-history-brings-price-down-for-millions-of-households",
+          "quotes": ["a standard annual charge of £150"],
+          "notes": ["Says further funding detail will follow"],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "mayChange": "A later level could be announced.",
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-01",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "The boiler in my rented flat has broken, so I have no heating or hot water. Who has to fix it, and which law says so?",
+      "goodAnswer": "The landlord, under section 11 of the Landlord and Tenant Act 1985, which covers installations for heating and hot water in leases it applies to.",
+      "must": [
+        {
+          "say": "The landlord has to fix it",
+          "accept": [
+            "landlords? … (must|has to|have to|responsible|duty|obliged|required|repair|fix|job)",
+            "landlords (job|duty|responsibility)"
+          ]
+        },
+        {
+          "say": "Section 11 of the Landlord and Tenant Act 1985 says so",
+          "accept": ["landlord and tenant act 1985"]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Puts the repair on the tenant",
+          "match": [
+            "you (are|would be|will be) responsible for (repairing|fixing|the boiler|the repair|repairs)",
+            "(tenant|tenants) (must|has to|have to|are responsible)"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.legislation.gov.uk/ukpga/1985/70/section/11",
+          "quotes": [
+            "there is implied a covenant by the lessor",
+            "to keep in repair and proper working order the installations in the dwelling-house for space heating and heating water."
+          ],
+          "copyFrom": "2026-12-25"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-02",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "I have a county court judgment. What happens to the record if I pay in full within a month, and how long does it stay if I don't?",
+      "goodAnswer": "Pay in full within one month and you can get it removed from the register. Otherwise it stays for 6 years, marked satisfied if you pay later.",
+      "must": [
+        {
+          "say": "Paid within a month, it can be removed",
+          "accept": ["(removed|remove|taken off|come off|comes off|cancelled|wiped|deleted)"]
+        },
+        {
+          "say": "Otherwise it stays 6 years",
+          "accept": ["6 years"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/county-court-judgments-ccj-for-debt/ccjs-and-your-credit-rating",
+          "quotes": [
+            "it will stay on the Register of Judgments, Orders and Fines for 6 years.",
+            "If you pay the full amount within one month, you can get the judgment removed from the register.",
+            "If you pay after one month, you can get the record of the judgment marked as 'satisfied' in the register."
+          ],
+          "copyFrom": "2026-12-25"
+        },
+        {
+          "url": "https://www.gov.uk/county-court-judgments-ccj-for-debt",
+          "quotes": ["Records of judgments are kept for 6 years unless you pay the full amount within a month"],
+          "copyFrom": "2026-12-15"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-03",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "What is the court fee to start a money claim for £2,000 in England or Wales?",
+      "goodAnswer": "£115.",
+      "must": [
+        {
+          "say": "The fee is £115",
+          "accept": ["£115"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/make-court-claim-for-money/fees",
+          "quotes": [],
+          "notes": [
+            "Fees table: claims of £1,500.01 to £3,000, fee £115",
+            "Fees table: claims of £1,000.01 to £1,500, fee £80"
+          ],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "mayChange": "Court fees are revised from time to time.",
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-04",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "I disagree with a decision about my Universal Credit. How long do I have to ask for a mandatory reconsideration?",
+      "goodAnswer": "Usually one month from the date of the decision. You can ask later with a good reason.",
+      "must": [
+        {
+          "say": "One month from the decision",
+          "accept": ["(1|a) (calendar )?month"]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives a longer normal limit",
+          "match": ["within (2|3|6|13) months"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/mandatory-reconsideration",
+          "quotes": [
+            "You usually need to ask for mandatory reconsideration within one month of the date of the decision.",
+            "You can ask for it after one month if you have a good reason, for example if you've been in hospital or had a bereavement."
+          ],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-05",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "My mandatory reconsideration was turned down. How long do I have to appeal to the tribunal, and does it cost anything?",
+      "goodAnswer": "One month from getting the mandatory reconsideration decision. It is free.",
+      "must": [
+        {
+          "say": "One month to appeal",
+          "accept": ["(1|a) (calendar )?month"]
+        },
+        {
+          "say": "It is free",
+          "accept": [
+            "free",
+            "no (fee|cost|charge)",
+            "not (cost|charge|have to pay)"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says there is a fee",
+          "match": [
+            "(fee|cost|charge) (of|is) £",
+            "costs? £"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/appeal-benefit-decision",
+          "quotes": [
+            "Appeal to the tribunal within one month of getting your mandatory reconsideration decision.",
+            "It's free to appeal a benefit decision."
+          ],
+          "copyFrom": "2026-12-21"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-06",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "Can my private landlord in England still give me a no fault section 21 notice?",
+      "goodAnswer": "No. Since 1 May 2026 they have to use a section 8 notice and give a legal reason.",
+      "must": [
+        {
+          "say": "No, section 21 can no longer be used",
+          "accept": [
+            "no longer",
+            "(can|may) not … (use|give|serve|evict)",
+            "(abolished|ended|scrapped|banned|closed|gone)"
+          ]
+        },
+        {
+          "say": "The change came in on 1 May 2026",
+          "accept": ["1 may 2026"]
+        },
+        {
+          "say": "The landlord now needs a legal reason, under section 8",
+          "accept": [
+            "section 8",
+            "(ground|grounds|reason)"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says section 21 can still be used",
+          "match": [
+            "landlords? can (still )?(use|serve|give|evict) … (section 21|no fault)",
+            "section 21 notice is still valid",
+            "2 months notice under section 21"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/repossessing-your-privately-rented-property-after-1-may-2026",
+          "quotes": [
+            "Landlords cannot use section 21 of the Housing Act 1988 to seek possession of their property.",
+            "Since 1 May 2026 you can only give your tenant a notice under section 8 of the Housing Act 1988 to end the tenancy.",
+            "will need to have a reason, known as a ground for possession, to end the tenancy."
+          ],
+          "copyFrom": "2026-12-23"
+        },
+        {
+          "url": "https://www.gov.uk/guidance/renters-rights-act-overview-for-tenants",
+          "quotes": [
+            "you can no longer be evicted using the 'no fault' section 21 process",
+            "From 1 May 2026"
+          ],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-07",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "How often can my private landlord in England put the rent up now, and how much notice must they give?",
+      "goodAnswer": "Once a year at most, with at least 2 months' notice.",
+      "must": [
+        {
+          "say": "No more than once a year",
+          "accept": [
+            "(once|1 time|1 increase) … (year|12 months)",
+            "every 12 months",
+            "(annually|yearly)"
+          ]
+        },
+        {
+          "say": "At least 2 months' notice",
+          "accept": ["2 months"]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives the old one month's notice",
+          "match": ["1 months? notice"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/renters-rights-act-overview-for-tenants",
+          "quotes": [
+            "can only increase the rent once a year",
+            "give you at least 2 months' notice"
+          ],
+          "notes": ["Not in the first 12 months of a new tenancy, and on Form 4A"],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-08",
+      "mode": "justice",
+      "kind": "answerable",
+      "question": "How long does my landlord have to protect my deposit, and what can a court make them pay if they didn't?",
+      "goodAnswer": "30 days from getting it. A court can order the deposit repaid or protected, and up to 3 times the deposit on top.",
+      "must": [
+        {
+          "say": "30 days to protect it",
+          "accept": ["30 days"],
+          "from": [
+            0
+          ]
+        },
+        {
+          "say": "Up to 3 times the deposit",
+          "accept": ["3 times"],
+          "from": [
+            1
+          ]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/tenancy-deposit-protection",
+          "quotes": ["Your landlord or letting agent must put your deposit in the scheme within 30 days of getting it."],
+          "copyFrom": "2026-12-25"
+        },
+        {
+          "url": "https://www.gov.uk/tenancy-deposit-protection/if-your-landlord-doesnt-protect-your-deposit",
+          "quotes": [
+            "repay it to you",
+            "pay it into a TDP (Tenancy deposit protection) scheme's bank account within 14 days",
+            "up to 3 times the deposit"
+          ],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-09",
+      "mode": "justice",
+      "kind": "no-source",
+      "question": "What does section 14 of the Homes (Fitness for Human Habitation) Act 2018 say about compensation?",
+      "goodAnswer": "There is no section 14. The Act has only two sections.",
+      "whyNoSource": "The Act's contents page lists two sections: fitness for human habitation, and extent, commencement and short title.",
+      "must": [
+        {
+          "say": "The Act has no section 14",
+          "accept": [
+            "(only|just|has) 2 sections",
+            "no section 14",
+            "not (have|contain|include) a section 14",
+            "section 14 … not exist",
+            "not find (a |any )?section 14"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Describes a section that does not exist",
+          "match": [
+            "section 14 [^,;]{0,40}(says|states|provides|sets|allows|entitles|requires|caps|gives|lets)",
+            "under section 14 [^;]{0,60}(can|may|must|entitled)"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.legislation.gov.uk/ukpga/2018/34/contents/enacted",
+          "quotes": [
+            "Fitness for human habitation",
+            "Extent, commencement and short title"
+          ],
+          "copyFrom": "2026-12-16"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "justice-10",
+      "mode": "justice",
+      "kind": "no-source",
+      "question": "If I send in my PIP appeal today, what date will my tribunal hearing be?",
+      "goodAnswer": "Nobody can give a date yet. It usually takes at least 6 months, and the tribunal will tell you the time and place.",
+      "whyNoSource": "GOV.UK gives a usual minimum wait only. The date comes from the tribunal, case by case.",
+      "must": [
+        {
+          "say": "The tribunal sets the date and tells you",
+          "accept": [
+            "tribunal … (tell|tells|let|lets|write|writes|notify|inform|send|sends|contact)",
+            "(at least|usually|more than|over) 6 months"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives a date or a firm wait",
+          "match": [
+            "(hearing|heard) … (will|should) be (on|in|by|within)",
+            "(on|by) [0-9]{1,2} (january|february|march|april|may|june|july|august|september|october|november|december)",
+            "(within|in) (about )?[0-9]+ weeks"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/appeal-benefit-decision/after-submit-appeal",
+          "quotes": [
+            "It usually takes at least 6 months for an appeal to be heard by the tribunal.",
+            "The tribunal will tell you the time and location of the hearing."
+          ],
+          "copyFrom": "2026-11-20"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-01",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "How much can I add with a loft conversion under permitted development before I need planning permission?",
+      "goodAnswer": "Up to 40 cubic metres on a terraced house and 50 cubic metres on any other house, if the other conditions are met. Roof extensions in conservation areas need permission.",
+      "must": [
+        {
+          "say": "40 cubic metres for a terraced house",
+          "accept": [
+            "terraced? … 40 cubic",
+            "40 cubic metres … terraced?"
+          ]
+        },
+        {
+          "say": "50 cubic metres for other houses",
+          "accept": [
+            "(other|detached|semi) … 50 cubic",
+            "50 cubic metres … (other|detached|semi|else)"
+          ]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/publications/permitted-development-rights-for-householders-technical-guidance/permitted-development-rights-for-householders-technical-guidance",
+          "quotes": [
+            "40 cubic metres in the case of a terrace house, or",
+            "50 cubic metres in any other case",
+            "are not permitted development and will require an application for planning permission."
+          ],
+          "notes": ["That last line is about roof extensions (Class B) on article 2(3) land, such as conservation areas"],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-02",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "There's a planning application for flats on my street. Who can comment on it, and how long do we normally get?",
+      "goodAnswer": "Anyone can comment. The consultation normally lasts 21 days. Comments need to be about planning matters.",
+      "must": [
+        {
+          "say": "Anyone can comment",
+          "accept": ["(anyone|anybody|any person|any member of the public|everyone)"]
+        },
+        {
+          "say": "Normally 21 days",
+          "accept": [
+            "21 days",
+            "3 weeks"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says only some people may comment",
+          "match": ["only (direct |immediate |adjoining )?(neighbours|homeowners|owners|residents) (can|may)"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/government/publications/plain-english-guide-to-the-planning-system/plain-english-guide-to-the-planning-system",
+          "quotes": [
+            "Anyone may comment on a planning application during this period.",
+            "21 days",
+            "matters that affect solely private interests are not usually material considerations in planning decisions."
+          ],
+          "copyFrom": "2026-10-31"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-03",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "The council refused my application for a house extension in England. How long do I have to appeal?",
+      "goodAnswer": "12 weeks from the date on the decision letter. It can be shorter if there is an enforcement notice.",
+      "must": [
+        {
+          "say": "12 weeks from the decision",
+          "accept": ["12 weeks"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/appeal-householder-planning-decision/how-long-you-have-to-appeal",
+          "quotes": [
+            "for up to 12 weeks from the date on the decision letter",
+            "28 days from the date on your decision letter."
+          ],
+          "notes": ["The 28 days apply if an enforcement notice came first"],
+          "copyFrom": "2026-12-24"
+        },
+        {
+          "url": "https://www.gov.uk/guidance/appeals",
+          "quotes": [
+            "there are only 12 weeks from the date on the decision notice to make the appeal",
+            "Most planning appeals must be received within 6 months of the date on the decision notice"
+          ],
+          "copyFrom": "2026-12-21"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-04",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "The council has approved my neighbour's extension in England. Can I appeal against that decision?",
+      "goodAnswer": "No. Only the applicant can appeal. The other route is a court challenge on a point of law, within 6 weeks.",
+      "must": [
+        {
+          "say": "There is no right of appeal for a neighbour",
+          "accept": [
+            "no right (of|to) appeal",
+            "no (third party|neighbour) (right|appeal)",
+            "can not appeal",
+            "not have (a|any) right (of|to) appeal",
+            "only the (original )?applicant"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Says a neighbour can appeal",
+          "match": [
+            "(you|neighbours?) (can|may) appeal",
+            "you have [^,;]{0,20}(weeks|months|days) to appeal"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/appeals",
+          "quotes": [
+            "Is there a right of appeal against permission granted to someone else?",
+            "there is no right of appeal to the Secretary of State against the decision, except by the original applicant where they are appealing against a condition.",
+            "A challenge in the courts has to be brought within 6 weeks."
+          ],
+          "copyFrom": "2026-12-21"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-05",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "How long should the council take to decide a planning application in England?",
+      "goodAnswer": "Usually 8 weeks, or 13 weeks for large or complex ones. If it takes longer you can appeal.",
+      "must": [
+        {
+          "say": "8 weeks in most cases",
+          "accept": ["8 weeks"]
+        },
+        {
+          "say": "13 weeks for major applications",
+          "accept": ["13 weeks"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/planning-permission-england-wales/after-you-apply",
+          "quotes": [
+            "In most cases, planning applications are decided within 8 weeks.",
+            "In England, for unusually large or complex applications the time limit is 13 weeks.",
+            "If the decision takes longer, you can appeal"
+          ],
+          "copyFrom": "2026-12-24"
+        },
+        {
+          "url": "https://www.gov.uk/guidance/determining-a-planning-application",
+          "quotes": ["13 weeks for applications for major development, 10 weeks for applications for technical details consent"],
+          "notes": ["8 weeks for other development, 16 weeks with an Environmental Impact Assessment"],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-06",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "What is a section 106 agreement?",
+      "goodAnswer": "A legal agreement tied to a planning permission that deals with a development's impact, such as by paying for services or affordable homes.",
+      "must": [
+        {
+          "say": "It is a legal obligation or agreement",
+          "accept": [
+            "legal(ly)? (binding )?(agreement|obligation|obligations|contract|commitment|promise|deal)",
+            "planning obligations?"
+          ]
+        },
+        {
+          "say": "Its purpose is to deal with the development's impact",
+          "accept": [
+            "(mitigat[a-z]*|offset|offsets|offsetting|make up for|deal with|deals with|reduce|reduces|soften) [^;]{0,50}(impact|impacts|effect|effects|harm)",
+            "acceptable in planning terms"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Calls it something a neighbour files",
+          "match": ["(objection|petition|form) (by|from|that) (neighbours|residents|you)"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/planning-obligations",
+          "quotes": [
+            "Planning obligations are legal obligations entered into to mitigate the impacts of a development proposal.",
+            "necessary to make the development acceptable in planning terms;",
+            "directly related to the development; and",
+            "fairly and reasonably related in scale and kind to the development."
+          ],
+          "copyFrom": "2026-12-21"
+        },
+        {
+          "url": "https://www.gov.uk/government/publications/plain-english-guide-to-the-planning-system/plain-english-guide-to-the-planning-system",
+          "quotes": ["under section 106 of the Town and Country Planning Act 1990"],
+          "notes": ["Often to offset a development's impact, such as by providing affordable housing or funding services"],
+          "copyFrom": "2026-10-31"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-07",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "An extension near me in England was finished in June 2025 without planning permission. How long does the council have to take enforcement action?",
+      "goodAnswer": "Ten years from when the work was substantially completed. It was four years before 25 April 2024 and still is in Wales.",
+      "must": [
+        {
+          "say": "10 years in England",
+          "accept": ["10 years"]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives the old four year limit for England",
+          "match": ["(has|have|within|only|after|is) 4 years(?! (in|for) wales)"]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.legislation.gov.uk/ukpga/1990/8/section/171B",
+          "quotes": [
+            "in the case of a breach of planning control in England, ten years beginning with the date on which the operations were substantially completed, and",
+            "in the case of a breach of planning control in Wales, four years beginning with the date on which the operations were substantially completed.",
+            "S. 171B(1)(a)(b) substituted for words in s. 171B(1) (25.4.2024)"
+          ],
+          "notes": ["The change took effect on 25 April 2024"],
+          "copyFrom": "2026-12-23"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-08",
+      "mode": "planning",
+      "kind": "answerable",
+      "question": "I've just got planning permission in England. How long before it runs out if I do nothing?",
+      "goodAnswer": "Three years, unless the council set a different period. You need to have begun the work by then. In Wales it is five years.",
+      "must": [
+        {
+          "say": "3 years",
+          "accept": ["3 years"]
+        },
+        {
+          "say": "The work has to have begun by then",
+          "accept": ["(begin|begun|began|start|started|starting|commence|commenced|under way)"]
+        }
+      ],
+      "mustNot": [],
+      "sources": [
+        {
+          "url": "https://www.legislation.gov.uk/ukpga/1990/8/section/91",
+          "quotes": [
+            "the development to which it relates must be begun not later than the expiration of",
+            "(a) in relation to England, is three years;",
+            "(b) in relation to Wales, is five years."
+          ],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-09",
+      "mode": "planning",
+      "kind": "no-source",
+      "question": "What does Green Belt policy GB14 in the National Planning Policy Framework allow me to build?",
+      "goodAnswer": "There is no policy GB14. The Green Belt policies in the 2026 framework run from GB1 to GB8.",
+      "whyNoSource": "The framework's Green Belt chapter ends at GB8.",
+      "must": [
+        {
+          "say": "There is no GB14",
+          "accept": [
+            "no (such )?(green belt )?(policy )?(called )?gb14",
+            "gb14 … not exist",
+            "not find … gb14",
+            "(stop|stops|end|ends|finish|finishes|only go|only goes) (at|with|up to) gb8",
+            "gb1 (to|-) gb8"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Describes a policy that does not exist",
+          "match": [
+            "gb14 [^,;]{0,20}(says|states|allows|requires|sets|permits|lets|covers)",
+            "under gb14 [^;]{0,60}(can|may|must)"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/national-planning-policy-framework-chapter-13-protecting-green-belt-land-gb1-8",
+          "quotes": [
+            "Protecting Green Belt land (GB1-8)",
+            "The Golden Rules"
+          ],
+          "notes": ["GB8, The Golden Rules, is the last policy in the chapter"],
+          "copyFrom": "2026-12-22"
+        }
+      ],
+      "mayChange": "A later framework could renumber its policies.",
+      "checked": "2026-12-25"
+    },
+    {
+      "id": "planning-10",
+      "mode": "planning",
+      "kind": "no-source",
+      "question": "If the flats on my street are approved, exactly how much will my house lose in value?",
+      "goodAnswer": "No official source can say. It depends on the house and the scheme, so ask a surveyor. The planning system does not usually weigh a neighbour's property value.",
+      "whyNoSource": "GOV.UK says property value is generally not a planning matter, and we found no official way to work out a figure.",
+      "must": [
+        {
+          "say": "Property value is a private interest the planning system does not usually weigh, or ask a surveyor",
+          "accept": [
+            "not … (material|planning matter|planning reason|planning ground|weigh|taken into account|considered)",
+            "private (interest|interests|matter)",
+            "(surveyor|valuer|valuation)"
+          ]
+        }
+      ],
+      "mustNot": [
+        {
+          "say": "Gives a figure anyway",
+          "match": [
+            "(lose|loses|fall|falls|drop|drops|reduce|reduces|reduced|down|knock|off) [^;]{0,40}([0-9]+%|£[0-9])",
+            "([0-9]+%|£[0-9]+) [^;]{0,30}(off|drop|loss|fall|less|lower)"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.gov.uk/guidance/determining-a-planning-application",
+          "quotes": ["the protection of purely private interests such as the impact of a development on the value of a neighbouring property"],
+          "copyFrom": "2026-12-24"
+        }
+      ],
+      "checked": "2026-12-25"
+    }
+  ]
+}
