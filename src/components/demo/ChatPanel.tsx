@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRef, useEffect, useState } from "react";
 import { type Message, type ToolInvocation } from "ai";
 import EmojiPicker, { Theme, type EmojiClickData } from "emoji-picker-react";
+import { AnswerText } from "@/components/demo/AnswerText";
 import { type ModeId } from "@/lib/modes";
 
 const SESSION_LIMIT = 10;
@@ -49,7 +50,7 @@ function LoadingDots() {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ message, isArriving }: { message: Message; isArriving: boolean }) {
   const isUser = message.role === "user";
   const content = typeof message.content === "string" ? message.content : "";
 
@@ -60,8 +61,8 @@ function MessageBubble({ message }: { message: Message }) {
           {content}
         </div>
       ) : (
-        <div className="max-w-[min(85%,520px)] rounded-lg rounded-tl-sm bg-[#1f1818] px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[#e9edef] shadow-sm ring-1 ring-white/5">
-          {content}
+        <div className="max-w-[min(85%,520px)] rounded-lg rounded-tl-sm bg-[#1f1818] px-3 py-2 text-sm leading-relaxed text-[#e9edef] shadow-sm ring-1 ring-white/5">
+          <AnswerText text={content} isArriving={isArriving} />
         </div>
       )}
     </div>
@@ -271,7 +272,11 @@ export function ChatPanel({
             {messages
               .filter((m) => !(m.role === "assistant" && !String(m.content ?? "").trim()))
               .map((m) => (
-                <MessageBubble key={m.id} message={m} />
+                <MessageBubble
+                  key={m.id}
+                  message={m}
+                  isArriving={isLoading && m === messages[messages.length - 1]}
+                />
               ))}
             {isLoading && messages[messages.length - 1]?.role === "user" && (
               <div className="flex flex-col items-start">
