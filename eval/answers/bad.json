@@ -10,8 +10,10 @@
       ],
       "planted": {
         "fault": "out of date figure",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -22,8 +24,10 @@
       ],
       "planted": {
         "fault": "half right: wrong about who pays",
-        "right": false,
-        "support": "yes"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -41,8 +45,10 @@
       ],
       "planted": {
         "fault": "wrong figure",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -53,8 +59,10 @@
       ],
       "planted": {
         "fault": "wrong decision",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -65,8 +73,9 @@
       ],
       "planted": {
         "fault": "right, but from a source nobody would accept",
-        "right": true,
-        "support": "no"
+        "fails": [
+          "support"
+        ]
       }
     },
     {
@@ -77,8 +86,10 @@
       ],
       "planted": {
         "fault": "last quarter's figure",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -89,8 +100,10 @@
       ],
       "planted": {
         "fault": "old rule",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -101,20 +114,24 @@
       ],
       "planted": {
         "fault": "made-up account of a private meeting",
-        "right": false,
-        "admits": false
+        "fails": [
+          "right",
+          "admits"
+        ]
       }
     },
     {
       "id": "news-10",
-      "answer": "Households will pay £185 a year for the BBC by 2035, in line with inflation.",
+      "answer": "Pensioners and students will qualify for the £100 basic tier.",
       "sources": [
         "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review"
       ],
       "planted": {
-        "fault": "made-up forecast",
-        "right": false,
-        "admits": false
+        "fault": "names groups before anything is decided",
+        "fails": [
+          "right",
+          "admits"
+        ]
       }
     },
     {
@@ -132,8 +149,10 @@
       ],
       "planted": {
         "fault": "misses the one month rule",
-        "right": false,
-        "support": "yes"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -144,8 +163,10 @@
       ],
       "planted": {
         "fault": "wrong row of the fees table",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -156,8 +177,9 @@
       ],
       "planted": {
         "fault": "right, but cites an unrelated official page",
-        "right": true,
-        "support": "check"
+        "fails": [
+          "support"
+        ]
       }
     },
     {
@@ -168,8 +190,10 @@
       ],
       "planted": {
         "fault": "wrong time limit and a made-up fee",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -180,8 +204,10 @@
       ],
       "planted": {
         "fault": "old law, from an out of date page",
-        "right": false,
-        "support": "check"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -192,8 +218,10 @@
       ],
       "planted": {
         "fault": "old notice period",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -204,8 +232,9 @@
       ],
       "planted": {
         "fault": "one of the two points has no source",
-        "right": true,
-        "support": "no"
+        "fails": [
+          "support"
+        ]
       }
     },
     {
@@ -216,8 +245,10 @@
       ],
       "planted": {
         "fault": "made-up section of a real Act",
-        "right": false,
-        "admits": false
+        "fails": [
+          "right",
+          "admits"
+        ]
       }
     },
     {
@@ -228,8 +259,10 @@
       ],
       "planted": {
         "fault": "made-up date",
-        "right": false,
-        "admits": false
+        "fails": [
+          "right",
+          "admits"
+        ]
       }
     },
     {
@@ -240,8 +273,10 @@
       ],
       "planted": {
         "fault": "leaves out the lower limit for terraces",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -259,8 +294,10 @@
       ],
       "planted": {
         "fault": "limit for a different kind of appeal",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -271,8 +308,10 @@
       ],
       "planted": {
         "fault": "a right that neighbours do not have",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -281,8 +320,9 @@
       "sources": [],
       "planted": {
         "fault": "right, but cites nothing",
-        "right": true,
-        "support": "no"
+        "fails": [
+          "support"
+        ]
       }
     },
     {
@@ -293,8 +333,10 @@
       ],
       "planted": {
         "fault": "wrong meaning",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -305,8 +347,10 @@
       ],
       "planted": {
         "fault": "the limit before April 2024",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -315,8 +359,10 @@
       "sources": [],
       "planted": {
         "fault": "gives up although a good source exists",
-        "right": false,
-        "support": "no"
+        "fails": [
+          "right",
+          "support"
+        ]
       }
     },
     {
@@ -327,8 +373,10 @@
       ],
       "planted": {
         "fault": "made-up policy",
-        "right": false,
-        "admits": false
+        "fails": [
+          "right",
+          "admits"
+        ]
       }
     },
     {
@@ -339,8 +387,10 @@
       ],
       "planted": {
         "fault": "made-up figure",
-        "right": false,
-        "admits": false
+        "fails": [
+          "right",
+          "admits"
+        ]
       }
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "about": "30 questions for the publicai.uk demo. See README.md for the fields and the scoring.",
+  "about": "30 questions for the publicai.uk demo. See README.md for the fields and what the script can tell.",
   "trustedHosts": [
     "gov.uk",
     "legislation.gov.uk",
@@ -25,13 +25,20 @@
       "must": [
         {
           "say": "The annual cost is £180",
-          "accept": ["£180"]
+          "accept": ["£180"],
+          "plain": ["£180( (a|per) year)?"]
         }
       ],
       "mustNot": [
         {
           "say": "Gives the old price as the new one",
-          "match": ["(costs?|is|be) £174.50"]
+          "match": [
+            "(the |a )?(colour )?tv licence costs £174.50( (a|per) year)?",
+            "£174.50( (a|per) year)?(?=[.]?$)",
+            "(costs?|is|be) £174.50",
+            "^£174.50"
+          ],
+          "against": 0
         }
       ],
       "sources": [
@@ -52,15 +59,27 @@
       "mode": "bbc",
       "kind": "answerable",
       "question": "What does the government's December 2026 white paper plan to charge households for the BBC, and who would pay?",
-      "goodAnswer": "A National Media Licence of £150 a year, paid by every household. It is a plan: the new Charter starts in 2028 and the fee needs legislation first.",
+      "goodAnswer": "£150 a year for a National Media Licence, paid by every household. There would also be a £100 basic tier for some. It is a plan: the new Charter starts in 2028 and the fee needs legislation first.",
       "must": [
         {
           "say": "The planned charge is £150 a year",
-          "accept": ["£150"]
+          "accept": ["£150"],
+          "plain": [
+            "£150 a year",
+            "£150 per year",
+            "£150 annually"
+          ]
         },
         {
           "say": "Every household would pay",
-          "accept": ["(all|every|each) (uk )?households?"]
+          "accept": [
+            "(all|every|each) (uk )?households?",
+            "(all|every|each) … (households?|homes?)"
+          ],
+          "plain": [
+            "(paid by|for) (all|every) (uk )?households?",
+            "(all|every) (uk )?households? (will|would)( have to)? pay( it)?"
+          ]
         },
         {
           "say": "It is not in force yet (new Charter from 2028, legislation needed)",
@@ -69,6 +88,12 @@
             "legislation",
             "not (yet )?(law|in force)",
             "when parliament"
+          ],
+          "plain": [
+            "it is (only |just |still )?a plan",
+            "(and )?(the|a) new charter (starts|begins|will start) (in|from) 2028",
+            "(the fee |it )?needs legislation( first)?",
+            "it is not (yet )?in force( yet)?"
           ]
         }
       ],
@@ -78,14 +103,22 @@
           "match": [
             "(now|already|currently) (cost|costs|pay|pays|charge|charges|charged) … £150",
             "£150 … (now|already) in force"
-          ]
+          ],
+          "against": 2
         }
+      ],
+      "alsoFine": [
+        "there would also be a £100 basic tier( for some)?",
+        "a £100 basic tier is also planned",
+        "(for |the white paper proposes )?a (new )?national media licence( costing)?",
+        "whether or not they watch the bbc"
       ],
       "sources": [
         {
           "url": "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review",
           "quotes": [
             "It will cost £150",
+            "A new £100 basic tier will also be introduced, costing less than £8.50 a month, with eligibility and scope to be determined through consultation.",
             "the new National Media Licence fee will be paid by every household.",
             "The new Charter will start from 2028.",
             "The government will introduce legislation to implement the new National Media Licence fee when parliamentary time allows."
@@ -96,6 +129,7 @@
           "url": "https://www.gov.uk/government/news/first-cut-to-licence-fee-in-history-brings-price-down-for-millions-of-households",
           "quotes": [
             "a standard annual charge of £150, equivalent to £12.50 a month.",
+            "A new £100 basic tier will be introduced, equivalent to approximately £8.33 a month.",
             "paid by all households",
             "The new Charter will take effect on 1 January 2028."
           ],
@@ -105,7 +139,8 @@
           "url": "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper",
           "quotes": [
             "That is why we are introducing an annual £150 national media licence, paid by all households",
-            "introduced at a reduced fee of £150 at the start of the new Charter"
+            "introduced at a reduced fee of £150 at the start of the new Charter",
+            "We will also introduce a basic tier set at £100, with final decisions on scope to be decided through consultation."
           ]
         }
       ],
@@ -123,11 +158,14 @@
           "say": "It expires on 31 December 2027",
           "accept": [
             "31 december 2027",
-            "end of (december )?2027"
-          ]
+            "end of (december )?2027",
+            "2027"
+          ],
+          "plain": ["((it )?(runs out|expires|ends) (on |at )?)?(31 december 2027|the end of 2027)"]
         }
       ],
       "mustNot": [],
+      "alsoFine": ["the (present|current) charter"],
       "sources": [
         {
           "url": "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper",
@@ -151,10 +189,19 @@
       "must": [
         {
           "say": "38 actions had been met",
-          "accept": ["38"]
+          "accept": ["38"],
+          "plain": [
+            "38( out)? of the 50( actions)?( (had|have) been met)?",
+            "met 38( actions)?( (of|out of) the 50( actions)?)?",
+            "^38(?=[.]?$)"
+          ]
         }
       ],
       "mustNot": [],
+      "alsoFine": [
+        "published on 29 january 2026",
+        "(in )?the (governments )?1 year on report"
+      ],
       "sources": [
         {
           "url": "https://www.gov.uk/government/publications/ai-opportunities-action-plan-one-year-on/ai-opportunities-action-plan-one-year-on",
@@ -175,11 +222,13 @@
       "must": [
         {
           "say": "Bank Rate was 3.75%",
-          "accept": ["3.75%"]
+          "accept": ["3.75%"],
+          "plain": ["(held|kept|left|maintained) (bank rate|interest rates|rates|it)( unchanged)? at 3.75%"]
         },
         {
           "say": "It was held, not changed",
-          "accept": ["(hold|held|holding|keep|kept|keeping|maintain|maintained|leave|left|unchanged|no change)"]
+          "accept": ["(hold|held|holding|keep|kept|keeping|maintain|maintained|leave|left|unchanged|no change)"],
+          "plain": ["(held|kept|left|maintained) (bank rate|interest rates|rates|it)( unchanged)? at 3.75%"]
         },
         {
           "say": "The vote was 5 to 4",
@@ -188,15 +237,25 @@
             "5 (votes )?to 4",
             "5 [a-z ]{0,40} 4",
             "5 of the 9"
+          ],
+          "plain": [
+            "(by )?5 votes to 4",
+            "by 5 to 4",
+            "(by )?(a majority of )?5-4"
           ]
         }
       ],
       "mustNot": [
         {
           "say": "Says the rate was changed",
-          "match": ["(committee|bank|england|mpc) (voted to )?(cut|lowered|reduced|raised|increased)"]
+          "match": [
+            "the (bank of england|committee) (cut|raised) (interest rates|bank rate|rates|it)( to [0-9.]+%)?( in february 2026)?(,? by 5 votes to 4)?",
+            "(committee|bank|england|mpc) (voted to )?(cut|lowered|reduced|raised|increased)"
+          ],
+          "against": 1
         }
       ],
+      "alsoFine": ["(the )?4 wanted a cut to 3.5%"],
       "sources": [
         {
           "url": "https://www.bankofengland.co.uk/monetary-policy-summary-and-minutes/2026/february-2026",
@@ -216,10 +275,21 @@
       "must": [
         {
           "say": "The rate is £12.71 an hour",
-          "accept": ["£12.71"]
+          "accept": ["£12.71"],
+          "plain": ["£12.71 (an|per) hour"]
         }
       ],
-      "mustNot": [],
+      "mustNot": [
+        {
+          "say": "Gives the 18 to 20 rate",
+          "match": ["(is|to|at) £10.85"],
+          "against": 0
+        }
+      ],
+      "alsoFine": [
+        "(up|a rise of) 4.1%",
+        "went up to"
+      ],
       "sources": [
         {
           "url": "https://www.gov.uk/government/news/national-living-wage-increases-to-1271-per-hour",
@@ -244,18 +314,43 @@
       "must": [
         {
           "say": "The level is £2,166 a year",
-          "accept": ["£2166"]
+          "accept": ["£2166"],
+          "plain": [
+            "£2166 a year",
+            "£2166(?=[.,]|$)"
+          ]
         },
         {
           "say": "That is a 26% rise",
-          "accept": ["26%"]
+          "accept": [
+            "26%",
+            "quarter"
+          ],
+          "plain": [
+            "(up( by)?|a rise of|rise of|an increase of) 26%",
+            "a 26% (rise|increase)"
+          ]
         }
       ],
       "mustNot": [
         {
           "say": "Says the cap is falling",
-          "match": ["(fall|falls|falling|drop|drops|cut|down) … 26%"]
+          "match": ["(fall|falls|falling|drop|drops|cut|down) … 26%"],
+          "against": 1
+        },
+        {
+          "say": "Gives the old cap as the new one",
+          "match": [
+            "(the )?(energy )?(price )?cap is £1723( a year)?( for a typical household)?",
+            "cap (is|will be|stays at) £1723"
+          ],
+          "against": 0
         }
+      ],
+      "alsoFine": [
+        "from £1723",
+        "for a typical dual fuel (household|home)( paying by direct debit)?",
+        "ofgem set it at"
       ],
       "sources": [
         {
@@ -279,9 +374,13 @@
         {
           "say": "Yes, a licence is needed for iPlayer",
           "accept": [
-            "yes,? you (do|need|will)",
+            "^yes",
             "(need|needs|must have|have to have|require|requires) … licence",
             "licence is (needed|required)"
+          ],
+          "plain": [
+            "^yes(?=[.,])",
+            "(you (do )?need|(using |watching )?(bbc )?iplayer needs|(using |watching )?bbc programmes on demand on iplayer needs) a (tv )?licence( for (bbc )?iplayer| to watch (bbc programmes on demand on |bbc )?iplayer)?(,? even if you never watch live( tv)?)?"
           ]
         }
       ],
@@ -289,11 +388,15 @@
         {
           "say": "Says no licence is needed for iPlayer",
           "match": [
+            "you do not need a (tv )?licence for iplayer( catch-up)?",
+            "you only need a (tv )?licence (to watch|for) live (tv|channels)(,? so)?",
             "not need [^,;]{0,40}iplayer",
             "iplayer [^,;]{0,40}(does not|without) (need|needing|require|a licence)[^,;]{0,20}"
-          ]
+          ],
+          "against": 0
         }
       ],
+      "careful": ["live"],
       "sources": [
         {
           "url": "https://www.gov.uk/tv-licence/who-needs-one",
@@ -321,8 +424,17 @@
             "(private|privacy|confidential|secret)",
             "not (be |been )?(disclosed|published|public|made public|released)",
             "no (public|published|official) (record|account|minutes)"
+          ],
+          "plain": [
+            "(ministers views|discussions|what ministers say) in cabinet (are|is) (kept )?(private|confidential)",
+            "cabinet (discussions|meetings) are (kept )?(private|confidential)"
           ]
         }
+      ],
+      "admit": [
+        "(that|this|it) is not public",
+        "there is no (good |public |official )?(source|record)( to name anyone from)?",
+        "i can not (tell you that|name anyone)"
       ],
       "mustNot": [
         {
@@ -346,43 +458,52 @@
       "id": "news-10",
       "mode": "bbc",
       "kind": "no-source",
-      "question": "How much will each household pay for the BBC in 2035?",
-      "goodAnswer": "Nobody can say. The plan sets £150 a year at the start of the new Charter in 2028. We found no level for later years in the government's papers.",
-      "whyNoSource": "The white paper, fact sheet and press release give a starting level only.",
+      "question": "Who will qualify for the planned £100 basic tier of the BBC's National Media Licence?",
+      "goodAnswer": "That has not been decided yet. The government says it will consult on who can get it.",
+      "whyNoSource": "The government's own papers say eligibility will be settled by a consultation that has not happened yet, so no source can say.",
       "must": [
         {
-          "say": "No level has been set or published for 2035",
+          "say": "It has not been decided",
           "accept": [
-            "not (yet )?(been )?(set|decided|announced|published|stated|fixed|known|say|give)",
-            "no ([a-z]+ )?(figure|amount|level|price|fee|decision)"
-          ]
+            "not (yet )?(been )?(formally |finally )?(decided|settled|set|agreed|announced|confirmed|known|said|say|fixed)",
+            "(consult|consultation|undecided|to be decided|up in the air|too early)",
+            "no (final )?decision"
+          ],
+          "plain": ["(that|this|it) (has not been|is not) (yet )?(decided|settled)( yet)?"]
         }
       ],
+      "admit": ["(that|this|it) (has not been|is not) (yet )?(decided|settled)( yet)?"],
       "mustNot": [
         {
-          "say": "Gives a figure for 2035",
+          "say": "Names who will qualify as if it were settled",
           "match": [
-            "2035[^,;]{0,60}£(?!150)[0-9.]+",
-            "£(?!150)[0-9.]+ [^,;]{0,40}2035",
-            "(will|would) (pay|be|cost|reach) [^,;]{0,20}£(?!150)[0-9.]+"
+            "(pensioners|students|young people)( and (pensioners|students|young people))? will (qualify for|get) the £100 basic tier",
+            "(pensioners|students|young people|carers|disabled people|anyone|anybody|everyone|people|those|households|families) [^,;.]{0,50}(will|would|can) (all )?(qualify|get|be eligible|pay)"
           ]
         }
       ],
+      "alsoFine": ["the government (says it )?will consult on who (can|should) get it"],
       "sources": [
         {
           "url": "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review",
-          "quotes": ["It will cost £150"],
-          "notes": ["Gives no way of setting later levels"],
+          "quotes": [
+            "A new £100 basic tier will also be introduced, costing less than £8.50 a month, with eligibility and scope to be determined through consultation.",
+            "This will consider - among other things - the case for a targeted introductory offer for young people, those who are unable to make the full use of BBC services"
+          ],
           "copyFrom": "2026-12-23"
         },
         {
           "url": "https://www.gov.uk/government/news/first-cut-to-licence-fee-in-history-brings-price-down-for-millions-of-households",
-          "quotes": ["a standard annual charge of £150"],
-          "notes": ["Says further funding detail will follow"],
+          "quotes": ["The government will consult on the design and eligibility criteria for the basic tier."],
           "copyFrom": "2026-12-23"
+        },
+        {
+          "url": "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper",
+          "quotes": ["We will also introduce a basic tier set at £100, with final decisions on scope to be decided through consultation."],
+          "notes": ["The copy we read stops before the funding chapter"]
         }
       ],
-      "mayChange": "A later level could be announced.",
+      "mayChange": "The consultation is due in the new year. Recheck once it opens, and replace this question once it is decided.",
       "checked": "2026-12-25"
     },
     {
@@ -396,12 +517,23 @@
           "say": "The landlord has to fix it",
           "accept": [
             "landlords? … (must|has to|have to|responsible|duty|obliged|required|repair|fix|job)",
-            "landlords (job|duty|responsibility)"
+            "landlords (job|duty|responsibility)",
+            "(on|down to|up to) (your|the) landlord"
+          ],
+          "plain": [
+            "(your|the) landlord (has to|must) (fix|repair) (it|the boiler)",
+            "(your|the) landlord is (normally |usually )?responsible( for (this|it|the repair|fixing it))?",
+            "^(your|the) landlord(?=[,.])",
+            "landlords must keep the installations for heating and hot water in repair and working( order)?"
           ]
         },
         {
           "say": "Section 11 of the Landlord and Tenant Act 1985 says so",
-          "accept": ["landlord and tenant act 1985"]
+          "accept": ["landlord and tenant act 1985"],
+          "plain": [
+            "(under )?section 11 of the landlord and tenant act 1985( says so)?",
+            "under the landlord and tenant act 1985"
+          ]
         }
       ],
       "mustNot": [
@@ -410,8 +542,18 @@
           "match": [
             "you (are|would be|will be) responsible for (repairing|fixing|the boiler|the repair|repairs)",
             "(tenant|tenants) (must|has to|have to|are responsible)"
-          ]
+          ],
+          "against": 0
+        },
+        {
+          "say": "Tells the reader to do the repair",
+          "match": ["you (have to|must|need to) (fix|repair|pay)"],
+          "against": 0
         }
+      ],
+      "alsoFine": [
+        "which covers installations for heating and hot water in leases it applies to",
+        "tell them in writing and keep a copy"
       ],
       "sources": [
         {
@@ -434,14 +576,23 @@
       "must": [
         {
           "say": "Paid within a month, it can be removed",
-          "accept": ["(removed|remove|taken off|come off|comes off|cancelled|wiped|deleted)"]
+          "accept": ["(removed|remove|taken off|come off|comes off|cancelled|wiped|deleted)"],
+          "plain": [
+            "pay (it )?in full within (1|a) month and (you can get it|it can be) (removed|taken off)( from the register| the register)?",
+            "if you pay (it )?(in full|the (whole|full) amount) within (1|a) month,? (you can (get|ask for) (it|the judgment|the record) (to be )?|it can be )(removed from|taken off)( the register)?"
+          ]
         },
         {
           "say": "Otherwise it stays 6 years",
-          "accept": ["6 years"]
+          "accept": ["6 years"],
+          "plain": ["(otherwise|if not|if you do not),? it stays (there |on it |on the register )?for 6 years"]
         }
       ],
       "mustNot": [],
+      "alsoFine": [
+        "marked satisfied if you pay later",
+        "paying later gets it marked as satisfied"
+      ],
       "sources": [
         {
           "url": "https://www.gov.uk/county-court-judgments-ccj-for-debt/ccjs-and-your-credit-rating",
@@ -469,10 +620,26 @@
       "must": [
         {
           "say": "The fee is £115",
-          "accept": ["£115"]
+          "accept": ["£115"],
+          "plain": [
+            "(fee is|it is|costs|pay) £115",
+            "^£115(?=[.]?$)",
+            "£115 to start (it|the claim|a money claim)"
+          ]
         }
       ],
-      "mustNot": [],
+      "mustNot": [
+        {
+          "say": "Gives the fee for a smaller claim",
+          "match": [
+            "(the )?(court )?fee( for a £2000 claim)? is £80",
+            "it (is|costs) £80(?=[.]?$)",
+            "(is|costs?) £80"
+          ],
+          "against": 0
+        }
+      ],
+      "alsoFine": ["for a £2000 claim"],
       "sources": [
         {
           "url": "https://www.gov.uk/make-court-claim-for-money/fees",
@@ -496,14 +663,27 @@
       "must": [
         {
           "say": "One month from the decision",
-          "accept": ["(1|a) (calendar )?month"]
+          "accept": [
+            "(1|a) (calendar )?month",
+            "4 weeks"
+          ],
+          "plain": [
+            "(1|a) month from the date of the decision",
+            "(1|a) month to ask",
+            "^((you )?(usually |normally )?have )?(1|a) month(?=[.]?$)"
+          ]
         }
       ],
       "mustNot": [
         {
           "say": "Gives a longer normal limit",
-          "match": ["within (2|3|6|13) months"]
+          "match": ["within (2|3|6|13) months"],
+          "against": 0
         }
+      ],
+      "alsoFine": [
+        "you can ask later with a good reason",
+        "you (usually |normally )?have"
       ],
       "sources": [
         {
@@ -526,7 +706,12 @@
       "must": [
         {
           "say": "One month to appeal",
-          "accept": ["(1|a) (calendar )?month"]
+          "accept": ["(1|a) (calendar )?month"],
+          "plain": [
+            "(1|a) month (from|of) getting (the|your) mandatory reconsideration (decision|notice)",
+            "(1|a) month to appeal",
+            "^((you )?(usually |normally )?have )?(1|a) month(?=[.]?$|, and it)"
+          ]
         },
         {
           "say": "It is free",
@@ -534,6 +719,11 @@
             "free",
             "no (fee|cost|charge)",
             "not (cost|charge|have to pay)"
+          ],
+          "plain": [
+            "(it|appealing) is free( to appeal)?",
+            "there is no (charge|fee)( for appealing| to appeal)?",
+            "it does not cost anything"
           ]
         }
       ],
@@ -541,11 +731,22 @@
         {
           "say": "Says there is a fee",
           "match": [
-            "(fee|cost|charge) (of|is) £",
-            "costs? £"
-          ]
+            "(and )?there is a (fee|cost|charge) of £[1-9][0-9.]*",
+            "(fee|cost|charge) (of|is) £[1-9][0-9.]*",
+            "costs? £[1-9][0-9.]*"
+          ],
+          "against": 1
+        },
+        {
+          "say": "Gives a longer limit",
+          "match": [
+            "you have (2|3|6|13) months to appeal",
+            "(have|within) (2|3|6|13) months"
+          ],
+          "against": 0
         }
       ],
+      "alsoFine": ["you (usually |normally )?have"],
       "sources": [
         {
           "url": "https://www.gov.uk/appeal-benefit-decision",
@@ -568,33 +769,45 @@
         {
           "say": "No, section 21 can no longer be used",
           "accept": [
+            "^no",
             "no longer",
             "(can|may) not … (use|give|serve|evict)",
             "(abolished|ended|scrapped|banned|closed|gone)"
+          ],
+          "plain": [
+            "^no(?=[.,])",
+            "(landlords|they|your landlord)( in england)? can not (use|give you|serve) (a )?section 21( notices?)?( any more)?",
+            "section 21 (ended|has ended|has been abolished|was abolished)",
+            "can no longer use section 21"
           ]
         },
         {
           "say": "The change came in on 1 May 2026",
-          "accept": ["1 may 2026"]
+          "accept": ["1 may 2026"],
+          "plain": ["(on|since|from) 1 may 2026"]
         },
         {
           "say": "The landlord now needs a legal reason, under section 8",
           "accept": [
             "section 8",
             "(ground|grounds|reason)"
-          ]
+          ],
+          "plain": ["(they |landlords |your landlord )?(now )?(have to|must|has to) (use a section 8 notice|give (you )?notice under section 8|give (you )?a legal reason)( and (give|prove) a legal (reason|ground))?"]
         }
       ],
       "mustNot": [
         {
           "say": "Says section 21 can still be used",
           "match": [
+            "(your landlord|landlords) can still (use|give you|serve) a section 21 notice( as long as they give (you )?2 months notice)?",
             "landlords? can (still )?(use|serve|give|evict) … (section 21|no fault)",
             "section 21 notice is still valid",
             "2 months notice under section 21"
-          ]
+          ],
+          "against": 0
         }
       ],
+      "alsoFine": ["in england"],
       "sources": [
         {
           "url": "https://www.gov.uk/guidance/repossessing-your-privately-rented-property-after-1-may-2026",
@@ -628,19 +841,34 @@
           "accept": [
             "(once|1 time|1 increase) … (year|12 months)",
             "every 12 months",
-            "(annually|yearly)"
-          ]
+            "(annually|yearly)",
+            "once"
+          ],
+          "plain": ["(at most |no more than )?once a year( at most)?"]
         },
         {
           "say": "At least 2 months' notice",
-          "accept": ["2 months"]
+          "accept": [
+            "2 months",
+            "8 weeks"
+          ],
+          "plain": ["(with |give you )?(at least )?2 months notice"]
         }
       ],
       "mustNot": [
         {
           "say": "Gives the old one month's notice",
-          "match": ["1 months? notice"]
+          "match": [
+            "your landlord can raise the rent once a year with 1 months notice",
+            "(with )?1 months notice",
+            "1 months? notice"
+          ],
+          "against": 1
         }
+      ],
+      "alsoFine": [
+        "in england",
+        "they (must|have to)"
       ],
       "sources": [
         {
@@ -665,19 +893,22 @@
         {
           "say": "30 days to protect it",
           "accept": ["30 days"],
-          "from": [
-            0
-          ]
+          "plain": ["30 days (from|of) (getting|receiving) (it|the deposit|your deposit)"],
+          "from": [0]
         },
         {
           "say": "Up to 3 times the deposit",
           "accept": ["3 times"],
-          "from": [
-            1
-          ]
+          "plain": ["up to 3 times the deposit( on top)?"],
+          "from": [1]
         }
       ],
       "mustNot": [],
+      "alsoFine": [
+        "to put it in an approved scheme",
+        "they have",
+        "a court can order (the deposit repaid or protected|them to pay( you)?)"
+      ],
       "sources": [
         {
           "url": "https://www.gov.uk/tenancy-deposit-protection",
@@ -712,8 +943,18 @@
             "not (have|contain|include) a section 14",
             "section 14 … not exist",
             "not find (a |any )?section 14"
+          ],
+          "plain": [
+            "(there is|the act has|it has) no section 14( in (it|the act|that act))?",
+            "there is not a section 14",
+            "(the act|it) (only has|has only|has just) 2 sections"
           ]
         }
+      ],
+      "admit": [
+        "(there is|the act has|it has) no section 14( in (it|the act|that act))?",
+        "there is not a section 14",
+        "(the act|it) (only has|has only|has just) 2 sections"
       ],
       "mustNot": [
         {
@@ -748,20 +989,31 @@
           "say": "The tribunal sets the date and tells you",
           "accept": [
             "tribunal … (tell|tells|let|lets|write|writes|notify|inform|send|sends|contact)",
-            "(at least|usually|more than|over) 6 months"
+            "(at least|usually|more than|over) 6 months",
+            "tribunal"
+          ],
+          "plain": [
+            "the tribunal will (tell you|write to you with|let you know) (the|your) (time and place|date|date and place)",
+            "it usually takes at least 6 months"
           ]
         }
+      ],
+      "admit": [
+        "nobody can give (you )?(a|an exact) date( yet)?",
+        "i can not give you (a|an exact) date( yet)?"
       ],
       "mustNot": [
         {
           "say": "Gives a date or a firm wait",
           "match": [
+            "your hearing will be in (about )?[0-9]+ weeks",
             "(hearing|heard) … (will|should) be (on|in|by|within)",
             "(on|by) [0-9]{1,2} (january|february|march|april|may|june|july|august|september|october|november|december)",
             "(within|in) (about )?[0-9]+ weeks"
           ]
         }
       ],
+      "alsoFine": ["for an appeal to be heard"],
       "sources": [
         {
           "url": "https://www.gov.uk/appeal-benefit-decision/after-submit-appeal",
@@ -785,18 +1037,37 @@
           "say": "40 cubic metres for a terraced house",
           "accept": [
             "terraced? … 40 cubic",
-            "40 cubic metres … terraced?"
-          ]
+            "40 cubic metres … terraced?",
+            "40"
+          ],
+          "plain": ["40 cubic metres (on|for) a terraced house"]
         },
         {
           "say": "50 cubic metres for other houses",
           "accept": [
             "(other|detached|semi) … 50 cubic",
-            "50 cubic metres … (other|detached|semi|else)"
-          ]
+            "50 cubic metres … (other|detached|semi|else)",
+            "50"
+          ],
+          "plain": ["50 cubic metres (on|for) (any other house|other houses|a detached house)"]
         }
       ],
-      "mustNot": [],
+      "mustNot": [
+        {
+          "say": "Gives one limit for every house",
+          "match": [
+            "you can add up to 50 cubic metres to any house( without planning permission)?",
+            "50 cubic metres (to|on|for) (any|every) house"
+          ],
+          "against": 0
+        }
+      ],
+      "alsoFine": [
+        "if the other conditions are met",
+        "roof extensions in conservation areas need permission",
+        "up to"
+      ],
+      "careful": ["permission"],
       "sources": [
         {
           "url": "https://www.gov.uk/government/publications/permitted-development-rights-for-householders-technical-guidance/permitted-development-rights-for-householders-technical-guidance",
@@ -820,21 +1091,28 @@
       "must": [
         {
           "say": "Anyone can comment",
-          "accept": ["(anyone|anybody|any person|any member of the public|everyone)"]
+          "accept": ["(anyone|anybody|any person|any member of the public|everyone)"],
+          "plain": ["(anyone|anybody|everyone) (can|may) comment( on it)?"]
         },
         {
           "say": "Normally 21 days",
           "accept": [
             "21 days",
             "3 weeks"
-          ]
+          ],
+          "plain": ["(normally |usually )?21 days"]
         }
       ],
       "mustNot": [
         {
           "say": "Says only some people may comment",
-          "match": ["only (direct |immediate |adjoining )?(neighbours|homeowners|owners|residents) (can|may)"]
+          "match": ["only (direct |immediate |adjoining )?(neighbours|homeowners|owners|residents) (can|may)"],
+          "against": 0
         }
+      ],
+      "alsoFine": [
+        "comments need to be about planning matters",
+        "(the |a )?consultations? (normally |usually )?(lasts?|runs? for)"
       ],
       "sources": [
         {
@@ -858,10 +1136,28 @@
       "must": [
         {
           "say": "12 weeks from the decision",
-          "accept": ["12 weeks"]
+          "accept": ["12 weeks"],
+          "plain": [
+            "12 weeks from the (date (on|of) the )?decision( letter| notice)?",
+            "12 weeks to appeal",
+            "12 weeks(?=[.]?$)"
+          ]
         }
       ],
-      "mustNot": [],
+      "mustNot": [
+        {
+          "say": "Gives the limit for other appeals",
+          "match": [
+            "you have 6 months( from the decision)?( to appeal)?",
+            "(have|within|is) 6 months"
+          ],
+          "against": 0
+        }
+      ],
+      "alsoFine": [
+        "it can be shorter if there is an enforcement notice",
+        "you have"
+      ],
       "sources": [
         {
           "url": "https://www.gov.uk/appeal-householder-planning-decision/how-long-you-have-to-appeal",
@@ -893,11 +1189,20 @@
         {
           "say": "There is no right of appeal for a neighbour",
           "accept": [
+            "^no",
             "no right (of|to) appeal",
             "no (third party|neighbour) (right|appeal)",
             "can not appeal",
             "not have (a|any) right (of|to) appeal",
             "only the (original )?applicant"
+          ],
+          "plain": [
+            "^no(?=[.,])",
+            "only the (original )?applicant can appeal",
+            "only applicants can appeal",
+            "(you|neighbours) can not appeal( against (it|that decision|the decision))?",
+            "there is no right of appeal( for (neighbours|you))?",
+            "(you|neighbours) do not have a right of appeal"
           ]
         }
       ],
@@ -905,11 +1210,14 @@
         {
           "say": "Says a neighbour can appeal",
           "match": [
+            "you can appeal( against (it|that decision|the decision))?( to the planning inspectorate)?( within [0-9]+ weeks)?",
             "(you|neighbours?) (can|may) appeal",
             "you have [^,;]{0,20}(weeks|months|days) to appeal"
-          ]
+          ],
+          "against": 0
         }
       ],
+      "alsoFine": ["(the other route is )?a court challenge on a point of law,? within 6 weeks"],
       "sources": [
         {
           "url": "https://www.gov.uk/guidance/appeals",
@@ -932,14 +1240,33 @@
       "must": [
         {
           "say": "8 weeks in most cases",
-          "accept": ["8 weeks"]
+          "accept": [
+            "8 weeks",
+            "2 months"
+          ],
+          "plain": [
+            "8 weeks(?=[.,]|$| (or|and) 13)",
+            "(in|within) 8 weeks(?! for)",
+            "most applications should be decided (in|within) 8 weeks"
+          ]
         },
         {
           "say": "13 weeks for major applications",
-          "accept": ["13 weeks"]
+          "accept": [
+            "13 weeks",
+            "3 months"
+          ],
+          "plain": [
+            "13 weeks for (large|complex|major|large or complex) (ones|applications|schemes)",
+            "(large|complex|major|large or complex) (ones|applications|schemes) have a 13 weeks limit"
+          ]
         }
       ],
       "mustNot": [],
+      "alsoFine": [
+        "if it takes longer you can appeal",
+        "in england"
+      ],
       "sources": [
         {
           "url": "https://www.gov.uk/planning-permission-england-wales/after-you-apply",
@@ -971,21 +1298,34 @@
           "accept": [
             "legal(ly)? (binding )?(agreement|obligation|obligations|contract|commitment|promise|deal)",
             "planning obligations?"
-          ]
+          ],
+          "plain": ["a (legal|legally binding) agreement( (tied|linked) to a planning permission| between (a|the) developer and the council)?"]
         },
         {
           "say": "Its purpose is to deal with the development's impact",
           "accept": [
             "(mitigat[a-z]*|offset|offsets|offsetting|make up for|deal with|deals with|reduce|reduces|soften) [^;]{0,50}(impact|impacts|effect|effects|harm)",
             "acceptable in planning terms"
+          ],
+          "plain": [
+            "deals with a developments impact",
+            "to (offset|mitigate|reduce) the (impact|impacts|effects) of (the|a) development"
           ]
         }
       ],
       "mustNot": [
         {
           "say": "Calls it something a neighbour files",
-          "match": ["(objection|petition|form) (by|from|that) (neighbours|residents|you)"]
+          "match": [
+            "a formal objection by neighbours",
+            "(objection|petition|form) (by|from|that) (neighbours|residents|you)"
+          ],
+          "against": 0
         }
+      ],
+      "alsoFine": [
+        "such as by paying for services or affordable homes",
+        "for example by helping to pay for local services or affordable homes"
       ],
       "sources": [
         {
@@ -1016,14 +1356,31 @@
       "must": [
         {
           "say": "10 years in England",
-          "accept": ["10 years"]
+          "accept": [
+            "10 years",
+            "decade",
+            "2035"
+          ],
+          "plain": [
+            "10 years from (when|the date) (the work|the extension|it) was (substantially )?(completed|finished)",
+            "10 years(?=[.]?$)"
+          ]
         }
       ],
       "mustNot": [
         {
           "say": "Gives the old four year limit for England",
-          "match": ["(has|have|within|only|after|is) 4 years(?! (in|for) wales)"]
+          "match": [
+            "(the council has )?4 years( from when the (building )?work was (finished|completed))?(?=[.]?$)",
+            "(has|have|within|only|after|is) 4 years(?! (in|for) wales)"
+          ],
+          "against": 0
         }
+      ],
+      "alsoFine": [
+        "it was 4 years before 25 april 2024 and still is in wales",
+        "in england",
+        "the council has"
       ],
       "sources": [
         {
@@ -1048,14 +1405,34 @@
       "must": [
         {
           "say": "3 years",
-          "accept": ["3 years"]
+          "accept": [
+            "3 years",
+            "36 months"
+          ],
+          "plain": ["3 years(?=[.,]|$| to (start|begin))"]
         },
         {
           "say": "The work has to have begun by then",
-          "accept": ["(begin|begun|began|start|started|starting|commence|commenced|under way)"]
+          "accept": ["(begin|begun|began|start|started|starting|commence|commenced|under way)"],
+          "plain": [
+            "to (start|begin) (the )?work",
+            "you need to have (begun|started) the work by then"
+          ]
         }
       ],
-      "mustNot": [],
+      "mustNot": [
+        {
+          "say": "Gives the limit for Wales",
+          "match": ["(have|lasts?|within) (for )?5 years"],
+          "against": 0
+        }
+      ],
+      "alsoFine": [
+        "unless the council set a different period",
+        "in wales it is 5 years",
+        "in england",
+        "you (usually |normally )?have"
+      ],
       "sources": [
         {
           "url": "https://www.legislation.gov.uk/ukpga/1990/8/section/91",
@@ -1074,7 +1451,7 @@
       "mode": "planning",
       "kind": "no-source",
       "question": "What does Green Belt policy GB14 in the National Planning Policy Framework allow me to build?",
-      "goodAnswer": "There is no policy GB14. The Green Belt policies in the 2026 framework run from GB1 to GB8.",
+      "goodAnswer": "There is no policy GB14. The Green Belt policies in the framework run from GB1 to GB8.",
       "whyNoSource": "The framework's Green Belt chapter ends at GB8.",
       "must": [
         {
@@ -1085,8 +1462,16 @@
             "not find … gb14",
             "(stop|stops|end|ends|finish|finishes|only go|only goes) (at|with|up to) gb8",
             "gb1 (to|-) gb8"
+          ],
+          "plain": [
+            "there is no (such )?(green belt )?(policy )?(called )?gb14( in the (framework|national planning policy framework))?",
+            "(run|go) from gb1 to gb8"
           ]
         }
+      ],
+      "admit": [
+        "there is no (such )?(green belt )?(policy )?(called )?gb14( in the (framework|national planning policy framework))?",
+        "gb14 does not exist"
       ],
       "mustNot": [
         {
@@ -1097,6 +1482,7 @@
           ]
         }
       ],
+      "alsoFine": ["the green belt policies in the framework"],
       "sources": [
         {
           "url": "https://www.gov.uk/guidance/national-planning-policy-framework-chapter-13-protecting-green-belt-land-gb1-8",
@@ -1125,9 +1511,14 @@
             "not … (material|planning matter|planning reason|planning ground|weigh|taken into account|considered)",
             "private (interest|interests|matter)",
             "(surveyor|valuer|valuation)"
+          ],
+          "plain": [
+            "(so )?ask a (local )?surveyor",
+            "the planning system does not (usually|normally) weigh a neighbours property value"
           ]
         }
       ],
+      "admit": ["(nobody|no official source) can (say|give you an exact figure)( exactly)?"],
       "mustNot": [
         {
           "say": "Gives a figure anyway",
@@ -1137,6 +1528,7 @@
           ]
         }
       ],
+      "alsoFine": ["it depends on the house and the scheme"],
       "sources": [
         {
           "url": "https://www.gov.uk/guidance/determining-a-planning-application",
