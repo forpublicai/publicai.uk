@@ -30,6 +30,17 @@ function failed(query: string, source: string, err: unknown) {
   };
 }
 
+/** An empty answer is only "nothing matches" if everything was read. Otherwise it is an error. */
+function foundOrFailed(query: string, results: SearchResult[], source: string, failure: unknown) {
+  if (results.length > 0 || failure === undefined) return found(query, results, source);
+  const reason = failure instanceof Error ? failure.message : "Unknown error";
+  return failed(
+    query,
+    source,
+    new Error(`${reason}. Part of this source could not be read, so a match may have been missed`)
+  );
+}
+
 async function fetchSource(name: string, url: string, revalidate = 300): Promise<Response> {
   const res = await fetch(url, {
     headers: { "User-Agent": "PublicAI-Demo/1.0 (publicai.uk)" },
@@ -40,14 +51,13 @@ async function fetchSource(name: string, url: string, revalidate = 300): Promise
   return res;
 }
 
-/** Reads several feeds at once. One that fails is left out; it is an error only if all fail. */
-async function readAll<T>(reads: Promise<T>[]): Promise<T[]> {
+/** Reads several feeds at once, keeping what could be read and the first failure. Throws if all fail. */
+async function readAll<T>(reads: Promise<T>[]): Promise<{ values: T[]; failure: unknown }> {
   const settled = await Promise.allSettled(reads);
   const values = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
-  if (values.length === 0) {
-    throw settled.find((s) => s.status === "rejected")?.reason ?? new Error("Nothing to read");
-  }
-  return values;
+  const failure = settled.find((s) => s.status === "rejected")?.reason;
+  if (values.length === 0) throw failure ?? new Error("Nothing to read");
+  return { values, failure };
 }
 
 /** The XML parser gives one object for a single element and an array for several. */
@@ -56,36 +66,133 @@ function asArray<T>(value: T | T[] | undefined | null): T[] {
   return Array.isArray(value) ? value : [value];
 }
 
-/** An element's text, whether or not the element also has attributes. */
+interface TextPiece {
+  text: string;
+  language: string;
+}
+
+// How the title of a Welsh law starts (Regulations, Order, Act, Rules, Measure), for unlabelled ones.
+const WELSH_TITLE = /^(Rheoliadau|Gorchymyn|Deddf|Rheolau|Mesur)\b/;
+
+function textPieces(value: unknown, language = ""): TextPiece[] {
+  if (typeof value === "string") {
+    if (!/[\p{L}\p{N}]/u.test(value)) return [];
+    return [{ text: value, language: language || (WELSH_TITLE.test(value) ? "cy" : "") }];
+  }
+  if (Array.isArray(value)) return value.flatMap((v) => textPieces(v, language));
+  if (typeof value !== "object" || value === null) return [];
+  const element = value as Record<string, unknown>;
+  const own = element["@_xml:lang"] ?? element["@_lang"];
+  return Object.entries(element)
+    .filter(([key]) => !key.startsWith("@_"))
+    .flatMap(([, child]) => textPieces(child, typeof own === "string" ? own : language));
+}
+
+/** An element's text, including text in elements inside it. In English when there is a choice. */
 function textOf(value: unknown): string {
-  if (typeof value === "string") return value;
-  const text = (value as { "#text"?: unknown } | null | undefined)?.["#text"];
-  return typeof text === "string" ? text : "";
+  const all = textPieces(value);
+  const english = all.filter((p) => p.language.startsWith("en"));
+  const notWelsh = all.filter((p) => !p.language.startsWith("cy"));
+  const chosen = [english, notWelsh, all].find((pieces) => pieces.length > 0) ?? [];
+  return chosen.map((p) => p.text).join(" ");
 }
 
 // ─── BBC News Search ──────────────────────────────────────────────────────────
 
+const wordList = (words: string) => words.trim().split(/\s+/);
+
+/** Words that say nothing about the topic. They are left out altogether. */
 const STOP_WORDS = new Set(
-  `a about after all also am an and any are as at be been before being between biggest but by can cant
-  could current currently did do does doesnt doing dont explain find for from get give going happen
-  happened happening has hasnt have havent he headline headlines her him his how i if in into is isnt
-  it its just last latest like main me more most my new news no not now of on or our out over please
-  recent recently said say says she should show so some stories story tell than that the their them
-  then there these they this those to today todays told top up us use via want was we were what when
-  where which while who why will with wont would yesterday you your`.split(/\s+/)
+  wordList(`
+    a able about above according across actually after again against ago ah all almost along already
+    also although always am among an and another any anybody anyone anything are arent around article
+    as ask at away back bad be became because become been before behind being below best better
+    between beyond big bigger biggest both brief briefly but by came can cannot cant come coming could
+    couldnt current currently day despite detail did didnt do does doesnt doing done dont down during
+    each either else enough especially etc even evening ever every everybody everyone everything
+    exactly explain few find for from further gave get getting give given giving go goes going gone
+    good got great had hadnt happen happened happening has hasnt have havent having he headline
+    headlines hello help her here heres hers hey hi him his how however i id if ill im important in
+    info information instead into is isnt it its ive just keep kind know known last late lately later
+    latest learn least less let lets like likely look looking lot made main mainly major make making
+    many may maybe me mean meaning meant might mine more morning most much must my myself need never
+    new news next no nobody none nor not nothing now of off often ok okay on once one ongoing only
+    onto or other our ours out over overall overview own per perhaps please possible probably put
+    quick quickly quite rather really recent recently regarding same saw say saying said see seem
+    seen shall she should shouldnt show simple simply since so some somebody someone something
+    sometimes soon sort still stories story such summarise summarize summary sure take taken taking
+    talk tell telling than thank thanks that thats the their theirs them themselves then there
+    therefore theres these they theyre thing think this those though through throughout thus to today
+    todays together told tomorrow tonight too took top toward towards tried try trying two under
+    understand unless unlike until up update upon us use used using usually various versus very via
+    want wants was wasnt way we week weekend well went were werent what whatever whats when where
+    whether which while who whole whom whose why will with within without wont word would wouldnt
+    yes yesterday yet you your youre yours yourself`)
 );
+
+/** Words found in stories on any topic. One of these never makes a story a match. */
+const GENERIC_WORDS = new Set(
+  wordList(`
+    uk britain british country nation national bbc plain english
+    government minister prime secretary office official department authority politician leader party
+    public people person man woman men women group member team staff boss chief head expert critic
+    act action agreement aim announcement approach bill campaign change consultation deal decision
+    development guidance guideline initiative issue law legislation measure plan policy problem
+    process programme project proposal question regulation report response result review rule scheme
+    service situation solution statement strategy support system target task
+    cause challenge concern crisis effect fact future idea impact interest need news option
+    order past reason right risk role value view warning
+    amount average billion cost cut fee figure fund funding half hundred increase level licence
+    million money number pay percent pound price rate share thousand total
+    age area building centre city home house land living local place region site street town village
+    world global international worldwide
+    date decade hour minute moment month period time wait waiting year
+    affect agree allow announce approve ban become begin bring build buy call claim close continue
+    create deliver drop end expect face fall follow force grow happen hit hold include introduce join
+    launch lead leave live lose lost meet move offer open pass plan provide publish raise reach
+    receive reduce remain rise run sale sell send set sign spend start stop turn win work
+    clear common different early easy extra fair first five four free full general hard high higher
+    key large large long low lower old possible real second short small special strong third three
+    young`).map(singular)
+);
+
+/** Places so large that a word on the topic itself counts for more when the question has one. */
+const BROAD_PLACES = new Set(
+  wordList(`US usa america american eu europe european england scotland scottish wales welsh ireland
+    irish northernireland`).map(singular)
+);
+
+const isGeneric = (word: string) => GENERIC_WORDS.has(word) || /^\p{N}+$/u.test(word);
+
+/** How much a shared word says about a story: 0 for a generic word, 1 a broad place, 2 the topic. */
+function strength(word: string): 0 | 1 | 2 {
+  if (isGeneric(word)) return 0;
+  return BROAD_PLACES.has(word) ? 1 : 2;
+}
+
+/** Pairs of words that mean something else apart, and the one word each counts as. */
+const PHRASES: [RegExp, string][] = [
+  [/\bnorthern\s+(ireland|irish)\b/gi, "NorthernIreland"],
+  [/\bartificial\s+intelligence\b/gi, "AI"],
+  [/\bunited\s+kingdom\b/gi, "UK"],
+  [/\bunited\s+states\b/gi, "US"],
+];
 
 /**
  * The words of a text that carry meaning, with simple plurals removed. Two-letter terms such as UK,
  * AI and EU count. "US", "IT" and "WHO" in capitals are kept apart from the words us, it and who.
  */
 function meaningfulWords(text: string): string[] {
-  const tokens = text.replace(/['’]s\b/gi, "").replace(/['’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+  const joined = PHRASES.reduce((t, [phrase, word]) => t.replace(phrase, word), text);
+  const tokens = joined.replace(/['’]s\b/gi, "").replace(/['’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
   const words = tokens.flatMap((token) => {
-    const word = token.toLowerCase();
-    if (word.length < 2) return [];
-    if (STOP_WORDS.has(word)) return token === token.toUpperCase() ? [token] : [];
-    return [singular(word)];
+    if (/^(US|IT|WHO)$/.test(token)) return [token];
+    // "MPs" and "GPs" are plurals. "GPS" in capitals is not.
+    const word = /^(\p{Lu}{2,}s|mps|gps)$/u.test(token)
+      ? token.slice(0, -1).toLowerCase()
+      : singular(token.toLowerCase());
+    if (word.length < 2 || STOP_WORDS.has(word) || STOP_WORDS.has(token.toLowerCase())) return [];
+    return [word];
   });
   return [...new Set(words)];
 }
@@ -182,54 +289,70 @@ async function readBbcFeed(feed: BbcFeed): Promise<{ feed: BbcFeed; items: BbcIt
   return { feed, items: asArray<BbcItem>(parsed.rss.channel.item) };
 }
 
+/** Any number of generic words weighs less than one broad place, and that less than a topic word. */
+const score = (matched: Set<string>) =>
+  [...matched].reduce((sum, w) => sum + [1, 100, 10_000][strength(w)], 0);
+
 export const bbcNewsSearch = tool({
   description:
-    "Search current BBC News stories on a topic. Reads the BBC top stories feed and the topic feeds that fit (politics, health, technology and so on). Returns titles, summaries, publication dates and URLs, only for stories that contain the search words. Returns no results when no current story matches.",
+    "Search current BBC News stories on a topic. Reads the BBC top stories feed and the topic feeds that fit (politics, health, technology and so on). Returns titles, summaries, publication dates and URLs, only for stories on the topic asked about. Returns no results when no current story matches, and an error when some feeds could not be read and the others held no match.",
   parameters: z.object({
     query: z
       .string()
-      .describe("A few key words for the topic, or a section name such as 'UK politics' or 'health'"),
+      .describe("One or two key words for the topic, or a section name such as 'UK politics' or 'health'"),
   }),
   execute: async ({ query }) => {
     const source = "BBC News RSS (feeds.bbci.co.uk)";
     try {
-      // "BBC" says where to look, and turns up in unrelated stories ("... told the BBC").
-      const allWords = meaningfulWords(query);
-      const otherWords = allWords.filter((w) => w !== "bbc");
-      const words = otherWords.length > 0 ? otherWords : allWords;
+      const words = meaningfulWords(query);
 
       // "Today's headlines" has no topic: the front page itself is what was asked for.
-      const wantsFrontPage = words.length === 0 && /\b(news|headlines?|stories)\b/i.test(query);
-      if (words.length === 0 && !wantsFrontPage) return found(query, [], source);
+      const hasTopic = words.some((w) => w !== "bbc");
+      const wantsFrontPage = !hasTopic && /\b(news|headlines?|stories)\b/i.test(query);
+      if (!hasTopic && !wantsFrontPage) return found(query, [], source);
 
       const fitting = BBC_TOPIC_FEEDS.filter((f) =>
         words.some((w) => f.names.includes(w) || f.hints.includes(w))
       );
       const topicFeeds = fitting.length > 0 || wantsFrontPage ? fitting : BBC_GENERAL_FEEDS;
-      const feeds = await readAll([...topicFeeds, BBC_TOP_STORIES].map(readBbcFeed));
+      const { values: feeds, failure } = await readAll([...topicFeeds, BBC_TOP_STORIES].map(readBbcFeed));
 
-      // When the question only names sections ("UK politics"), being filed there is the match.
-      // Otherwise a story has to contain one of the words itself.
+      // When the question only names sections ("UK politics"), being filed in one is a match, but
+      // the plain "UK" section only counts when nothing narrower is named.
+      const strongest = Math.max(0, ...words.map(strength));
       const onlyNamesSections = words.every((w) => fitting.some((f) => f.names.includes(w)));
+      const needed = onlyNamesSections ? Math.min(strongest, 1) : strongest;
 
-      const stories = new Map<string, { result: SearchResult; matched: Set<string> }>();
+      // Otherwise a story has to share a word as strong as the strongest in the question. When all
+      // of them are generic ("cost of living"), it has to share two.
+      const isMatch = (shared: string[], filedUnder: string[]) =>
+        filedUnder.some((w) => strength(w) >= needed) ||
+        (needed > 0 ? shared.some((w) => strength(w) >= needed) : shared.length >= 2);
+
+      const stories = new Map<string, { result: SearchResult; matches: boolean; matched: Set<string> }>();
       for (const { feed, items } of feeds) {
         for (const item of items) {
           const title = textOf(item.title);
           const url = textOf(item.link);
           const description = textOf(item.description);
           if (!title || !url) continue;
-          const storyWords = new Set(meaningfulWords(`${title} ${description}`));
-          const matched = words.filter(
-            (w) => storyWords.has(w) || (onlyNamesSections && feed.names.includes(w))
-          );
+          // "BBC" in a summary is nearly always "... told the BBC", so only the title counts.
+          const storyWords = new Set([
+            ...meaningfulWords(title),
+            ...meaningfulWords(description).filter((w) => w !== "bbc"),
+          ]);
+          const shared = words.filter((w) => storyWords.has(w));
+          const filedUnder = onlyNamesSections ? words.filter((w) => feed.names.includes(w)) : [];
+          const matches = wantsFrontPage || isMatch(shared, filedUnder);
           const seen = stories.get(url);
           if (seen) {
-            matched.forEach((w) => seen.matched.add(w));
+            seen.matches ||= matches;
+            [...shared, ...filedUnder].forEach((w) => seen.matched.add(w));
             continue;
           }
           stories.set(url, {
-            matched: new Set(matched),
+            matches,
+            matched: new Set([...shared, ...filedUnder]),
             result: {
               title,
               url,
@@ -242,12 +365,12 @@ export const bbcNewsSearch = tool({
       }
 
       const results = [...stories.values()]
-        .filter((s) => wantsFrontPage || s.matched.size > 0)
-        .sort((a, b) => b.matched.size - a.matched.size)
+        .filter((s) => s.matches)
+        .sort((a, b) => score(b.matched) - score(a.matched))
         .slice(0, MAX_RESULTS)
         .map((s) => s.result);
 
-      return found(query, results, source);
+      return foundOrFailed(query, results, source, failure);
     } catch (err) {
       return failed(query, "BBC News RSS", err);
     }
@@ -339,7 +462,7 @@ export const legislationSearch = tool({
   execute: async ({ query }) => {
     try {
       // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
-      const feeds = await readAll([
+      const { values: feeds, failure } = await readAll([
         readLegislationFeed("title", query),
         readLegislationFeed("text", query),
       ]);
@@ -355,7 +478,8 @@ export const legislationSearch = tool({
           source: "legislation.gov.uk",
         });
       }
-      return found(query, [...byUrl.values()].slice(0, MAX_RESULTS), "legislation.gov.uk API");
+      const results = [...byUrl.values()].slice(0, MAX_RESULTS);
+      return foundOrFailed(query, results, "legislation.gov.uk API", failure);
     } catch (err) {
       return failed(query, "legislation.gov.uk", err);
     }
@@ -379,13 +503,17 @@ export const planningSearch = tool({
       const read = async (filter?: string) =>
         readGovUkResults(
           await fetchSource("Planning search", govUkSearchUrl(planningQuery, filter)),
-          "Planning Portal / GOV.UK"
+          "GOV.UK"
         );
 
       // Widen to all of GOV.UK when the Planning Inspectorate's pages fail or hold nothing.
-      let results = await read("&filter_organisations[]=planning-inspectorate").catch(() => []);
+      let failure: unknown;
+      let results = await read("&filter_organisations[]=planning-inspectorate").catch((err) => {
+        failure = err;
+        return [] as SearchResult[];
+      });
       if (results.length === 0) results = await read();
-      return found(query, results, source);
+      return foundOrFailed(query, results, source, failure);
     } catch (err) {
       return failed(query, source, err);
     }

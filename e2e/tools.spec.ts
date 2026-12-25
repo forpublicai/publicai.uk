@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { modeList } from "../src/lib/modes";
+import { modeList, modes } from "../src/lib/modes";
 import {
   bbcNewsSearch,
   govGuidanceSearch,
@@ -116,7 +116,7 @@ test.describe("BBC search", () => {
       "/uk/": sample("bbc-empty.xml"),
     });
     const answer = await search(bbcNewsSearch, "biggest UK politics stories today");
-    expect(ids(answer)).toEqual(["pol1", "pol2", "top3"]);
+    expect(ids(answer)).toEqual(["pol1", "pol2"]);
     // A more precise question has to match on its own words.
     expectNothing(await search(bbcNewsSearch, "politics of badgers"));
   });
@@ -131,6 +131,80 @@ test.describe("BBC search", () => {
     ]);
   });
 
+  test("the suggested questions find their own stories and no unrelated ones", async () => {
+    const [licenceFee, aiStrategy, politics, iplayer] = modes.bbc.suggestedPrompts;
+    const expected = { [licenceFee]: ["fee"], [aiStrategy]: ["ai"], [iplayer]: ["iplayer"] };
+
+    answerWith({ [TOP]: sample("bbc-unrelated.xml"), "": sample("bbc-topics.xml") });
+    for (const [prompt, stories] of Object.entries(expected)) {
+      expect(ids(await search(bbcNewsSearch, prompt)), prompt).toEqual(stories);
+    }
+    answerWith({ "": sample("bbc-unrelated.xml") });
+    for (const prompt of Object.keys(expected)) {
+      expectNothing(await search(bbcNewsSearch, prompt));
+    }
+    answerWith({
+      "/politics/": sample("bbc-politics.xml"),
+      "/uk/": sample("bbc-unrelated.xml"),
+      [TOP]: sample("bbc-unrelated.xml"),
+    });
+    expect(ids(await search(bbcNewsSearch, politics))).toEqual(["pol1", "pol2"]);
+  });
+
+  test("one generic word is never a match", async () => {
+    answerWith({ "": sample("bbc-unrelated.xml") });
+    for (const query of [
+      "since",
+      "because",
+      "government",
+      "new strategy",
+      "2019",
+      "What is the UK plan for badgers?",
+      "Has anything changed since 2019 because of the government?",
+      "What did the BBC say?",
+    ]) {
+      expectNothing(await search(bbcNewsSearch, query));
+    }
+  });
+
+  test("generic words match in pairs when the question has nothing else", async () => {
+    answerWith({ "": sample("bbc-topics.xml") });
+    expect(ids(await search(bbcNewsSearch, "cost of living"))).toEqual(["living"]);
+    expect(ids(await search(bbcNewsSearch, "licence fee"))).toEqual(["fee"]);
+  });
+
+  test("ranks a story on the topic above one that shares more generic words", async () => {
+    answerWith({ "": sample("bbc-top.xml") });
+    expect(ids(await search(bbcNewsSearch, "UK fishing or a bakery award prize"))).toEqual([
+      "top1",
+      "top3",
+    ]);
+  });
+
+  test("MPs and GPs are the plurals of MP and GP", async () => {
+    answerWith({ "": sample("bbc-topics.xml") });
+    for (const query of ["MPs", "mps"]) {
+      asked = [];
+      expect(ids(await search(bbcNewsSearch, query))).toEqual(["mp"]);
+      expect(asked).toContain("https://feeds.bbci.co.uk/news/politics/rss.xml");
+    }
+    for (const query of ["GPs", "gps"]) {
+      asked = [];
+      expect(ids(await search(bbcNewsSearch, query))).toEqual(["gp"]);
+      expect(asked).toContain("https://feeds.bbci.co.uk/news/health/rss.xml");
+    }
+    expectNothing(await search(bbcNewsSearch, "GPS"));
+  });
+
+  test("Ireland and Northern Ireland are kept apart", async () => {
+    answerWith({ "": sample("bbc-topics.xml") });
+    expect(ids(await search(bbcNewsSearch, "Ireland"))).toEqual(["dublin"]);
+    expect(asked.join()).not.toContain("northern_ireland");
+
+    answerWith({ "/northern_ireland/": sample("bbc-single.xml"), [TOP]: sample("bbc-topics.xml") });
+    expect(ids(await search(bbcNewsSearch, "Northern Ireland news"))).toEqual(["health1", "ni"]);
+  });
+
   test("reads a feed with a single story", async () => {
     answerWith({ [TOP]: sample("bbc-empty.xml"), "/health/": sample("bbc-single.xml") });
     expect(ids(await search(bbcNewsSearch, "flu"))).toEqual(["health1"]);
@@ -142,6 +216,13 @@ test.describe("BBC search", () => {
 
     answerWith({ "": status(503) });
     expectFailure(await search(bbcNewsSearch, "flu cases"), "BBC RSS returned 503");
+  });
+
+  test("no match is an error when a feed that could have held one was not read", async () => {
+    answerWith({ [TOP]: sample("bbc-top.xml"), "/health/": status(503) });
+    const answer = await search(bbcNewsSearch, "flu cases");
+    expectFailure(answer, "BBC RSS returned 503");
+    expectFailure(answer, "a match may have been missed");
   });
 });
 
@@ -210,6 +291,25 @@ test.describe("legislation search", () => {
     );
   });
 
+  test("no match is an error when one of its two searches failed", async () => {
+    answerWith({ "?title=": sample("legislation-empty.xml"), "?text=": status(500) });
+    expectFailure(await search(legislationSearch, "landlord repairs"), "returned 500");
+  });
+
+  test("reads titles marked up in two languages, in English when there is one", async () => {
+    answerWith({ "": sample("legislation-bilingual.xml") });
+    const answer = await search(legislationSearch, "housing wales");
+    expect(answer.results.map((r) => r.title)).toEqual([
+      "The Housing (Example) (Wales) Regulations 2022",
+      "The Tenancy (Example) (Wales) Order 2022",
+      "The Repairs (Example) (Wales) Rules 2022",
+      "Rheolau Atgyweirio (Enghraifft) (Cymru) 2022",
+    ]);
+    expect(answer.results[0].summary).toBe(
+      "These Regulations are an example. They cover rented homes."
+    );
+  });
+
   test("a web page in place of the feed is a failure, not an empty answer", async () => {
     answerWith({ "": () => new Response("<html><body><p>Search</p></body></html>") });
     expectFailure(await search(legislationSearch, "landlord repairs"), "not a feed");
@@ -230,7 +330,7 @@ test.describe("planning search", () => {
       summary:
         "Appeal against a local planning authority decision on a householder planning application - deadlines, how to appeal.",
       published: "2015-09-21T11:15:16Z",
-      source: "Planning Portal / GOV.UK",
+      source: "GOV.UK",
     });
   });
 
@@ -244,6 +344,11 @@ test.describe("planning search", () => {
       expect(asked).toHaveLength(2);
     });
   }
+
+  test("no match is an error when the Inspectorate's pages could not be read", async () => {
+    answerWith({ [INSPECTORATE]: status(503), "": sample("govuk-empty.json") });
+    expectFailure(await search(planningSearch, "loft conversion"), "Planning search returned 503");
+  });
 
   test("gives nothing when nothing matches", async () => {
     answerWith({ "": sample("govuk-empty.json") });
