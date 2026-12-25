@@ -326,6 +326,18 @@ test.describe("what is searched for", () => {
     });
   });
 
+  test("a long run of follow-ups keeps its topic", async () => {
+    const { calls } = await ask(
+      "justice",
+      "Can my landlord evict me?",
+      "How long does it take?",
+      "What about in Wales?",
+      "And if they refuse?",
+      "How much does it cost?"
+    );
+    expect(queries(calls).gov_guidance_search).toBe("landlord evict refuse cost");
+  });
+
   const questions: [mode: ModeId, question: string, isFollowUp: boolean][] = [
     ["bbc", "When?", true],
     ["bbc", "Is that true?", true],
@@ -375,6 +387,26 @@ test.describe("what the visitor sees", () => {
       "ANSWER: One [1](https://example.org/a_(b)) two [7](https://example.org).",
       `One ${FEE} two [7].`,
     ],
+    ["no colon", 'QUOTE [1] "£180"\nANSWER It is £180.', "It is £180."],
+    ["dashes", 'QUOTE - [1] "£180"\nANSWER - It is £180.', "It is £180."],
+    ["headings", '### QUOTE\n[1] "£180"\n\n### ANSWER\nIt is £180.', "It is £180."],
+    ["plurals", 'QUOTES: [1] "£180"\nANSWERS: It is £180.', "It is £180."],
+    ["full-width colons", 'QUOTE：[1] "£180"\nANSWER：It is £180.', "It is £180."],
+    ["an opening remark", 'Sure! Quote: [1] "£180" Answer: It is £180.', "It is £180."],
+    ["a remark and a quote only", 'Sure! Here is the quote: [1] "£180"', NO_ANSWER],
+    ["a label inside the quote", 'QUOTE: [1] "The ANSWER: £180" ANSWER: It is £180.', "It is £180."],
+    ["the same in single marks", "QUOTE: [1] 'It's ANSWER: £180' ANSWER: Yes.", "Yes."],
+    ["the same with no marks", "QUOTE: [1] The ANSWER: £180\nANSWER: Yes.", "Yes."],
+    ["the same on a new line", 'QUOTE: [1] "Fee.\nANSWER: £180"\nANSWER: Yes.', "Yes."],
+    ["a label only inside the quote", 'QUOTE: [1] "Fee.\nANSWER: £180"', NO_ANSWER],
+    ["a quote with no end", 'QUOTE: [1] "£180\nANSWER: Yes.', "Yes."],
+    ["an unmarked quote and no answer label", "QUOTE: [1] It is £180\nof course", NO_ANSWER],
+    ["no answer label on the same line", "QUOTE: NONE The sources don't say.", "The sources don't say."],
+    ["a heading for a quote at the end", 'ANSWER: **Yes**\n\n### Quote\n[1] "£180"', "**Yes**"],
+    ["a quote with no colon at the end", 'ANSWER: Yes. QUOTE [1] "£180"', "Yes."],
+    ["a late quote in other capitals", 'ANSWER: Yes. Quote: [1] "£180"', "Yes."],
+    ["a late quote that is none", "ANSWER: Yes. Quote: none", "Yes."],
+    ["a bold answer", "**ANSWER**: **Yes** it is.", "**Yes** it is."],
     ["a bracket left open at the end", "ANSWER: It is £180 [1", "It is £180 [1"],
   ];
   for (const [name, text, shown] of replies) {
@@ -382,7 +414,6 @@ test.describe("what the visitor sees", () => {
       // Whole, then cut in every possible place, then a character at a time.
       const cuts = Array.from(text, (_, i) => [text.slice(0, i), text.slice(i)]);
       for (const pieces of [[text], ...cuts, Array.from(text)]) {
-        clearNewsCache();
         reply = { pieces: pieces.filter(Boolean) };
         const { answer, texts } = await ask("bbc", FEE_QUESTION);
         expect(answer, JSON.stringify(pieces)).toBe(shown + closing("bbc"));
@@ -392,9 +423,27 @@ test.describe("what the visitor sees", () => {
     });
   }
 
+  test("a quote from a source that has a label in its own words stays hidden", async () => {
+    sources[BBC] = FEED.replace("The licence fee will be", "The licence fee. ANSWER:");
+    reply.pieces = ['QUOTE: [1] "It said "ANSWER: £180" today"\nANSWER: It is £180.'];
+    expect((await ask("bbc", FEE_QUESTION)).answer).toBe(`It is £180.${closing("bbc")}`);
+  });
+
+  for (const run of ["*", " ", "\n", "#", "[1", "quote ", "Answer ", "(", '"', "[1]("]) {
+    test(`a model stuck on ${JSON.stringify(run)} doesn't hold up the server`, async () => {
+      const text = run.repeat(12_000 / run.length);
+      for (const start of ["", "QUOTE: ", "ANSWER: "]) {
+        reply = { pieces: (start + text).match(/[^]{1,8}/g)! };
+        const before = Date.now();
+        await ask("bbc", FEE_QUESTION);
+        expect(Date.now() - before, start).toBeLessThan(3_000);
+      }
+    });
+  }
+
   test("the answer arrives as it is written", async () => {
     reply.pieces = ["QUOTE: NONE\nANSWER: One two", " three four", " five six."];
     const { texts } = await ask("bbc", FEE_QUESTION);
-    expect(texts.slice(0, 3)).toEqual(["One", " two three", " four five six."]);
+    expect(texts.slice(0, 3)).toEqual(["One two", " three four", " five six."]);
   });
 });

@@ -27,9 +27,6 @@ export function searchFirstModesFromEnv(): SearchFirstModes {
 
 // ─── What to search for ──────────────────────────────────────────────────────
 
-/** A follow-up can carry on from a follow-up. This is how many questions back to go. */
-const MAX_EARLIER_QUESTIONS = 3;
-
 /** Points back at something said before: "how long does it take?" */
 const POINTS_BACK =
   /\b(it|its|they|them|their|theirs|these|those|he|him|his|she|her|hers)\b|\b(this|that)\b(?! (morning|afternoon|evening|week|weekend|month|year|spring|summer|autumn|winter)\b)/i;
@@ -69,13 +66,16 @@ function isFollowUp(question: string): boolean {
   return !ASKS_FOR_NEWS.test(question) && topicWords(question).length < needed;
 }
 
-/** The latest question, last, after the earlier ones it carries on from. */
+/**
+ * The latest question, last, after what it carries on from: the question that set the topic, and
+ * the one just before.
+ */
 function questionsToSearch(messages: readonly ChatMessage[]): string[] {
   const questions = messages.filter((m) => m.role === "user").map((m) => m.content);
   const last = questions.length - 1;
-  let first = last;
-  while (first > 0 && last - first < MAX_EARLIER_QUESTIONS && isFollowUp(questions[first])) first--;
-  return questions.slice(first);
+  let topic = last;
+  while (topic > 0 && isFollowUp(questions[topic])) topic--;
+  return questions.filter((_, i) => i === topic || (i > topic && i >= last - 1));
 }
 
 /**
@@ -180,43 +180,134 @@ function userPrompt(sources: Source[], questions: string[]): string {
 
 // ─── What the visitor sees ───────────────────────────────────────────────────
 
-/** The label that starts each part of the reply, in capitals anywhere or in any case on a new line */
-const LABEL =
-  /(?:^|\n)[ \t]*[*_#]*[ \t]*(quote|answer)[*_]*[ \t]*:[*_]*[ \t]*|(?<![\p{L}\p{N}])[*_]*(QUOTE|ANSWER)[*_]*[ \t]*:[*_]*[ \t]*/iu;
 /** `[1]` or `[1, 2]`, with the address some models add to it */
 const CITATION = /\[(\d{1,3}(?:[ \t]*[,;][ \t]*\d{1,3})*)\](?:\((?:[^()\n]|\([^()\n]*\))*\))?/g;
-/** An end that could still turn into a label or a citation */
-const UNDECIDED =
-  /(?:\[[\d,; \t]*(?:\](?:\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?)?)?|\s*(?<![\p{L}\p{N}])[*_#]*[ \t]*(?:[a-z]{1,6}[*_]*[ \t]*)?)$/iu;
-/** What is left of a quote when the model never wrote ANSWER: before its answer */
-const QUOTE_LINE = /^\s*(?:\[[\d,; ]+\]|["“]|none\b)/i;
+const UNFINISHED_CITATION =
+  /^\[[\d,; \t]*(?:\](?:\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?)?)?$/;
 
-function findLabel(text: string, startsLine: boolean) {
-  // Within a line a label has to be in capitals, because "the answer: no" is an ordinary sentence.
-  const pattern = new RegExp(LABEL.source, "giu");
-  for (const match of text.matchAll(pattern)) {
-    const word = match[1] ?? match[2];
-    const isOnNewLine = match[0].startsWith("\n") || (startsLine && match.index === 0);
-    if (!isOnNewLine && word !== word.toUpperCase()) continue;
-    return {
-      isQuote: word.toLowerCase() === "quote",
-      start: match.index,
-      end: match.index + match[0].length,
+/** Bold, headings, bullets and spaces around a label. No more than this many are looked at. */
+const DECORATION = /[\s*_#>`-]/;
+const MAX_DECORATION = 40;
+const SEPARATOR = /[:：\-–—]/;
+const LETTER = /\p{L}/u;
+const OPENS_QUOTE = /["“”„«'‘]/;
+
+const isUpperCase = (word: string) => word === word.toUpperCase();
+
+interface Label {
+  word: string;
+  /** Where the label starts, with the bold or heading marks around it */
+  start: number;
+  /** Where the text it labels starts */
+  end: number;
+  onNewLine: boolean;
+  hasSeparator: boolean;
+  /** More of the label may be about to arrive */
+  isOpen: boolean;
+}
+
+/**
+ * Every "quote" or "answer" in the text, with what is around it. Looks at a fixed amount for each.
+ * `startsLine` says whether the text itself starts on a new line.
+ */
+function* labels(text: string, kind: "quote" | "answer", startsLine = true): Generator<Label> {
+  for (const { 0: word, index } of text.matchAll(kind === "quote" ? /quotes?/gi : /answers?/gi)) {
+    const after = index + word.length;
+    if (LETTER.test(text[index - 1] ?? "") || LETTER.test(text[after] ?? "")) continue;
+
+    const furthest = Math.max(0, index - MAX_DECORATION);
+    let marks = index;
+    while (marks > furthest && /[*_#]/.test(text[marks - 1])) marks--;
+    let line = marks;
+    while (line > furthest && text[line - 1] !== "\n" && DECORATION.test(text[line - 1])) line--;
+    const onNewLine = line === 0 ? startsLine : text[line - 1] === "\n";
+
+    const last = Math.min(text.length, after + MAX_DECORATION);
+    const skip = (from: number, pattern: RegExp) => {
+      let i = from;
+      while (i < last && pattern.test(text[i])) i++;
+      return i;
+    };
+    const closed = skip(after, /[*_#]/);
+    let end = skip(closed, /[ \t]/);
+    const hasSeparator = end < last && SEPARATOR.test(text[end]);
+    // "**ANSWER:** Yes" closes its bold after the colon, but "ANSWER: **Yes**" opens one there.
+    if (hasSeparator) end = marks < index && closed === after ? skip(end + 1, /[*_]/) : end + 1;
+    end = skip(end, /\s/);
+
+    yield {
+      word,
+      start: onNewLine ? line : marks,
+      end,
+      onNewLine,
+      hasSeparator: hasSeparator || (onNewLine && text.slice(closed, end).includes("\n")),
+      isOpen: end === text.length,
     };
   }
-  return null;
+}
+
+/** The label of the quote. `strictly` leaves out a lower-case "quote:" inside a sentence. */
+function findQuoteLabel(text: string, strictly: boolean, startsLine = true): Label | undefined {
+  for (const label of labels(text, "quote", startsLine)) {
+    if (isUpperCase(label.word)) return label;
+    const rest = text.slice(label.end, label.end + 5);
+    const holdsQuote = OPENS_QUOTE.test(rest[0] ?? "") || /^(\[|none\b)/i.test(rest);
+    if (label.onNewLine && (label.hasSeparator || holdsQuote)) return label;
+    const isWritten = !strictly || label.word[0] === "Q";
+    if (isWritten && label.hasSeparator && holdsQuote) return label;
+  }
+}
+
+/**
+ * Whether `end` is inside quotation marks that open after `start`. Single marks count only when
+ * the quote starts with one, as they are also apostrophes.
+ */
+function isInQuotation(text: string, start: number, end: number): boolean {
+  const first = /^\s*(?:\[[\d,; ]{1,20}\]\s*)?(.)/.exec(text.slice(start, start + 60))?.[1] ?? "";
+  const isSingle = /['‘]/.test(first);
+  let isOpen = false;
+  for (let i = start; i < end; i++) {
+    if (isSingle ? /['‘’]/.test(text[i]) : /["“”„«»]/.test(text[i])) {
+      const isApostrophe = isSingle && isOpen && LETTER.test(text[i + 1] ?? "");
+      if (!isApostrophe) isOpen = !isOpen;
+    }
+  }
+  return isOpen;
+}
+
+/** What to show of a reply without a label for its answer. Nothing, if that could show the quote. */
+function unlabelledAnswer(text: string): string {
+  const quote = findQuoteLabel(text, false);
+  if (!quote) return text;
+
+  const afterQuote = text.slice(quote.end);
+  const none = /^["“'*_]*none\b["”'*_.]*\s*/i.exec(afterQuote);
+  // Without NONE, only whole quotations, each marked at both ends, with the answer on a new line.
+  const quotations = /^(?:(?:\[[\d,; ]{1,20}\][ \t]*)?["“][^"“”]*["”][.,;]?\s*)+/.exec(afterQuote);
+  const skipped = (none ?? quotations)?.[0] ?? "";
+  if (!none && !/\n\s*$/.test(skipped)) return "";
+  const answer = afterQuote.slice(skipped.length);
+  const isSafe = none || (answer.match(/["“”]/g) ?? []).length % 2 === 0;
+  return isSafe && !findQuoteLabel(answer, false) ? answer : "";
 }
 
 /**
  * Takes the model's reply in pieces and gives back the part for the visitor: without the quote, and
- * with each result's number as a link to that result.
+ * with each result's number as a link to that result. Nothing is shown before the answer's label
+ * arrives. If a reply can't be read safely, none of it is shown.
  */
 class VisitorText {
   private pending = "";
-  private inQuote = false;
   private hasShown = false;
+  private stage: "before the answer" | "in the answer" | "done" = "before the answer";
+  /** A source has "Answer:" in its own words, so a quote from it may too */
+  private readonly hasLabelInSources: boolean;
 
-  constructor(private readonly sources: Source[]) {}
+  constructor(private readonly sources: Source[]) {
+    this.hasLabelInSources = sources.some(({ title, summary }) =>
+      /answers?\s*[:：\-–—]/i.test(`${title}\n${summary}`)
+    );
+  }
 
   add(piece: string): string {
     this.pending += piece;
@@ -224,46 +315,90 @@ class VisitorText {
   }
 
   end(): string {
-    const text = this.take(true);
-    if (this.hasShown || !this.inQuote) return text;
-    // It wrote QUOTE: and no ANSWER:, so whatever follows the quote is the answer.
-    const lines = this.pending.split("\n").slice(1);
-    return this.show(lines.filter((line) => !QUOTE_LINE.test(line)).join("\n"));
+    return this.take(true);
   }
 
   private take(isEnd: boolean): string {
-    let shown = "";
-    for (;;) {
-      const label = findLabel(this.pending, !this.hasShown);
-      if (!label) break;
-      const before = this.pending.slice(0, label.start);
-      if (!this.inQuote) shown += this.show(label.isQuote ? before.trimEnd() : before);
-      if (!isEnd && label.end === this.pending.length) {
-        // The rest of the label, such as the end of its bold, may be about to arrive.
-        this.pending = this.pending.slice(label.start);
-        return shown;
+    if (this.stage === "before the answer") {
+      const start = this.findAnswer(isEnd);
+      if (start === null) {
+        return isEnd ? this.withLinks(unlabelledAnswer(this.pending).trim()) : "";
       }
-      this.pending = this.pending.slice(label.end);
-      this.inQuote = label.isQuote;
+      this.pending = this.pending.slice(start);
+      this.stage = "in the answer";
     }
-    if (this.inQuote) return shown;
-    const undecided = isEnd ? -1 : this.pending.search(UNDECIDED);
-    const ready = undecided === -1 ? this.pending.length : undecided;
+    if (this.stage === "done") return "";
+
+    const quote = findQuoteLabel(this.pending, true, !this.hasShown);
+    if (quote) {
+      this.stage = "done";
+      return this.withLinks(this.pending.slice(0, quote.start).trimEnd());
+    }
+    const ready = isEnd ? this.pending.length : this.decidedLength();
     const text = this.pending.slice(0, ready);
     this.pending = this.pending.slice(ready);
-    return shown + this.show(text);
+    if (text) this.hasShown = true;
+    return this.withLinks(text);
   }
 
-  private show(text: string): string {
-    const linked = text.replace(CITATION, (_, numbers: string) =>
+  /** Where the answer starts, or null if its label isn't there or can't be trusted yet. */
+  private findAnswer(isEnd: boolean): number | null {
+    const text = this.pending;
+    const quote = findQuoteLabel(text, false);
+    const quoteStart = quote?.end ?? 0;
+    // Words of a quote without quotation marks could hold a label, so it has to be on a new line.
+    const isMarked = /^(?:\[[\d,; ]{1,20}\]\s*)?(?:["“„«'‘]|none\b)/i.test(
+      text.slice(quoteStart, quoteStart + 60)
+    );
+    const needsNewLine = this.hasLabelInSources || (quote !== undefined && !isMarked);
+
+    let unclosed: number | null = null;
+    for (const label of labels(text, "answer")) {
+      if (label.isOpen && !isEnd) return null;
+      const isCapitals = isUpperCase(label.word);
+      const isLabel = label.onNewLine
+        ? label.hasSeparator || isCapitals
+        : !needsNewLine && label.hasSeparator && (isCapitals || (quote && label.word[0] === "A"));
+      if (!isLabel) continue;
+      if (quote && label.start < quote.start) return label.end;
+      if (!isInQuotation(text, quoteStart, label.start)) return label.end;
+      if (label.onNewLine) unclosed = label.end;
+    }
+    // The model never closed its quotation marks.
+    const canUse = isEnd && unclosed !== null && !/["“”„«»'‘’]/.test(text.slice(unclosed));
+    return canUse ? unclosed : null;
+  }
+
+  /** How much of the text can't turn into a quote's label or a citation, whatever comes next. */
+  private decidedLength(): number {
+    const text = this.pending;
+    const bracket = text.lastIndexOf("[");
+    let end = text.length;
+    if (bracket !== -1 && UNFINISHED_CITATION.test(text.slice(bracket))) end = bracket;
+
+    // The last word or two, such as "Quo" or "Quote: no", with what is around them.
+    const furthest = Math.max(0, end - 2 * MAX_DECORATION);
+    const skipBack = (from: number, pattern: RegExp) => {
+      let i = from;
+      while (i > furthest && pattern.test(text[i - 1])) i--;
+      return i;
+    };
+    const AROUND = /[\s*_#>`:：\-–—]/;
+    let start = skipBack(end, AROUND);
+    for (const pattern of [/^n(o(ne?)?)?$/i, /^q(u(o(t(es?)?)?)?)?$/i]) {
+      const wordStart = skipBack(start, LETTER);
+      if (pattern.test(text.slice(wordStart, start))) start = skipBack(wordStart, AROUND);
+    }
+    return start;
+  }
+
+  private withLinks(text: string): string {
+    return text.replace(CITATION, (_, numbers: string) =>
       numbers
         .split(/[,;]/)
         .map((n) => this.link(Number(n)))
         .join(" ")
     );
-    const visible = this.hasShown ? linked : linked.trimStart();
-    if (visible) this.hasShown = true;
-    return visible;
   }
 
   private link(number: number): string {
