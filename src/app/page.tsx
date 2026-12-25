@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useChat } from "ai/react";
 import { type ToolInvocation } from "ai";
 import { inflate } from "pako";
@@ -139,7 +139,32 @@ const representativePrompts: Record<ModeId, string> = {
   planning: "There's a planning application for flats on my street — how do I object?",
 };
 
+const neverChanges = () => () => {};
+
+/** The server can't see the address, so nothing is drawn until the browser has read it. */
 export default function Home() {
+  const search = useSyncExternalStore(
+    neverChanges,
+    () => window.location.search,
+    () => null
+  );
+  if (search === null) return null;
+  return <HomePage search={search} />;
+}
+
+function HomePage({ search }: { search: string }) {
+  // Restore from ?c= permalink, once
+  const [shared] = useState(() => {
+    const param = new URLSearchParams(search).get("c");
+    return param ? decodeConversation(param) : null;
+  });
+  const [sharedMessages] = useState(() =>
+    (shared?.messages ?? []).map((m, i) => ({
+      id: String(i),
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    }))
+  );
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -162,37 +187,12 @@ export default function Home() {
   };
 
   // ─── Demo chat state (moved from /demo into the homepage) ────────────────
-  const [activeMode, setActiveMode] = useState<ModeId>("bbc");
-  const [questionCount, setQuestionCount] = useState(0);
-  const [restoredMessages, setRestoredMessages] = useState<
-    Array<{ id: string; role: "user" | "assistant"; content: string }> | undefined
-  >(undefined);
-  const [restoredMode, setRestoredMode] = useState<ModeId | undefined>(undefined);
-  const [isRestoringFromUrl, setIsRestoringFromUrl] = useState(true);
+  const [activeMode, setActiveMode] = useState<ModeId>(shared?.mode ?? "bbc");
+  const [questionCount, setQuestionCount] = useState(
+    () => sharedMessages.filter((m) => m.role === "user").length
+  );
   /** The last error from a chat the visitor has since left, so it isn't shown in the new one */
   const [clearedError, setClearedError] = useState<Error | undefined>(undefined);
-
-  // Restore from ?c= permalink on mount
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const param = new URLSearchParams(window.location.search).get("c");
-    if (param) {
-      const decoded = decodeConversation(param);
-      if (decoded) {
-        setRestoredMode(decoded.mode);
-        setActiveMode(decoded.mode);
-        setRestoredMessages(
-          decoded.messages.map((m, i) => ({
-            id: String(i),
-            role: m.role as "user" | "assistant",
-            content: m.content,
-          }))
-        );
-        setQuestionCount(decoded.messages.filter((m) => m.role === "user").length);
-      }
-    }
-    setIsRestoringFromUrl(false);
-  }, []);
 
   const {
     messages,
@@ -207,20 +207,13 @@ export default function Home() {
   } = useChat({
     api: "/api/chat",
     body: { mode: activeMode },
-    initialMessages: restoredMessages ?? [],
+    initialMessages: sharedMessages,
     // Without this a failed question disappears from the chat
     keepLastMessageOnError: true,
     onFinish: () => {
       setQuestionCount((c) => c + 1);
     },
   });
-
-  // Sync restored mode into useChat when it becomes available
-  useEffect(() => {
-    if (restoredMode && restoredMessages) {
-      setMessages(restoredMessages);
-    }
-  }, [restoredMode, restoredMessages, setMessages]);
 
   const allToolInvocations: ToolInvocation[] = useMemo(
     () =>
@@ -230,16 +223,12 @@ export default function Home() {
 
   const hasAsked = useMemo(() => messages.some((m) => m.role === "user"), [messages]);
 
-  const predictedMode = useMemo(() => {
-    if (hasAsked) return null;
-    return predictModeFromText(input);
-  }, [input, hasAsked]);
-
-  useEffect(() => {
-    if (hasAsked) return;
-    if (!predictedMode) return;
-    if (predictedMode !== activeMode) setActiveMode(predictedMode);
-  }, [predictedMode, hasAsked, activeMode]);
+  const handleInputChange = (text: string) => {
+    setInput(text);
+    // Until the first question is asked, the mode follows what is being typed
+    const predictedMode = hasAsked ? null : predictModeFromText(text);
+    if (predictedMode) setActiveMode(predictedMode);
+  };
 
   const handleNewChat = () => {
     stop();
@@ -258,8 +247,6 @@ export default function Home() {
         ?.focus();
     }, 0);
   };
-
-  if (isRestoringFromUrl) return null;
 
   return (
     <div className="min-h-screen">
@@ -422,7 +409,7 @@ export default function Home() {
                       hasError={Boolean(error) && error !== clearedError}
                       onRetry={() => reload()}
                       questionCount={questionCount}
-                      onInputChange={setInput}
+                      onInputChange={handleInputChange}
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (questionCount >= SESSION_LIMIT || !input.trim() || isLoading) return;
