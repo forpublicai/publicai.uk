@@ -115,14 +115,9 @@ export default function PrivacyPage() {
             <p>
               This site has no accounts and no database. Your browser holds the conversation while
               the page is open, and closing or reloading the page clears it, unless you opened it from
-              a shared link. Parts of it can also be kept in three other ways:
+              a shared link. Parts of it can also be kept in two other ways:
             </p>
             <ul className="list-disc space-y-3 pl-5">
-              <Item title="Errors.">
-                If the model refuses a request or cannot be reached, the site writes the error to its
-                log at Vercel. That entry can include your question and the conversation so far. The
-                people who run this site can read the log.
-              </Item>
               <Item title="Searches.">
                 Results from GOV.UK and legislation.gov.uk can be stored at Vercel with their search
                 words, to be used again if the same search comes up. The site treats them as out of
@@ -135,6 +130,13 @@ export default function PrivacyPage() {
                 stay in your browser history.
               </Item>
             </ul>
+            <p>
+              <strong className="font-semibold text-stone-900">Errors.</strong> If the model refuses
+              a request, cannot be reached or stops partway through an answer, the site writes a
+              short note to its log at Vercel. The note says what kind of error it was, and leaves
+              out your question, the conversation and the answer. The people who run this site can
+              read the log.
+            </p>
             <p>
               Anthropic has its own rules on how long it keeps what it is sent. Read{" "}
               <OutsideLink href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">
