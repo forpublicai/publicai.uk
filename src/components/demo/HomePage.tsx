@@ -130,6 +130,8 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
           .map(() => ({ mode: shared.mode, isAnswered: true }))
       : []
   );
+  /** The last message of each answer that was cut short */
+  const [cutShortIds, setCutShortIds] = useState<string[]>([]);
   /** The last error from a chat the visitor has since left, so it isn't shown in the new one */
   const [clearedError, setClearedError] = useState<Error | undefined>(undefined);
 
@@ -150,18 +152,22 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     initialMessages: sharedMessages,
     // Without this a failed question disappears from the chat
     keepLastMessageOnError: true,
-    onFinish: () => {
+    onFinish: (message, { finishReason }) => {
       setQuestionCount((c) => c + 1);
+      // It ran into the length limit, or was still searching at its last step. Some model servers
+      // give no reason for a whole answer, which arrives as "unknown".
+      const isWhole = finishReason === "stop" || finishReason === "unknown";
+      if (!isWhole) setCutShortIds((ids) => [...ids, message.id]);
       // Not called when an answer fails or breaks off. "Try again" asks the last question again.
       setQuestions((all) =>
-        all.map((q, i) => (i === all.length - 1 ? { ...q, isAnswered: true } : q))
+        all.map((q, i) => (i === all.length - 1 ? { ...q, isAnswered: isWhole } : q))
       );
     },
   });
 
   const hasError = Boolean(error) && error !== clearedError;
 
-  /** What a link would hold: all of it, but no question whose answer failed or broke off */
+  /** What a link would hold: all of it, but no question whose answer failed or was cut off */
   const shareable = useMemo(() => {
     const kept: SharedMessage[] = [];
     let asked = 0;
@@ -213,12 +219,22 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     handleSubmit(e, { body: { mode: nextMode } });
   };
 
+  /**
+   * Asks the last question again. Each step of an answer is its own message, and reload() drops only
+   * one, but the chat route takes nothing that doesn't end with a question.
+   */
+  const handleRetry = () => {
+    setMessages((all) => all.slice(0, all.findLastIndex((m) => m.role === "user") + 1));
+    reload();
+  };
+
   const handleNewChat = () => {
     stop();
     setMessages([]);
     setInput("");
     setQuestionCount(0);
     setQuestions([]);
+    setCutShortIds([]);
     setActiveMode(null);
     setSuggestion(null);
     setClearedError(error);
@@ -389,8 +405,9 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
                       messages={messages}
                       input={input}
                       isLoading={isLoading}
+                      cutShortIds={cutShortIds}
                       hasError={hasError}
-                      onRetry={() => reload()}
+                      onRetry={handleRetry}
                       questionCount={questionCount}
                       onInputChange={handleInputChange}
                       onSubmit={sendQuestion}

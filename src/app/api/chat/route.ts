@@ -2,6 +2,7 @@ import { APICallError, RetryError, formatStreamPart, streamText } from "ai";
 import { CHAT_LIMITS, parseMessages, readBodyText, trimHistory } from "@/lib/chat-limits";
 import { chatModelFromEnv } from "@/lib/chat-model";
 import { modes, type ModeId } from "@/lib/modes";
+import { ENDED_EARLY } from "@/lib/openai-compatible";
 import { answerFromSearches, searchFirstModesFromEnv } from "@/lib/search-first";
 
 // Check the model settings at module load time so cold-start errors are caught early
@@ -18,7 +19,7 @@ const OWN_MESSAGES = [
   "Could not reach the model server",
   "The model server sent a line that is not JSON",
   "The model server reported an error",
-  "The model server closed the connection before the answer was finished",
+  ENDED_EARLY,
 ];
 
 /** The kinds of error Anthropic names. Any other name is left out, as it could be any text. */

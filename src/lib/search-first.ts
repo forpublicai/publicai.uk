@@ -1,4 +1,4 @@
-import { formatStreamPart, streamText, type LanguageModelV1 } from "ai";
+import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
 import { isStopWord } from "./tools";
@@ -504,6 +504,8 @@ async function* answerParts(
   yield formatStreamPart("finish_step", { finishReason: "tool-calls", isContinued: false });
 
   const sources = sourcesFrom(answers);
+  /** The page says so when an answer was cut short, such as by the length limit. */
+  let finishReason: FinishReason = "stop";
   if (sources.length === 0) {
     yield formatStreamPart("text", nothingToGoOn(answers));
   } else {
@@ -517,6 +519,7 @@ async function* answerParts(
     let isEmpty = true;
     for await (const part of fullStream) {
       if (part.type === "error") throw part.error;
+      if (part.type === "finish") finishReason = part.finishReason;
       if (part.type !== "text-delta") continue;
       const text = visitorText.add(part.textDelta);
       if (text) yield formatStreamPart("text", text);
@@ -524,12 +527,15 @@ async function* answerParts(
     }
     const rest = visitorText.end();
     if (rest) yield formatStreamPart("text", rest);
-    if (isEmpty && !rest.trim()) yield formatStreamPart("text", NO_ANSWER);
+    if (isEmpty && !rest.trim()) {
+      yield formatStreamPart("text", NO_ANSWER);
+      finishReason = "stop"; // This sentence is whole, whatever happened to the model's reply.
+    }
   }
 
   yield formatStreamPart("text", `\n\n${mode.closingLine}`);
-  yield formatStreamPart("finish_step", { finishReason: "stop", isContinued: false });
-  yield formatStreamPart("finish_message", { finishReason: "stop" });
+  yield formatStreamPart("finish_step", { finishReason, isContinued: false });
+  yield formatStreamPart("finish_message", { finishReason });
 }
 
 /** Searches, then answers from what was found. Breaks if the model does. */

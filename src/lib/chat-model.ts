@@ -1,6 +1,10 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type { LanguageModelV1 } from "ai";
-import { openaiCompatible } from "./openai-compatible";
+import {
+  experimental_wrapLanguageModel as wrapLanguageModel,
+  type LanguageModelV1,
+  type LanguageModelV1StreamPart,
+} from "ai";
+import { ENDED_EARLY, openaiCompatible } from "./openai-compatible";
 
 // Which model answers questions. The README lists these variables. With none of them set, it is
 // the Anthropic model below, using ANTHROPIC_API_KEY.
@@ -22,6 +26,40 @@ function isWebAddress(value: string): boolean {
   }
 }
 
+/**
+ * Turns a reply that stops without its closing message into an error. The Anthropic client passes
+ * one on as if it were whole. Tool calls wait for the closing message, so that a reply that broke
+ * off runs no search and starts no further step.
+ */
+function failIfEndedEarly(model: LanguageModelV1): LanguageModelV1 {
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      async wrapStream({ doStream }) {
+        const { stream, ...rest } = await doStream();
+        const calls: LanguageModelV1StreamPart[] = [];
+        let hasEnded = false;
+        const checked = new TransformStream<LanguageModelV1StreamPart, LanguageModelV1StreamPart>({
+          transform(part, controller) {
+            if (hasEnded) return;
+            if (part.type === "tool-call") {
+              calls.push(part);
+              return;
+            }
+            if (part.type === "finish") for (const call of calls) controller.enqueue(call);
+            hasEnded = part.type === "finish" || part.type === "error";
+            controller.enqueue(part);
+          },
+          flush(controller) {
+            if (!hasEnded) controller.enqueue({ type: "error", error: new Error(ENDED_EARLY) });
+          },
+        });
+        return { stream: stream.pipeThrough(checked), ...rest };
+      },
+    },
+  });
+}
+
 export function chatModelFromEnv(): ChatModel {
   const provider = process.env.CHAT_PROVIDER?.trim() || "anthropic";
   const baseURL = process.env.CHAT_BASE_URL?.trim();
@@ -35,7 +73,7 @@ export function chatModelFromEnv(): ChatModel {
     case "anthropic": {
       if (!process.env.ANTHROPIC_API_KEY) return notConfigured("ANTHROPIC_API_KEY is missing.");
       const anthropic = createAnthropic({ baseURL: baseURL || undefined });
-      return { ok: true, model: anthropic(model || DEFAULT_ANTHROPIC_MODEL) };
+      return { ok: true, model: failIfEndedEarly(anthropic(model || DEFAULT_ANTHROPIC_MODEL)) };
     }
     case "openai-compatible": {
       const apiKey = process.env.CHAT_API_KEY?.trim();

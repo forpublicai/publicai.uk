@@ -10,6 +10,9 @@ import {
 // A streaming client for servers that speak OpenAI's chat completions format, as most open-model
 // services do. It covers what /api/chat uses: text, tool calls and tool results.
 
+/** The error for a reply that stops without saying it is finished */
+export const ENDED_EARLY = "The model server closed the connection before the answer was finished";
+
 interface Settings {
   /** Address up to and including the version, such as https://example.org/v1. */
   baseURL: string;
@@ -195,10 +198,7 @@ function toStreamParts(): TransformStream<string, LanguageModelV1StreamPart> {
     flush(controller) {
       if (failed) return;
       if (!finishReason && !done) {
-        controller.enqueue({
-          type: "error",
-          error: new Error("The model server closed the connection before the answer was finished"),
-        });
+        controller.enqueue({ type: "error", error: new Error(ENDED_EARLY) });
         return;
       }
       for (const call of calls) {
