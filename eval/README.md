@@ -4,10 +4,10 @@ A first 30 questions, ten for each mode in `src/lib/modes.ts`, and a script that
 
 ```bash
 node eval/score.mjs eval/answers/good.json eval/answers/bad.json
-node --test eval/score.test.mjs
+node --test eval/*.test.mjs
 ```
 
-It uses only what comes with Node. It calls no model and opens no web page. The automatic checks on pull requests do not run it yet.
+It uses only what comes with Node. It calls no model and opens no web page. A second script, `run.mjs`, [collects the answers](#collecting-answers) from a running copy of the site. The automatic checks on pull requests do not run it yet.
 
 ## What the script can and can't tell
 
@@ -61,10 +61,34 @@ In `accept` and `mustNot`, `…` stands for a few words with no figure, comma or
 
 The pages were read through a fetch tool, which often returned a stored copy. `copyFrom` is that copy's date, up to eight weeks before `checked`. Read the pages again before you rely on a result, and change `checked` when you do.
 
+## Collecting answers
+
+**A run costs money.** The copy of the site you ask uses its real model and key, 30 questions with up to five model calls each. The tests use a stand-in server instead.
+
+```bash
+npm run build && npm start            # in one terminal, with the model set as in the main README
+node eval/run.mjs --model the-model   # in another
+node eval/score.mjs eval/runs/<the file it names>
+```
+
+It asks the 30 questions one at a time, each as a new chat in its own mode, and waits five seconds between them. It saves after every answer, so a stopped run keeps what it has. `node eval/run.mjs --help` lists the options.
+
+- **Where it asks.** `http://localhost:3000`, or the address after `--site`. It refuses the live site without `--live`, and never follows a redirect. Private previews ask for a sign-in, so it can't use those.
+- **What it records.** The date, the site's address and the model you name with `--model`. The home page gives only a display name, such as "a Claude model", so the script doesn't guess: without `--model` the file says `null`. It reads no key and saves none.
+- **When a question fails.** It records why in `error`, goes on, and ends with exit code 1. The scorer counts a failed question as a clear no, so look for failures before you compare two runs.
+- **Where it saves.** `eval/runs/`, which git ignores, or the path after `--out`.
+
 ## Saved answers
 
 ```json
 { "label": "Any name", "answers": [{ "id": "news-01", "answer": "...", "sources": ["https://..."] }] }
 ```
+
+Files from `run.mjs` also have, for each answer:
+
+- `searches`: what the site searched for, the title and address of each page that came back, and `error` if a search failed
+- `sources`: only the pages from those searches whose address the answer gives. A page that was found but not cited doesn't count as a source
+- `error`, with `partial` for any text that came before it. `answer` is then empty
+- `finish`, when the model stopped for another reason than being done, such as `length` for an answer that was cut off
 
 Links inside the answer text count as sources too. The script skips lists of links and the closing lines that the demo adds to every answer. In the bad set, `planted` names each deliberate fault and the checks it should not get a clear yes on.
