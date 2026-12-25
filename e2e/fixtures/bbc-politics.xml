@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News - Politics]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+    <item>
+      <title><![CDATA[MPs return for late sitting]]></title>
+      <description><![CDATA[The Commons will vote on Tuesday.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/pol1</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/pol1#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/pol1.jpg"/>
+    </item>
+    <item>
+      <title><![CDATA[Chancellor rules out early budget]]></title>
+      <description><![CDATA[The Treasury said the date was fixed.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/pol2</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/pol2#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/pol2.jpg"/>
+    </item>
+  </channel>
+</rss>

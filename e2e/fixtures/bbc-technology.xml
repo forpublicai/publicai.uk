@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News - Technology]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+    <item>
+      <title><![CDATA[Ministers set out plan for AI in schools]]></title>
+      <description><![CDATA[The government says teachers will be trained first.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/shared</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/shared#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/shared.jpg"/>
+    </item>
+    <item>
+      <title><![CDATA[Phone maker recalls chargers]]></title>
+      <description><![CDATA[It said some units had overheated.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/tech1</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/tech1#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/tech1.jpg"/>
+    </item>
+    <item>
+      <title><![CDATA[New rules for AI chatbots]]></title>
+      <description><![CDATA[The strategy covers how companies test their systems.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/tech2</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/tech2#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/tech2.jpg"/>
+    </item>
+  </channel>
+</rss>
