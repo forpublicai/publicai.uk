@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { POST } from "../src/app/api/chat/route";
 import { parseMessages } from "../src/lib/chat-limits";
+import { modes } from "../src/lib/modes";
 
 // These call the route handler in this process. The OpenAI-compatible model is a real server on
 // this machine, and every other outgoing request is faked.
@@ -175,7 +176,7 @@ test.describe("an OpenAI-compatible server", () => {
     expect(first.headers.authorization).toBe("Bearer not-a-real-key");
     expect(first.body).toMatchObject({ model: "example-model", stream: true, max_tokens: 2_000 });
     expect(first.body.messages.map((m) => m.role)).toEqual(["system", "user"]);
-    expect(first.body.messages[0].content).toContain("BBC Companion");
+    expect(first.body.messages[0].content).toBe(modes.bbc.systemPrompt);
     expect(first.body.messages[1].content).toBe("Is the fee going up?");
     expect(first.body.tools).toHaveLength(1);
     expect(first.body.tools[0]).toMatchObject({
