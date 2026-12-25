@@ -14,6 +14,8 @@ const sourceSans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
+  // Used for the live site. On a Vercel preview, Next.js uses the preview's own address instead.
+  metadataBase: new URL("https://www.publicai.uk"),
   title: "Public AI | A working prototype for news, justice and planning",
   description:
     "A working prototype by Public AI of a UK public AI service, with answers on news, justice and planning drawn from public data feeds through structured tool calls. Not an official service.",
@@ -22,6 +24,7 @@ export const metadata: Metadata = {
     description:
       "What AI could look like as UK public infrastructure: a news companion, justice guide and planning assistant, each drawing on real public data feeds.",
   },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({
