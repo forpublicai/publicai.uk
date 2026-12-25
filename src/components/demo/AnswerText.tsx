@@ -15,14 +15,18 @@ const LIST_ITEM = /^( *)(?:[-*+•]|(\d{1,3})[.)]) +(\S.*)$/;
 /** A last line that may be the start of a heading, a rule or a list item */
 const UNFINISHED_LINE_START = /(^|\n) *(?:[-+*_#]{1,6}|\d{1,3}[.)]) *$/;
 
+/** Characters that change the reading direction and could move a site's name away from its link */
+const DIRECTION_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
 const ESCAPED = /\\([\\`*_{}[\]()#+\-.!<>|~])/y;
+const EVERY_ESCAPED = new RegExp(ESCAPED.source, "g");
 /** `[label](address "title")`. The label and the address may each hold one level of brackets. */
 const LINK =
-  /\[((?:[^[\]\n]|\[[^[\]\n]{0,200}\]){0,500})\]\( *<?((?:[^\s()<>]|\([^\s()<>]{0,200}\)){1,2000})>?(?: +"[^"\n]{0,200}")? *\)/y;
+  /\[((?:[^[\]\n]|\[[^[\]\n]{0,200}\]){0,500})\]\( *<?((?:\\\S|[^\s()<>\\]|\((?:\\\S|[^\s()<>\\]){0,200}\)){1,2000})>?(?: +"[^"\n]{0,200}")? *\)/y;
 const UNFINISHED_LINK =
   /\[((?:[^[\]\n]|\[[^[\]\n]{0,200}\]){0,500})(?:\](?:\([^\n)]{0,2000})?)?$/y;
 const ANGLE_ADDRESS = /<(https?:\/\/[^\s<>]{1,2000})>/iy;
-const BARE_ADDRESS = /https?:\/\/[^\s<>"`*]{1,2000}/iy;
+const BARE_ADDRESS = /https?:\/\/(?:\\[^\s<>"]|[^\s<>"`*\\]){1,2000}/iy;
 const MARKERS = /\*+|_+/y;
 const SPACE = /\s/;
 const WORD = /[\p{L}\p{N}]/u;
@@ -32,8 +36,14 @@ function matchAt(pattern: RegExp, text: string, index: number) {
   return pattern.exec(text);
 }
 
-/** Only web addresses, and none with a user name, which can make one site look like another. */
+const unescape = (text: string) => text.replace(EVERY_ESCAPED, "$1");
+
+/**
+ * Only web addresses. None with a user name, which can make one site look like another, and none
+ * with a backslash, which browsers read as a slash.
+ */
 function webAddress(address: string): URL | null {
+  if (address.includes("\\")) return null;
   try {
     const url = new URL(address);
     const isWeb = url.protocol === "https:" || url.protocol === "http:";
@@ -51,7 +61,8 @@ function trimAddress(address: string): string {
   while (end > 0) {
     const last = address[end - 1];
     if (last === ")" && open < 0) open += 1;
-    else if (!".,;:!?'’”_]".includes(last)) break;
+    else if (!".,;:!?'’”_]\\".includes(last)) break;
+    else if (last === "_" && address[end - 2] === "\\") break;
     end -= 1;
   }
   return address.slice(0, end);
@@ -130,10 +141,11 @@ function inline(text: string, { arriving = false, links = true }: InlineOptions 
 
     if (c === "[" && links) {
       const link = matchAt(LINK, text, i);
-      const url = link && webAddress(link[2]);
+      const address = link ? unescape(link[2]) : "";
+      const url = link && webAddress(address);
       if (link && url) {
         const label = link[1].trim() ? inline(link[1], { links: false }) : undefined;
-        add(<SourceLink url={url} address={link[2]} label={label} />);
+        add(<SourceLink url={url} address={address} label={label} />);
         i += link[0].length;
         continue;
       }
@@ -146,9 +158,10 @@ function inline(text: string, { arriving = false, links = true }: InlineOptions 
 
     if (c === "<" && links) {
       const angle = matchAt(ANGLE_ADDRESS, text, i);
-      const url = angle && webAddress(angle[1]);
+      const address = angle ? unescape(angle[1]) : "";
+      const url = angle && webAddress(address);
       if (angle && url) {
-        add(<SourceLink url={url} address={angle[1]} />);
+        add(<SourceLink url={url} address={address} />);
         i += angle[0].length;
         continue;
       }
@@ -157,13 +170,14 @@ function inline(text: string, { arriving = false, links = true }: InlineOptions 
     if ((c === "h" || c === "H") && !WORD.test(before)) {
       const bare = matchAt(BARE_ADDRESS, text, i);
       if (bare) {
-        const address = trimAddress(bare[0]);
+        const written = trimAddress(bare[0]);
+        const address = unescape(written);
         // An address that is still arriving would open the wrong page
         const isWhole = !arriving || i + bare[0].length < text.length;
         const url = links && isWhole ? webAddress(address) : null;
         if (url) add(<SourceLink url={url} address={address} />);
         else plain += address;
-        i += address.length;
+        i += written.length;
         continue;
       }
     }
@@ -312,7 +326,8 @@ export const AnswerText = memo(function AnswerText({
   /** The answer is still being written */
   isArriving: boolean;
 }) {
-  const blocks = parseBlocks(isArriving ? text.replace(UNFINISHED_LINE_START, "") : text);
+  const safe = text.replace(DIRECTION_CONTROLS, "");
+  const blocks = parseBlocks(isArriving ? safe.replace(UNFINISHED_LINE_START, "") : safe);
   return (
     <div className="space-y-2 [overflow-wrap:anywhere]">
       {blocks.map((block, i) => {

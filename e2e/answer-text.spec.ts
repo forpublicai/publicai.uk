@@ -121,6 +121,38 @@ test("a look-alike address shows the site it really goes to", async ({ page }) =
   await expect(answer(page).getByRole("link")).toContainText("(xn--pple-43d.com)");
 });
 
+test("characters that change the reading direction can't move the site's name", async ({ page }) => {
+  const controls = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069";
+  await openAnswer(page, `[https://www.bbc.co.uk/news${controls}](https://example.net/) says the BBC`);
+  await expect(answer(page).getByRole("link")).toHaveText(
+    "https://www.bbc.co.uk/news (example.net) (opens in a new tab)"
+  );
+  expect(await rawText(answer(page))).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
+});
+
+test("escaped characters in an address are undone before it opens", async ({ page }) => {
+  await openAnswer(
+    page,
+    [
+      "[one](https://example.org/foo\\_bar\\(1\\))",
+      "https://example.org/foo\\_bar\\*x\\_",
+      "<https://example.org/a\\_b>",
+      "https://example.org/end\\.",
+      "https://example.org/a\\b",
+    ].join("\n\n")
+  );
+  const links = answer(page).getByRole("link");
+  const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  expect(hrefs).toEqual([
+    "https://example.org/foo_bar(1)",
+    "https://example.org/foo_bar*x_",
+    "https://example.org/a_b",
+    "https://example.org/end",
+  ]);
+  await expect(links.nth(1)).toHaveText("https://example.org/foo_bar*x_ (opens in a new tab)");
+  await expect(answer(page).locator("p").last()).toHaveText("https://example.org/a\\b");
+});
+
 test("what the visitor typed stays plain text", async ({ page }) => {
   const question = "Is **this** a [link](https://www.bbc.co.uk)?\n- <b>no</b>";
   await openAnswer(page, "No.", question);
