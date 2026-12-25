@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { modeList, modes } from "../src/lib/modes";
 import {
   bbcNewsSearch,
+  clearNewsCache,
   govGuidanceSearch,
   legislationSearch,
   planningSearch,
@@ -19,6 +20,7 @@ interface Answer {
   source: string;
   resultCount: number;
   error?: string;
+  note?: string;
 }
 
 const search = (tool: { execute?: unknown }, query: string) =>
@@ -33,6 +35,7 @@ let asked: string[] = [];
 
 /** Answers each request with the first entry whose text is in the address, and with 404 otherwise. */
 function answerWith(answers: Record<string, () => Response>) {
+  clearNewsCache();
   globalThis.fetch = async (input) => {
     const url = String(input);
     asked.push(url);
@@ -43,6 +46,7 @@ function answerWith(answers: Record<string, () => Response>) {
 
 test.beforeEach(() => {
   asked = [];
+  clearNewsCache();
 });
 test.afterEach(() => {
   globalThis.fetch = realFetch;
@@ -83,13 +87,59 @@ test.describe("BBC search", () => {
     });
   });
 
-  test("reads the top stories and the topic feeds that fit", async () => {
+  test("reads every feed for a topic, and only the section's own when one is named", async () => {
     answerWith({ "": sample("bbc-empty.xml") });
     await search(bbcNewsSearch, "NHS hospital waiting times");
+    expect(asked).toHaveLength(14);
+    expect(new Set(asked).size).toBe(14);
+
+    asked = [];
+    answerWith({ "": sample("bbc-empty.xml") });
+    await search(bbcNewsSearch, "health news");
     expect(asked.sort()).toEqual([
       "https://feeds.bbci.co.uk/news/health/rss.xml",
       "https://feeds.bbci.co.uk/news/rss.xml",
     ]);
+  });
+
+  test("does not read a feed again straight away, unless it failed", async () => {
+    answerWith({ "/health/": status(503), "": sample("bbc-top.xml") });
+    await Promise.all([search(bbcNewsSearch, "bakery"), search(bbcNewsSearch, "fishing")]);
+    expect(asked).toHaveLength(14);
+    asked = [];
+    await search(bbcNewsSearch, "bakery");
+    expect(asked).toEqual(["https://feeds.bbci.co.uk/news/health/rss.xml"]);
+  });
+
+  test("finds a story filed only in a feed the question does not name", async () => {
+    answerWith({ "/entertainment_and_arts/": sample("bbc-single.xml"), "": sample("bbc-top.xml") });
+    expect(ids(await search(bbcNewsSearch, "flu"))).toEqual(["health1"]);
+  });
+
+  test("a name of several words has to be there whole, except a person's first name", async () => {
+    const feed = (...titles: string[]) =>
+      `<rss><channel>${titles
+        .map((title, i) => `<item><title>${title}</title><link>https://example.org/${i}</link></item>`)
+        .join("")}</channel></rss>`;
+    answerWith({
+      "": () =>
+        new Response(
+          feed(
+            "Murder inquiry in East Sussex",
+            "Middle schools to close",
+            "Mayor of New York resigns",
+            "Archaeologists dig in York",
+            "Bloggs denies wrongdoing",
+            "Sea wall collapses near Red Lion pub"
+          )
+        ),
+    });
+    for (const query of ["Middle East", "middle east news", "Red Sea", "East Ham"]) {
+      expectNothing(await search(bbcNewsSearch, query));
+    }
+    expect(ids(await search(bbcNewsSearch, "What's happening in New York City?"))).toEqual(["2"]);
+    expect(ids(await search(bbcNewsSearch, "York"))).toEqual(["3"]);
+    expect(ids(await search(bbcNewsSearch, "What did Jo Bloggs do?"))).toEqual(["4"]);
   });
 
   test("counts two-letter terms, as whole words", async () => {
@@ -118,6 +168,7 @@ test.describe("BBC search", () => {
     const answer = await search(bbcNewsSearch, "biggest UK politics stories today");
     expect(ids(answer)).toEqual(["pol1", "pol2"]);
     // A more precise question has to match on its own words.
+    answerWith({ "": sample("bbc-politics.xml") });
     expectNothing(await search(bbcNewsSearch, "politics of badgers"));
   });
 
@@ -173,25 +224,19 @@ test.describe("BBC search", () => {
     expect(ids(await search(bbcNewsSearch, "licence fee"))).toEqual(["fee"]);
   });
 
-  test("ranks a story on the topic above one that shares more generic words", async () => {
+  test("a question on several topics needs two of them, or one that is rare", async () => {
     answerWith({ "": sample("bbc-top.xml") });
-    expect(ids(await search(bbcNewsSearch, "UK fishing or a bakery award prize"))).toEqual([
-      "top1",
-      "top3",
-    ]);
+    expect(ids(await search(bbcNewsSearch, "UK fishing or a bakery award prize"))).toEqual(["top1"]);
+    expect(ids(await search(bbcNewsSearch, "fishing, badgers and volcanoes"))).toEqual(["top3"]);
   });
 
   test("MPs and GPs are the plurals of MP and GP", async () => {
     answerWith({ "": sample("bbc-topics.xml") });
     for (const query of ["MPs", "mps"]) {
-      asked = [];
       expect(ids(await search(bbcNewsSearch, query))).toEqual(["mp"]);
-      expect(asked).toContain("https://feeds.bbci.co.uk/news/politics/rss.xml");
     }
     for (const query of ["GPs", "gps"]) {
-      asked = [];
       expect(ids(await search(bbcNewsSearch, query))).toEqual(["gp"]);
-      expect(asked).toContain("https://feeds.bbci.co.uk/news/health/rss.xml");
     }
     expectNothing(await search(bbcNewsSearch, "GPS"));
   });
@@ -199,7 +244,6 @@ test.describe("BBC search", () => {
   test("Ireland and Northern Ireland are kept apart", async () => {
     answerWith({ "": sample("bbc-topics.xml") });
     expect(ids(await search(bbcNewsSearch, "Ireland"))).toEqual(["dublin"]);
-    expect(asked.join()).not.toContain("northern_ireland");
 
     answerWith({ "/northern_ireland/": sample("bbc-single.xml"), [TOP]: sample("bbc-topics.xml") });
     expect(ids(await search(bbcNewsSearch, "Northern Ireland news"))).toEqual(["health1", "ni"]);
@@ -210,20 +254,72 @@ test.describe("BBC search", () => {
     expect(ids(await search(bbcNewsSearch, "flu"))).toEqual(["health1"]);
   });
 
-  test("carries on when one feed fails, and says so when all do", async () => {
-    answerWith({ [TOP]: status(503), "/health/": sample("bbc-single.xml") });
-    expect(ids(await search(bbcNewsSearch, "flu cases"))).toEqual(["health1"]);
+  test("carries on when one feed fails, and says that or that all did", async () => {
+    answerWith({ [TOP]: status(503), "": sample("bbc-single.xml") });
+    const partial = await search(bbcNewsSearch, "flu cases");
+    expect(ids(partial)).toEqual(["health1"]);
+    expect(partial.error).toBeUndefined();
+    expect(partial.note).toContain("partial");
+
+    answerWith({ "": sample("bbc-single.xml") });
+    expect((await search(bbcNewsSearch, "flu cases")).note).toBeUndefined();
 
     answerWith({ "": status(503) });
     expectFailure(await search(bbcNewsSearch, "flu cases"), "BBC RSS returned 503");
   });
 
   test("no match is an error when a feed that could have held one was not read", async () => {
-    answerWith({ [TOP]: sample("bbc-top.xml"), "/health/": status(503) });
+    answerWith({ "/health/": status(503), "": sample("bbc-top.xml") });
     const answer = await search(bbcNewsSearch, "flu cases");
     expectFailure(answer, "BBC RSS returned 503");
     expectFailure(answer, "a match may have been missed");
   });
+
+  // Made-up stories, each question with the ones a person would call relevant. If a change to the
+  // matching breaks a limit, look at the tuned set only: tuning on the other one spoils it.
+  interface Evaluation {
+    stories: { id: string; feeds: string[]; title: string; summary: string }[];
+    queries: { question: string; short: string; relevant: string[] }[];
+  }
+  const evaluation = JSON.parse(
+    readFileSync(path.join(__dirname, "fixtures", "bbc-evaluation.json"), "utf8")
+  ) as Record<"tuned" | "heldOut", Evaluation>;
+
+  for (const set of ["tuned", "heldOut"] as const) {
+    for (const form of ["question", "short"] as const) {
+      test(`few unrelated and few missed stories: ${set} set, ${form} form`, async () => {
+        const { stories, queries } = evaluation[set];
+        globalThis.fetch = async (input) => {
+          const feed = /news\/(?:(\w+)\/)?rss\.xml$/.exec(String(input))?.[1] ?? "top";
+          const items = stories
+            .filter((s) => s.feeds.includes(feed))
+            .map(
+              (s) =>
+                `<item><title><![CDATA[${s.title}]]></title><description><![CDATA[${s.summary}]]></description><link>https://example.org/${s.id}</link></item>`
+            );
+          return new Response(`<rss><channel>${items.join("")}</channel></rss>`);
+        };
+        let [returned, unrelated, relevant, missed] = [0, 0, 0, 0];
+        const wrong: string[] = [];
+        for (const query of queries) {
+          const got = ids(await search(bbcNewsSearch, query[form])) as string[];
+          const extra = got.filter((id) => !query.relevant.includes(id));
+          const absent = query.relevant.filter((id) => !got.includes(id));
+          returned += got.length;
+          unrelated += extra.length;
+          relevant += query.relevant.length;
+          missed += absent.length;
+          if (extra.length + absent.length > 0) {
+            wrong.push(`${query[form]}: unrelated [${extra}], missed [${absent}]`);
+          }
+        }
+        const summary = `${unrelated} of ${returned} unrelated, ${missed} of ${relevant} missed\n${wrong.join("\n")}`;
+        test.info().annotations.push({ type: "score", description: summary });
+        expect(unrelated / returned, summary).toBeLessThan(0.1);
+        expect(missed / relevant, summary).toBeLessThan(0.15);
+      });
+    }
+  }
 });
 
 test.describe("GOV.UK search", () => {

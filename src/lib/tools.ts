@@ -41,10 +41,15 @@ function foundOrFailed(query: string, results: SearchResult[], source: string, f
   );
 }
 
-async function fetchSource(name: string, url: string, revalidate = 300): Promise<Response> {
+async function fetchSource(
+  name: string,
+  url: string,
+  revalidate = 300,
+  timeout = TIMEOUT_MS
+): Promise<Response> {
   const res = await fetch(url, {
     headers: { "User-Agent": "PublicAI-Demo/1.0 (publicai.uk)" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
     next: { revalidate },
   });
   if (!res.ok) throw new Error(`${name} returned ${res.status}`);
@@ -99,181 +104,307 @@ function textOf(value: unknown): string {
 
 // ─── BBC News Search ──────────────────────────────────────────────────────────
 
-const wordList = (words: string) => words.trim().split(/\s+/);
+const BBC_TIMEOUT_MS = 5000;
+const BBC_CACHE_MS = 90_000;
 
-/** Words that say nothing about the topic. They are left out altogether. */
-const STOP_WORDS = new Set(
-  wordList(`
-    a able about above according across actually after again against ago ah all almost along already
-    also although always am among an and another any anybody anyone anything are arent around article
-    as ask at away back bad be became because become been before behind being below best better
-    between beyond big bigger biggest both brief briefly but by came can cannot cant come coming could
-    couldnt current currently day despite detail did didnt do does doesnt doing done dont down during
-    each either else enough especially etc even evening ever every everybody everyone everything
-    exactly explain few find for from further gave get getting give given giving go goes going gone
-    good got great had hadnt happen happened happening has hasnt have havent having he headline
-    headlines hello help her here heres hers hey hi him his how however i id if ill im important in
-    info information instead into is isnt it its ive just keep kind know known last late lately later
-    latest learn least less let lets like likely look looking lot made main mainly major make making
-    many may maybe me mean meaning meant might mine more morning most much must my myself need never
-    new news next no nobody none nor not nothing now of off often ok okay on once one ongoing only
-    onto or other our ours out over overall overview own per perhaps please possible probably put
-    quick quickly quite rather really recent recently regarding same saw say saying said see seem
-    seen shall she should shouldnt show simple simply since so some somebody someone something
-    sometimes soon sort still stories story such summarise summarize summary sure take taken taking
-    talk tell telling than thank thanks that thats the their theirs them themselves then there
-    therefore theres these they theyre thing think this those though through throughout thus to today
-    todays together told tomorrow tonight too took top toward towards tried try trying two under
-    understand unless unlike until up update upon us use used using usually various versus very via
-    want wants was wasnt way we week weekend well went were werent what whatever whats when where
-    whether which while who whole whom whose why will with within without wont word would wouldnt
-    yes yesterday yet you your youre yours yourself`)
-);
-
-/** Words found in stories on any topic. One of these never makes a story a match. */
-const GENERIC_WORDS = new Set(
-  wordList(`
-    uk britain british country nation national bbc plain english
-    government minister prime secretary office official department authority politician leader party
-    public people person man woman men women group member team staff boss chief head expert critic
-    act action agreement aim announcement approach bill campaign change consultation deal decision
-    development guidance guideline initiative issue law legislation measure plan policy problem
-    process programme project proposal question regulation report response result review rule scheme
-    service situation solution statement strategy support system target task
-    cause challenge concern crisis effect fact future idea impact interest need news option
-    order past reason right risk role value view warning
-    amount average billion cost cut fee figure fund funding half hundred increase level licence
-    million money number pay percent pound price rate share thousand total
-    age area building centre city home house land living local place region site street town village
-    world global international worldwide
-    date decade hour minute moment month period time wait waiting year
-    affect agree allow announce approve ban become begin bring build buy call claim close continue
-    create deliver drop end expect face fall follow force grow happen hit hold include introduce join
-    launch lead leave live lose lost meet move offer open pass plan provide publish raise reach
-    receive reduce remain rise run sale sell send set sign spend start stop turn win work
-    clear common different early easy extra fair first five four free full general hard high higher
-    key large large long low lower old possible real second short small special strong third three
-    young`).map(singular)
-);
-
-/** Places so large that a word on the topic itself counts for more when the question has one. */
-const BROAD_PLACES = new Set(
-  wordList(`US usa america american eu europe european england scotland scottish wales welsh ireland
-    irish northernireland`).map(singular)
-);
-
-const isGeneric = (word: string) => GENERIC_WORDS.has(word) || /^\p{N}+$/u.test(word);
-
-/** How much a shared word says about a story: 0 for a generic word, 1 a broad place, 2 the topic. */
-function strength(word: string): 0 | 1 | 2 {
-  if (isGeneric(word)) return 0;
-  return BROAD_PLACES.has(word) ? 1 : 2;
-}
-
-/** Pairs of words that mean something else apart, and the one word each counts as. */
-const PHRASES: [RegExp, string][] = [
+/** Names written in more than one way, and the one word each counts as, in stories and questions. */
+const JOINED_NAMES: [RegExp, string][] = [
   [/\bnorthern\s+(ireland|irish)\b/gi, "NorthernIreland"],
+  [/\bnew\s+(york|england)\b/gi, "New$1"],
+  [/\bnew\s+south\s+wales\b/gi, "NewSouthWales"],
   [/\bartificial\s+intelligence\b/gi, "AI"],
   [/\bunited\s+kingdom\b/gi, "UK"],
-  [/\bunited\s+states\b/gi, "US"],
+  [/\bunited\s+states\b|\bU\.S\./gi, "US"],
+  [/\beuropean\s+union\b/gi, "EU"],
+  [/\bprime\s+ministers?\b/gi, "PM"],
+  [/\bNo\.? 10\b|\bDowning\s+Street\b/g, "PM"],
+  [/\bA&E\b/gi, "AandE"],
+  [/\bshut\s+down\b/gi, "shutdown"],
+  // "Strike" alone is people refusing to work.
+  [/\b(air|drone|missile)[\s-]*strikes?\b/gi, "$1 airstrike"],
+  [/\bking['’]?s\s+(cross|lynn|college)\b/gi, "Kings$1"],
 ];
 
-/**
- * The words of a text that carry meaning, with simple plurals removed. Two-letter terms such as UK,
- * AI and EU count. "US", "IT" and "WHO" in capitals are kept apart from the words us, it and who.
- */
-function meaningfulWords(text: string): string[] {
-  const joined = PHRASES.reduce((t, [phrase, word]) => t.replace(phrase, word), text);
+/** Lines of "forms: word", as a list from each form to the word it counts as. */
+const formsOf = (lines: string) =>
+  new Map(
+    lines.split("|").flatMap((line) => {
+      const [forms, word] = line.split(":").map((part) => part.trim());
+      return forms.split(/\s+/).map((form): [string, string] => [form, word]);
+    })
+  );
+
+/** Word forms that the endings below would not bring together, or would wrongly. */
+const FAMILIES = formsOf(`britain british briton britons: uk | mps: mp | gps: gp | royals: royals | greens: greens |
+  children: child | men: man | women: woman | knives: knife | lives: life |
+  die dies died dying dead deaths deadly: death | trains rail railway railways: train |
+  training: training | closure closures: close | housing: housing | jabs injection injections: jab | farmer farmers farming: farm |
+  renter renters tenants: tenant`);
+
+/** The people and adjectives of places. */
+const NATIONS = formsOf(`usa america american americans: US | scottish scots: scotland | welsh: wales |
+  irish: ireland | european europeans: europe | french: france | german germans: germany |
+  spanish: spain | italian italians: italy | dutch: netherlands | polish: poland | greek: greece |
+  turkish: turkey | swedish: sweden | norwegian: norway | danish: denmark | swiss: switzerland |
+  russian russians: russia | ukrainian ukrainians: ukraine | chinese: china | japanese: japan |
+  indian indians: india | pakistani: pakistan | afghan afghans: afghanistan | israeli israelis: israel |
+  palestinian palestinians: palestine | iranian iranians: iran | iraqi: iraq | syrian syrians: syria |
+  lebanese: lebanon | egyptian: egypt | korean koreans: korea | african: africa | sudanese: sudan |
+  nigerian: nigeria | kenyan: kenya | canadian canadians: canada | mexican: mexico |
+  brazilian: brazil | venezuelan: venezuela | australian australians: australia | gazan gazans: gaza`);
+
+/** A small stemmer. It only has to give the forms of one word the same answer, not a real word. */
+function stem(word: string): string {
+  const family = FAMILIES.get(word) ?? NATIONS.get(word);
+  if (family) return family === word ? word : stem(family);
+  if (/^(im|e)?migra(nt|tion)/.test(word)) return "migra";
+  if (/^econom/.test(word)) return "econom";
+  if (/^politic/.test(word)) return "politic";
+  if (/^vaccin/.test(word)) return "vaccin";
+  if (/^independen/.test(word)) return "independen";
+  if (/^elect(ed|ions?|or(al|s|ate)?)$/.test(word)) return "election";
+  if (word.length < 4) return word;
+  let s = word.replace(/ies$/, "y").replace(/([^sui])s$/, "$1");
+  const bare = s.replace(/(ing|ed)$/, "");
+  if (bare.length >= 3 && /[aeiouy]/.test(bare) && !s.endsWith("eed")) s = bare;
+  if (/.{5}(er|ment)$/.test(s)) s = s.replace(/(er|ment)$/, "");
+  if (s.length > 3) s = s.replace(/e$/, "").replace(/([^aeiou])y$/, "$1i");
+  return s.replace(/([^aeiou])\1$/, "$1");
+}
+
+interface Word {
+  text: string;
+  stem: string;
+}
+
+/** The words of a text. "US", "IT" and "WHO" in capitals are kept apart from us, it and who. */
+function wordsOf(text: string): Word[] {
+  const joined = JOINED_NAMES.reduce((t, [name, word]) => t.replace(name, word), text);
   const tokens = joined.replace(/['’]s\b/gi, "").replace(/['’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
-  const words = tokens.flatMap((token) => {
-    if (/^(US|IT|WHO)$/.test(token)) return [token];
-    // "MPs" and "GPs" are plurals. "GPS" in capitals is not.
-    const word = /^(\p{Lu}{2,}s|mps|gps)$/u.test(token)
-      ? token.slice(0, -1).toLowerCase()
-      : singular(token.toLowerCase());
-    if (word.length < 2 || STOP_WORDS.has(word) || STOP_WORDS.has(token.toLowerCase())) return [];
-    return [word];
+  return tokens.map((token) => {
+    if (/^(US|IT|WHO)$/.test(token)) return { text: token, stem: token };
+    // "MPs" is a plural. "GPS" in capitals is not one of GP.
+    if (/^\p{Lu}{2,}s$/u.test(token)) return { text: token, stem: token.slice(0, -1).toLowerCase() };
+    return { text: token, stem: token === "GPS" ? "GPS" : stem(token.toLowerCase()) };
   });
-  return [...new Set(words)];
 }
 
-function singular(word: string): string {
-  if (word.length < 4 || !word.endsWith("s") || word.endsWith("ss")) return word;
-  if (word.endsWith("ies") && word.length > 4) return `${word.slice(0, -3)}y`;
-  return word.replace(/(x|ch|sh|ss)es$/, "$1").replace(/s$/, "");
+const stems = (words: string) => new Set(wordsOf(words).map((w) => w.stem));
+
+/** Words that say nothing about the topic. */
+const STOP_WORDS = stems(`
+  a able about above according across actually after again against ago ah all almost along already
+  also although always am among an and another any anybody anyone anything are arent around article
+  as ask at away back bad bbc be became because become been before behind being below best better
+  between beyond big bigger biggest both brief briefly but by came can cannot cant come coming could
+  couldnt current currently day despite detail did didnt do does doesnt doing done dont down during
+  each either else enough especially etc even evening ever every everybody everyone everything
+  exactly explain few find for from further gave get getting give given giving go goes going gone
+  good got great had hadnt happen happened happening has hasnt have havent having he headline
+  headlines hello help her here heres hers hey hi him his how however i id if ill im important in
+  info information instead into is isnt it its ive just keep kind know known last late lately later
+  latest learn least less let lets like likely look looking lot made main mainly major make making
+  many may maybe me mean meaning meant might mine more morning most much must my myself need never
+  new news next no nobody none nor not nothing now of off often ok okay on once one ongoing only
+  onto or other our ours out over overall overview own per perhaps please possible probably put
+  quick quickly quite rather really recent recently regarding same saw say saying said see seem
+  seen shall she should shouldnt show simple simply since so some somebody someone something
+  sometimes soon sort still stories story such summarise summarize summary sure take taken taking
+  talk tell telling than thank thanks that thats the their theirs them themselves then there
+  therefore theres these they theyre thing think this those though through throughout thus to today
+  todays together told tomorrow tonight too took top toward towards tried try trying two under
+  understand unless unlike until up update upon us use used using usually various versus very via
+  want wants was wasnt way we week weekend well went were werent what whatever whats when where
+  whether which while who whole whom whose why will with within without wont word would wouldnt
+  yes yesterday yet you your youre yours yourself`);
+
+/** Words found in stories on any topic. They never count, though a named section may use them. */
+const FILLER_WORDS = stems(`
+  uk country nation national plain english government minister secretary official department
+  authority leader people person man woman public boss chief head expert critic scientist
+  act action agreement aim announcement approach campaign change consultation deal decision
+  development guidance guideline initiative issue law legislation measure plan policy problem
+  process programme project proposal question regulation report response result review rule scheme
+  situation solution statement strategy system target task cause challenge concern crisis effect
+  fact future idea impact news option order past reason role value view warning warn
+  amount average billion figure half hundred increase level million number percent third
+  thousand total area centre local place region site town village global international world
+  worldwide date decade hour minute moment month period time year
+  accept affect agree allow announce approve argue avoid become begin believe break bring buy
+  call carry catch cheap check choose claim clear close compare complain confirm consider continue cope
+  create cross decide defend deliver demand deny discuss drop easy end expect expensive explain extra face
+  fail fair fall feel fight finish fix follow force free full general grow handle hard hear high hit
+  hold huge improve include introduce involve join key large launch lead leave long lose low lower
+  matter meet move notice occur offer old open oppose pass popular prevent progress protect provide
+  publish raise reach receive reduce reject remain resume reveal rise rose row run safe save scrap seek sell send shut sold
+  serious set severe short sign slow small spend stand start stay stop strong struggle suffer
+  suggest support survive tackle threaten turn win won work worry worse worst young
+  common different early first four five possible real second special three
+  spring summer autumn winter season night monday tuesday wednesday thursday friday saturday sunday
+  january february march april june july august september october november december`);
+
+/** Everyday words that name a topic only together with the word beside them, as in "house prices". */
+const WEAK_WORDS = stems(`
+  north south east west northern southern eastern western middle central upper royal black white red
+  green blue golden social family care child school party group member team staff city home house
+  street road land land sea air water build state office service company firm industry business
+  health politics technology science environment education entertainment art culture
+  bill cost price rate fee pay payment money fund cut cap ban list age minimum living licence
+  benefit interest right risk power force media union united life share sale bank trust
+  waiting line club player game event visit court case search`);
+
+const isIgnored = (s: string) => s.length < 2 || STOP_WORDS.has(s) || FILLER_WORDS.has(s) || /^\d+(s|th|st|nd|rd)?$/.test(s);
+
+/** Names so large that the topic beside them says more about what was asked. */
+const BROAD_NAMES = stems(`US EU europe england scotland wales ireland NorthernIreland nhs labour
+  conservative tory reform`);
+
+const patterns = (phrases: string) => phrases.split(",").map((p) => wordsOf(p).map((w) => w.stem));
+
+/** Names of several words. All the words have to be in the story, close together. */
+const KNOWN_PHRASES = patterns(`middle east, north korea, south korea, south africa, saudi arabia,
+  new zealand, new forest, west bank, white house, home office, house of lords, house of commons,
+  bank of england, supreme court, high court, royal mail, royal navy, royal family, north sea,
+  red sea, black sea, council tax, income tax, interest rate, heat pump, climate change, social care,
+  social media, mental health, public health, public transport, opinion poll, cyber attack,
+  small boat, high street, green belt, green party, liberal democrats, human rights, two child benefit`);
+
+const NATION_NAMES = stems([...NATIONS.values()].join(" "));
+
+/** What a story may mention instead of the topic's own name. These rank below the name itself. */
+const RELATED = new Map(
+  Object.entries({
+    immigration: "asylum, small boat, refugee, channel crossing, work visa",
+    "interest rate": "bank of england, base rate, rate cut, rate rise",
+    economy: "inflation, gdp, interest rate, recession, unemployment, growth",
+    "royal family": "king, queen, prince, princess, royals, buckingham palace",
+    royals: "king, queen, prince, princess, royal family, buckingham palace",
+    "middle east": "israel, gaza, hamas, palestinian, lebanon, iran, tehran, iraq, syria, yemen, west bank",
+    "climate change": "climate, global warming, net zero, carbon emissions",
+    "cyber attack": "hacker, hacked, ransomware, data breach",
+    "opinion poll": "in the polls, poll puts, poll lead",
+    "social media": "instagram, tiktok, facebook",
+    "social care": "care home, care worker, carer",
+    "green party": "greens",
+    "liberal democrats": "lib dem",
+    nhs: "hospital, gp, AandE, doctor, nurse",
+    ukraine: "kyiv, zelensky",
+    russia: "moscow, kremlin, putin",
+    gaza: "hamas, palestinian",
+    iran: "tehran",
+    china: "beijing",
+    france: "paris",
+    germany: "berlin",
+    japan: "tokyo",
+    india: "delhi",
+    "north korea": "pyongyang",
+    US: "trump, white house",
+    scotland: "holyrood, msp",
+    wales: "senedd",
+    "northern ireland": "stormont, belfast",
+    weather: "storm, snow, flood, heatwave, rain",
+    unemployment: "jobless, job losses, out of work",
+    election: "polling day, ballot",
+    strike: "walkout, walk out, industrial action",
+    housing: "house price, house building, affordable homes, rent, tenant, landlord",
+  }).map(([topic, related]) => [wordsOf(topic).map((w) => w.stem).join(" "), patterns(related)])
+);
+
+type Kind = "topic" | "broad" | "weak";
+const WEIGHT: Record<Kind, number> = { topic: 3, broad: 2.5, weak: 1.7 };
+
+/** One thing the question asks about: a word, or a name of several words. */
+interface Concept {
+  kind: Kind;
+  words: string[];
+  related: string[][];
+  /** A name such as a place or a person. A story without it is about something else. */
+  isName: boolean;
 }
 
-interface BbcFeed {
+const isCapitalised = (text: string) => /^\p{Lu}/u.test(text);
+
+/** Words after a place that are not part of its name, as in "Leeds City Council". */
+const PLACE_KINDS = stems("city council county police airport hospital university");
+
+/** Words that are not half of a longer name. */
+const standsAlone = (s: string) =>
+  isIgnored(s) || BROAD_NAMES.has(s) || NATION_NAMES.has(s) || PLACE_KINDS.has(s);
+
+function conceptsOf(query: Word[], names: Map<string, boolean>): Concept[] {
+  const concepts: Concept[] = [];
+  const add = (kind: Kind, words: string[], isName: boolean, related: string[][] = []) =>
+    concepts.push({ kind, words, isName, related: [...related, ...(RELATED.get(words.join(" ")) ?? [])] });
+  // In a question written all in capitals or Title Case, a capital letter says nothing.
+  const capitalsMatter = query.length <= 2 || query.some((w) => /^\p{Ll}/u.test(w.text));
+
+  for (let i = 0; i < query.length; i++) {
+    const { text, stem: word } = query[i];
+    const phrase = KNOWN_PHRASES.find((p) => p.every((s, k) => query[i + k]?.stem === s));
+    if (phrase) {
+      add("topic", phrase, false);
+      i += phrase.length - 1;
+      continue;
+    }
+    if (isIgnored(word)) continue;
+    const kind = BROAD_NAMES.has(word) ? "broad" : WEAK_WORDS.has(word) ? "weak" : "topic";
+
+    // Two words with capitals, such as a person or a town, are one name. Headlines often give only
+    // the surname, so that will do, unless it is an ordinary word or the first one is ("West Ham").
+    const next = query[i + 1];
+    const isPair = [text, next?.text ?? ""].every((t) => /^\p{Lu}\p{Ll}/u.test(t));
+    if (capitalsMatter && isPair && !standsAlone(word) && !standsAlone(next.stem)) {
+      const isOrdinary = WEAK_WORDS.has(next.stem) || names.get(next.stem) === false;
+      const surname = kind === "topic" && !isOrdinary ? [[next.stem]] : [];
+      add("topic", [word, next.stem], true, surname);
+      i += 1;
+      continue;
+    }
+    const isWrittenAsName = capitalsMatter && i > 0 && isCapitalised(text);
+    add(kind, [word], isWrittenAsName || NATION_NAMES.has(word) || names.get(word) === true);
+  }
+  return concepts;
+}
+
+/** Whether all the words are in the text, close together, in any order. */
+function holds(text: string[], words: string[]): boolean {
+  if (words.length === 1) return text.includes(words[0]);
+  return text.some((_, start) => {
+    const window = text.slice(start, start + words.length + 2);
+    return words.every((w) => window.includes(w));
+  });
+}
+
+interface BbcSection {
   path: string;
   /** Words that name the section itself. */
-  names: string[];
-  /** Words that suggest a story would be filed there. */
-  hints: string[];
+  names: Set<string>;
+  isNation?: boolean;
 }
 
-const bbcFeed = (path: string, names: string, hints = ""): BbcFeed => ({
+const bbcSection = (path: string, names: string, isNation = false): BbcSection => ({
   path,
-  names: meaningfulWords(names),
-  hints: meaningfulWords(hints),
+  names: stems(names),
+  isNation,
 });
 
-// Specific sections first: on equal scores, earlier feeds win.
-const BBC_TOPIC_FEEDS: BbcFeed[] = [
-  bbcFeed(
-    "politics/",
-    "politics political",
-    `government minister ministers mp parliament westminster election vote voter labour conservative
-    tory reform libdem policy strategy brexit bill law budget commons lords council immigration asylum`
-  ),
-  bbcFeed(
-    "health/",
-    "health",
-    `nhs hospital doctor gp nurse patient cancer vaccine covid flu medicine drug mental disease virus
-    care dental dentist surgery`
-  ),
-  bbcFeed(
-    "technology/",
-    "technology tech",
-    `ai artificial intelligence cyber software robot google apple microsoft meta amazon openai chatgpt
-    app online internet phone computer data social media chip`
-  ),
-  bbcFeed(
-    "business/",
-    "business",
-    `economy economic inflation interest rate bank tax budget price cost energy job unemployment wage pay
-    mortgage company shop retail trade tariff pension strike rail market`
-  ),
-  bbcFeed(
-    "education/",
-    "education",
-    "school university teacher student pupil exam gcse college tuition ofsted childcare nursery"
-  ),
-  bbcFeed(
-    "science_and_environment/",
-    "science environment",
-    `climate space nasa carbon emission wildlife weather flood nature pollution research scientist zero
-    water sewage`
-  ),
-  bbcFeed(
-    "entertainment_and_arts/",
-    "entertainment arts",
-    `film music tv television celebrity iplayer licence broadcaster programme book theatre actor festival
-    award culture`
-  ),
-  bbcFeed("scotland/", "scotland scottish", "holyrood edinburgh glasgow snp"),
-  bbcFeed("wales/", "wales welsh", "senedd cardiff swansea"),
-  bbcFeed("northern_ireland/", "northern ireland", "stormont belfast"),
-  bbcFeed("england/", "england", "london manchester birmingham leeds liverpool"),
-  bbcFeed("uk/", "uk britain british", "police court crime royal king"),
-  bbcFeed(
-    "world/",
-    "world international",
-    `US USA america american trump ukraine russia china israel gaza iran india europe european eu un nato
-    war foreign`
-  ),
+// On equal scores, earlier feeds win.
+const BBC_SECTIONS: BbcSection[] = [
+  bbcSection("politics/", "politics"),
+  bbcSection("health/", "health"),
+  bbcSection("technology/", "technology tech"),
+  bbcSection("business/", "business"),
+  bbcSection("education/", "education"),
+  bbcSection("science_and_environment/", "science environment"),
+  bbcSection("entertainment_and_arts/", "entertainment arts"),
+  bbcSection("scotland/", "scotland", true),
+  bbcSection("wales/", "wales", true),
+  bbcSection("northern_ireland/", "NorthernIreland", true),
+  bbcSection("england/", "england", true),
+  bbcSection("uk/", "uk"),
+  bbcSection("world/", "world international"),
 ];
-const BBC_TOP_STORIES = bbcFeed("", "");
-const BBC_GENERAL_FEEDS = BBC_TOPIC_FEEDS.filter((f) => f.path === "uk/" || f.path === "world/");
+const BBC_FRONT_PAGE = bbcSection("", "");
 
 interface BbcItem {
   title?: unknown;
@@ -282,20 +413,165 @@ interface BbcItem {
   pubDate?: unknown;
 }
 
-async function readBbcFeed(feed: BbcFeed): Promise<{ feed: BbcFeed; items: BbcItem[] }> {
-  const res = await fetchSource("BBC RSS", `https://feeds.bbci.co.uk/news/${feed.path}rss.xml`);
-  const parsed = xmlParser.parse(await res.text());
-  if (parsed?.rss?.channel === undefined) throw new Error("BBC RSS sent something that is not a feed");
-  return { feed, items: asArray<BbcItem>(parsed.rss.channel.item) };
+interface Story {
+  result: SearchResult;
+  title: Word[];
+  titleStems: string[];
+  summary: Word[];
+  summaryStems: string[];
+  sections: Set<BbcSection>;
 }
 
-/** Any number of generic words weighs less than one broad place, and that less than a topic word. */
-const score = (matched: Set<string>) =>
-  [...matched].reduce((sum, w) => sum + [1, 100, 10_000][strength(w)], 0);
+// Searches come in bursts, and each one reads every feed. Failures are not kept.
+const bbcCache = new Map<string, { readAt: number; items: Promise<BbcItem[]> }>();
+
+/** For tests, which change what the feeds hold. */
+export const clearNewsCache = () => bbcCache.clear();
+
+async function fetchBbcFeed(path: string): Promise<BbcItem[]> {
+  const url = `https://feeds.bbci.co.uk/news/${path}rss.xml`;
+  const res = await fetchSource("BBC RSS", url, 300, BBC_TIMEOUT_MS);
+  const parsed = xmlParser.parse(await res.text());
+  if (parsed?.rss?.channel === undefined) throw new Error("BBC RSS sent something that is not a feed");
+  return asArray<BbcItem>(parsed.rss.channel.item);
+}
+
+function readBbcFeed({ path }: BbcSection): Promise<BbcItem[]> {
+  const kept = bbcCache.get(path);
+  if (kept && Date.now() - kept.readAt < BBC_CACHE_MS) return kept.items;
+  const items = fetchBbcFeed(path);
+  bbcCache.set(path, { readAt: Date.now(), items });
+  items.catch(() => bbcCache.delete(path));
+  return items;
+}
+
+/** Every story in the feeds, once each. */
+async function readBbcStories(sections: BbcSection[]): Promise<{ stories: Story[]; failure: unknown }> {
+  const { values, failure } = await readAll(
+    sections.map(async (section) => ({ section, items: await readBbcFeed(section) }))
+  );
+  const byLink = new Map<string, Story>();
+  for (const { section, items } of values) {
+    for (const item of items) {
+      const title = textOf(item.title);
+      const url = textOf(item.link);
+      const description = textOf(item.description);
+      if (!title || !url) continue;
+      const key = url.replace(/[?#].*$/, "");
+      const seen = byLink.get(key);
+      if (seen) {
+        seen.sections.add(section);
+        continue;
+      }
+      const [titleWords, summaryWords] = [wordsOf(title), wordsOf(description)];
+      byLink.set(key, {
+        title: titleWords,
+        titleStems: titleWords.map((w) => w.stem),
+        summary: summaryWords,
+        summaryStems: summaryWords.map((w) => w.stem),
+        sections: new Set([section]),
+        result: {
+          title,
+          url,
+          summary: description.slice(0, 200),
+          published: textOf(item.pubDate),
+          source: "BBC News",
+        },
+      });
+    }
+  }
+  return { stories: [...byLink.values()], failure };
+}
+
+/**
+ * Whether the stories always write a word with a capital, as they do a name. The first word of a
+ * text says nothing, so a word seen only there is left out.
+ */
+function namesIn(stories: Story[]): Map<string, boolean> {
+  const isName = new Map<string, boolean>();
+  for (const word of stories.flatMap((s) => [...s.title.slice(1), ...s.summary.slice(1)])) {
+    isName.set(word.stem, isCapitalised(word.text) && isName.get(word.stem) !== false);
+  }
+  return isName;
+}
+
+const isInTitle = (story: Story, { words, related }: Concept) =>
+  [words, ...related].some((w) => holds(story.titleStems, w));
+
+/** How well a story covers one concept, from 0 to 1. The title counts for more than the summary. */
+function coverage(story: Story, concept: Concept): number {
+  const { words, related } = concept;
+  if (holds(story.titleStems, words)) return 1;
+  const isFiledThere = [...story.sections].some((s) => words.length === 1 && s.names.has(words[0]));
+  if (isFiledThere || holds(story.summaryStems, words) || isInTitle(story, concept)) return 0.8;
+  return related.some((r) => holds(story.summaryStems, r)) ? 0.6 : 0;
+}
+
+/** Stories this far below the best one share only part of the question with it. */
+const KEEP_ABOVE = 0.65;
+/** A single shared word is only worth something when no more stories than this share it. */
+const rareLimit = (stories: Story[]) => Math.max(2, stories.length * 0.02);
+
+function storiesOn(query: Word[], stories: Story[]): Story[] {
+  const concepts = conceptsOf(query, namesIn(stories));
+  const topics = concepts.filter((c) => c.kind === "topic");
+  const broad = concepts.filter((c) => c.kind === "broad");
+  const total = concepts.reduce((sum, c) => sum + WEIGHT[c.kind], 0);
+
+  const scored = stories.map((story) => {
+    const cover = new Map(concepts.map((c) => [c, coverage(story, c)]));
+    const score = concepts.reduce((sum, c) => sum + WEIGHT[c.kind] * cover.get(c)!, 0) / total;
+    return { story, score, cover };
+  });
+  type Scored = (typeof scored)[number];
+
+  let matching: Scored[];
+  if (topics.length > 0) {
+    // Two of the question's own words when it has that many, so a name of two words is enough by
+    // itself. One word alone may be half of a name, or used in another sense.
+    const wordCount = (list: Concept[]) => list.reduce((sum, c) => sum + c.words.length, 0);
+    const needed = Math.min(wordCount(topics), 2);
+    matching = scored.filter((s) => wordCount(topics.filter((c) => s.cover.get(c)! > 0)) >= needed);
+    if (matching.length === 0) {
+      // No story has two. One will do if it is rare, and is a name or the only one in any story.
+      const sharing = (c: Concept) => scored.filter((s) => s.cover.get(c)! > 0);
+      const present = topics.filter((c) => sharing(c).length > 0);
+      const names = present.filter((c) => c.isName);
+      const candidates = names.length > 0 || present.length > 1 ? names : present;
+      const enough = candidates.filter((c) => sharing(c).length <= rareLimit(stories));
+      matching = scored.filter((s) => enough.some((c) => s.cover.get(c)! >= (c.isName ? 0.6 : 1)));
+    }
+  } else if (broad.length > 0) {
+    matching = scored.filter((s) => broad.some((c) => s.cover.get(c)! > 0));
+  } else {
+    // Only everyday words: two that stand together in the question have to do so in the story.
+    const pairs = concepts.slice(1).map((c, i) => [...concepts[i].words, ...c.words]);
+    matching = scored.filter(({ story }) =>
+      pairs.some((p) => holds(story.titleStems, p) || holds(story.summaryStems, p))
+    );
+  }
+  const best = Math.max(0, ...matching.map((s) => s.score));
+  return matching
+    .filter((s) => s.score >= best * KEEP_ABOVE)
+    .sort((a, b) => b.score - a.score)
+    .map((s) => s.story);
+}
+
+/** The stories of the sections a question names. */
+function storiesIn(sections: BbcSection[], stories: Story[]): Story[] {
+  const isIn = (story: Story) => (section: BbcSection) =>
+    story.sections.has(section) ||
+    [...story.titleStems, ...story.summaryStems].some((w) => section.names.has(w));
+  // "Scottish politics" is Scotland's stories, and only the political ones if there are any.
+  const nations = sections.filter((s) => s.isNation);
+  const inNation = stories.filter((s) => (nations.length > 0 ? nations : sections).some(isIn(s)));
+  const inAll = inNation.filter((s) => sections.every(isIn(s)));
+  return nations.length > 0 && inAll.length > 0 ? inAll : inNation;
+}
 
 export const bbcNewsSearch = tool({
   description:
-    "Search current BBC News stories on a topic. Reads the BBC top stories feed and the topic feeds that fit (politics, health, technology and so on). Returns titles, summaries, publication dates and URLs, only for stories on the topic asked about. Returns no results when no current story matches, and an error when some feeds could not be read and the others held no match.",
+    "Search current BBC News stories on a topic. Reads the BBC front page and all its topic feeds (politics, health, technology and so on). Returns titles, summaries, publication dates and URLs, only for stories on the topic asked about. Returns no results when no current story matches, and an error when some feeds could not be read and the others held no match. If the answer has a note that the search was partial, tell the visitor.",
   parameters: z.object({
     query: z
       .string()
@@ -304,73 +580,33 @@ export const bbcNewsSearch = tool({
   execute: async ({ query }) => {
     const source = "BBC News RSS (feeds.bbci.co.uk)";
     try {
-      const words = meaningfulWords(query);
+      const words = wordsOf(query);
+      const content = words.filter((w) => !STOP_WORDS.has(w.stem));
 
       // "Today's headlines" has no topic: the front page itself is what was asked for.
-      const hasTopic = words.some((w) => w !== "bbc");
-      const wantsFrontPage = !hasTopic && /\b(news|headlines?|stories)\b/i.test(query);
-      if (!hasTopic && !wantsFrontPage) return found(query, [], source);
+      const wantsFrontPage = content.length === 0 && /\b(news|headlines?|stories)\b/i.test(query);
+      if (content.length === 0 && !wantsFrontPage) return found(query, [], source);
 
-      const fitting = BBC_TOPIC_FEEDS.filter((f) =>
-        words.some((w) => f.names.includes(w) || f.hints.includes(w))
-      );
-      const topicFeeds = fitting.length > 0 || wantsFrontPage ? fitting : BBC_GENERAL_FEEDS;
-      const { values: feeds, failure } = await readAll([...topicFeeds, BBC_TOP_STORIES].map(readBbcFeed));
+      // A question may name only sections. The plain "UK" one counts when nothing narrower is named.
+      const named = BBC_SECTIONS.filter((s) => content.some((w) => s.names.has(w.stem)));
+      const onlySections = content.every((w) => named.some((s) => s.names.has(w.stem)));
+      const narrow = named.filter((s) => s.path !== "uk/");
+      const sections = !onlySections ? BBC_SECTIONS : narrow.length > 0 ? narrow : named;
 
-      // When the question only names sections ("UK politics"), being filed in one is a match, but
-      // the plain "UK" section only counts when nothing narrower is named.
-      const strongest = Math.max(0, ...words.map(strength));
-      const onlyNamesSections = words.every((w) => fitting.some((f) => f.names.includes(w)));
-      const needed = onlyNamesSections ? Math.min(strongest, 1) : strongest;
+      const { stories, failure } = await readBbcStories([...sections, BBC_FRONT_PAGE]);
+      const matching = wantsFrontPage
+        ? stories
+        : onlySections
+          ? storiesIn(sections, stories)
+          : storiesOn(words, stories);
+      const results = matching.slice(0, MAX_RESULTS).map((s) => s.result);
 
-      // Otherwise a story has to share a word as strong as the strongest in the question. When all
-      // of them are generic ("cost of living"), it has to share two.
-      const isMatch = (shared: string[], filedUnder: string[]) =>
-        filedUnder.some((w) => strength(w) >= needed) ||
-        (needed > 0 ? shared.some((w) => strength(w) >= needed) : shared.length >= 2);
-
-      const stories = new Map<string, { result: SearchResult; matches: boolean; matched: Set<string> }>();
-      for (const { feed, items } of feeds) {
-        for (const item of items) {
-          const title = textOf(item.title);
-          const url = textOf(item.link);
-          const description = textOf(item.description);
-          if (!title || !url) continue;
-          // "BBC" in a summary is nearly always "... told the BBC", so only the title counts.
-          const storyWords = new Set([
-            ...meaningfulWords(title),
-            ...meaningfulWords(description).filter((w) => w !== "bbc"),
-          ]);
-          const shared = words.filter((w) => storyWords.has(w));
-          const filedUnder = onlyNamesSections ? words.filter((w) => feed.names.includes(w)) : [];
-          const matches = wantsFrontPage || isMatch(shared, filedUnder);
-          const seen = stories.get(url);
-          if (seen) {
-            seen.matches ||= matches;
-            [...shared, ...filedUnder].forEach((w) => seen.matched.add(w));
-            continue;
-          }
-          stories.set(url, {
-            matches,
-            matched: new Set([...shared, ...filedUnder]),
-            result: {
-              title,
-              url,
-              summary: description.slice(0, 200),
-              published: textOf(item.pubDate),
-              source: "BBC News",
-            },
-          });
-        }
-      }
-
-      const results = [...stories.values()]
-        .filter((s) => s.matches)
-        .sort((a, b) => score(b.matched) - score(a.matched))
-        .slice(0, MAX_RESULTS)
-        .map((s) => s.result);
-
-      return foundOrFailed(query, results, source, failure);
+      const answer = foundOrFailed(query, results, source, failure);
+      if (failure === undefined || results.length === 0) return answer;
+      return {
+        ...answer,
+        note: "This search was partial: some BBC feeds could not be read, so stories may be missing.",
+      };
     } catch (err) {
       return failed(query, "BBC News RSS", err);
     }
