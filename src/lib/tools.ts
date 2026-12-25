@@ -218,6 +218,9 @@ const STOP_WORDS = stems(`
   whether which while who whole whom whose why will with within without wont word would wouldnt
   yes yesterday yet you your youre yours yourself`);
 
+/** Whether a word, such as "what" or "hasn't", says nothing about the topic of a question. */
+export const isStopWord = (word: string) => wordsOf(word).every((w) => STOP_WORDS.has(w.stem));
+
 /** Words found in stories on any topic. They never count, though a named section may use them. */
 const FILLER_WORDS = stems(`
   uk country nation national plain english government minister secretary official department

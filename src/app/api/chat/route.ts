@@ -2,10 +2,13 @@ import { APICallError, RetryError, formatStreamPart, streamText } from "ai";
 import { CHAT_LIMITS, parseMessages, readBodyText, trimHistory } from "@/lib/chat-limits";
 import { chatModelFromEnv } from "@/lib/chat-model";
 import { modes, type ModeId } from "@/lib/modes";
+import { answerFromSearches, searchFirstModesFromEnv } from "@/lib/search-first";
 
 // Check the model settings at module load time so cold-start errors are caught early
 const settings = chatModelFromEnv();
 if (!settings.ok) console.error(`[api/chat] ${settings.error}`);
+const searchSettings = searchFirstModesFromEnv();
+if (!searchSettings.ok) console.error(`[api/chat] ${searchSettings.error}`);
 
 export const runtime = "edge";
 export const maxDuration = 60;
@@ -69,8 +72,10 @@ function endCleanly(answer: ReadableStream<Uint8Array>): ReadableStream<Uint8Arr
 export async function POST(req: Request) {
   // Settings check per-request so we return a clean error, not an unhandled crash
   const chatModel = chatModelFromEnv();
-  if (!chatModel.ok) {
-    return new Response(JSON.stringify({ error: chatModel.error }), {
+  const searchFirst = searchFirstModesFromEnv();
+  if (!chatModel.ok || !searchFirst.ok) {
+    const { error } = chatModel.ok ? (searchFirst as { error: string }) : chatModel;
+    return new Response(JSON.stringify({ error }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
@@ -112,6 +117,13 @@ export async function POST(req: Request) {
       return new Response(JSON.stringify({ error: parsed.error }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (searchFirst.modes.includes(modeConfig.id)) {
+      const answer = answerFromSearches(chatModel.model, modeConfig, parsed.messages);
+      return new Response(endCleanly(answer), {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Vercel-AI-Data-Stream": "v1" },
       });
     }
 

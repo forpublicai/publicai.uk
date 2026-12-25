@@ -1,0 +1,399 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { inspect } from "node:util";
+import { expect, test } from "@playwright/test";
+import { POST } from "../src/app/api/chat/route";
+import { parseMessages } from "../src/lib/chat-limits";
+import { modes, type ModeId } from "../src/lib/modes";
+import { clearNewsCache } from "../src/lib/tools";
+
+// These call the route handler in this process. The model is a server on this machine, and the
+// public sources are faked.
+
+const VARIABLES = [
+  "ANTHROPIC_API_KEY",
+  "CHAT_PROVIDER",
+  "CHAT_BASE_URL",
+  "CHAT_MODEL",
+  "CHAT_API_KEY",
+  "CHAT_SEARCH_FIRST",
+];
+
+const FEE_URL = "https://www.bbc.co.uk/news/fee_(2027)";
+const FEED = `<rss><channel>
+  <item><title>Licence fee to rise</title><link>${FEE_URL}</link>
+  <description>The licence fee will be £180 from April.</description></item>
+</channel></rss>`;
+const EMPTY_FEED = "<rss><channel></channel></rss>";
+const NO_LAWS = "<feed></feed>";
+const GUIDANCE = JSON.stringify({
+  results: [
+    { title: "County court judgments", link: "/ccj", description: "What a judgment means." },
+    { title: "Pay a judgment", link: "/ccj/pay", description: "Pay within one month." },
+  ],
+});
+const NO_GUIDANCE = JSON.stringify({ results: [] });
+
+interface ModelRequest {
+  messages: { role: string; content: string }[];
+  tools?: unknown;
+}
+
+let server: Server;
+let baseURL: string;
+let received: ModelRequest[] = [];
+let reply: { status?: number; pieces: string[]; breaksOff?: boolean };
+/** What each source answers, by the start of its address. Anything else can't be reached. */
+let sources: Record<string, string> = {};
+let searched: URL[] = [];
+
+const BBC = "https://feeds.bbci.co.uk/";
+const GOV = "https://www.gov.uk/";
+const LAW = "https://www.legislation.gov.uk/";
+
+const realFetch = globalThis.fetch;
+const realError = console.error;
+const realEnv = Object.fromEntries(VARIABLES.map((name) => [name, process.env[name]]));
+
+test.beforeAll(async () => {
+  server = createServer(async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    received.push(JSON.parse(body));
+    res.writeHead(reply.status ?? 200, { "Content-Type": "text/event-stream" });
+    for (const content of reply.pieces) {
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`);
+    }
+    res.end(reply.breaksOff ? "" : "data: [DONE]\n\n");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+});
+
+test.afterAll(() => new Promise((resolve) => server.close(resolve)));
+
+test.beforeEach(() => {
+  received = [];
+  searched = [];
+  reply = { pieces: ["An answer."] };
+  sources = { [BBC]: FEED, [GOV]: GUIDANCE, [LAW]: NO_LAWS };
+  clearNewsCache();
+  Object.assign(process.env, {
+    CHAT_PROVIDER: "openai-compatible",
+    CHAT_BASE_URL: baseURL,
+    CHAT_MODEL: "example-model",
+    CHAT_API_KEY: "not-a-real-key",
+    CHAT_SEARCH_FIRST: "bbc, justice,planning",
+  });
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.startsWith(baseURL)) return realFetch(input, init);
+    searched.push(new URL(url));
+    const source = Object.keys(sources).find((address) => url.startsWith(address));
+    return source ? new Response(sources[source]) : new Response("", { status: 503 });
+  };
+});
+
+test.afterEach(() => {
+  globalThis.fetch = realFetch;
+  console.error = realError;
+  for (const name of VARIABLES) {
+    if (realEnv[name] === undefined) delete process.env[name];
+    else process.env[name] = realEnv[name];
+  }
+});
+
+const FEE_QUESTION = "How much is the licence fee?";
+
+/** Asks the last question, after the others, and gives back the page's stream. */
+async function ask(mode: ModeId, ...questions: string[]) {
+  const messages = questions.flatMap((content, i) => [
+    ...(i > 0 ? [{ role: "assistant", content: "An earlier answer." }] : []),
+    { role: "user", content },
+  ]);
+  const res = await POST(
+    new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({ mode, messages }),
+    })
+  );
+  const body = await res.text();
+  /** The stream has one part a line: a code, a colon and JSON. */
+  const parts = (code: string) =>
+    body
+      .split("\n")
+      .filter((line) => line.startsWith(`${code}:`))
+      .map((line) => JSON.parse(line.slice(code.length + 1)));
+  return {
+    status: res.status,
+    headers: res.headers,
+    body,
+    codes: body.split("\n").filter(Boolean).map((line) => line[0]).join(""),
+    calls: parts("9"),
+    results: parts("a"),
+    texts: parts("0") as string[],
+    answer: parts("0").join(""),
+    errors: parts("3"),
+  };
+}
+
+const closing = (mode: ModeId) => `\n\n${modes[mode].closingLine}`;
+const queries = (calls: { toolName: string; args: { query: string } }[]) =>
+  Object.fromEntries(calls.map((c) => [c.toolName, c.args.query]));
+
+test.describe("the setting", () => {
+  test("is off when it isn't set, and in modes it doesn't name", async () => {
+    delete process.env.CHAT_SEARCH_FIRST;
+    await ask("bbc", FEE_QUESTION);
+    process.env.CHAT_SEARCH_FIRST = "justice";
+    await ask("bbc", FEE_QUESTION);
+
+    expect(received).toHaveLength(2);
+    for (const { messages, tools } of received) {
+      expect(messages[0].content).toBe(modes.bbc.systemPrompt);
+      expect(tools).toHaveLength(1);
+    }
+    expect(searched).toEqual([]);
+  });
+
+  test("says so when it names a mode that doesn't exist", async () => {
+    process.env.CHAT_SEARCH_FIRST = "news";
+    const { status, body } = await ask("bbc", FEE_QUESTION);
+    expect(status).toBe(500);
+    expect(JSON.parse(body).error).toBe(
+      "The demo is not yet configured. CHAT_SEARCH_FIRST can only name these modes: bbc, justice, planning."
+    );
+    expect(received).toEqual([]);
+  });
+});
+
+test.describe("with results", () => {
+  test("shows the search, then the model's answer from it", async () => {
+    reply.pieces = ['QUOTE: [1] "will be £180"\nANSWER: It will be £180 ', "[1]."];
+    const { status, headers, codes, calls, results, answer } = await ask("bbc", FEE_QUESTION);
+
+    expect(status).toBe(200);
+    expect(headers.get("x-vercel-ai-data-stream")).toBe("v1");
+    // Call, result, end of step, text, end of step, end: as when the model makes the call.
+    expect(codes).toMatch(/^9ae0+ed$/);
+    expect(calls).toEqual([
+      {
+        toolCallId: expect.any(String),
+        toolName: "bbc_news_search",
+        args: { query: FEE_QUESTION },
+      },
+    ]);
+    expect(results[0].toolCallId).toBe(calls[0].toolCallId);
+    expect(results[0].result.results[0].title).toBe("Licence fee to rise");
+    expect(answer).toBe(
+      `It will be £180 [[1]](https://www.bbc.co.uk/news/fee_%282027%29).${closing("bbc")}`
+    );
+
+    // The page sends the search back with the next question.
+    const next = parseMessages(
+      [
+        { role: "user", content: FEE_QUESTION },
+        {
+          role: "assistant",
+          content: "",
+          toolInvocations: [{ state: "result", ...calls[0], ...results[0] }],
+        },
+        { role: "user", content: "When?" },
+      ],
+      ["bbc_news_search"]
+    );
+    expect(next.ok && next.messages[1].toolInvocations).toHaveLength(1);
+  });
+
+  test("gives the model the results, the question and no tools", async () => {
+    await ask("bbc", FEE_QUESTION);
+    expect(received).toHaveLength(1);
+    const [{ messages, tools }] = received;
+    expect(tools).toBeUndefined();
+    expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
+
+    const today = new Date().toLocaleDateString("en-GB", {
+      dateStyle: "long",
+      timeZone: "Europe/London",
+    });
+    expect(messages[0].content).toContain("You are the News Companion, a public AI assistant");
+    expect(messages[0].content).toContain(`Today is ${today}. A search has already been run`);
+    expect(messages[1].content).toBe(
+      "Search results:\n\n[1] Licence fee to rise (bbc.co.uk)\n" +
+        `The licence fee will be £180 from April.\n\nQuestion: ${FEE_QUESTION}`
+    );
+  });
+
+  test("runs every search of the mode, and answers from one if another fails", async () => {
+    delete sources[LAW];
+    const { calls, results, answer } = await ask("justice", "What is a county court judgment?");
+    expect(calls.map((c) => c.toolName)).toEqual(["legislation_search", "gov_guidance_search"]);
+    expect(results.map((r) => Boolean(r.result.error))).toEqual([true, false]);
+    expect(received).toHaveLength(1);
+    expect(received[0].messages[1].content).toContain("[2] Pay a judgment (gov.uk)");
+    expect(answer).toBe(`An answer.${closing("justice")}`);
+  });
+});
+
+test.describe("with nothing to go on, the model isn't asked", () => {
+  const cases: [name: string, change: () => void, answer: string][] = [
+    ["nothing is found", () => (sources[GOV] = NO_GUIDANCE), "I found nothing on this in the"],
+    ["every search fails", () => (sources = {}), "I couldn’t reach the sources I search just now"],
+    [
+      "one finds nothing and the other fails",
+      () => (sources = { [GOV]: NO_GUIDANCE }),
+      "I found nothing on this, but I couldn’t reach all of the sources",
+    ],
+  ];
+  for (const [name, change, start] of cases) {
+    test(`when ${name}`, async () => {
+      change();
+      const { status, codes, answer, errors } = await ask("justice", "What is a tribunal?");
+      expect(status).toBe(200);
+      expect(codes).toBe("99aae00ed");
+      expect(answer.startsWith(start)).toBe(true);
+      expect(answer.endsWith(closing("justice"))).toBe(true);
+      expect(errors).toEqual([]);
+      expect(received).toEqual([]);
+    });
+  }
+
+  test("in the news mode too", async () => {
+    sources[BBC] = EMPTY_FEED;
+    const { answer } = await ask("bbc", FEE_QUESTION);
+    expect(answer).toContain("I found nothing on this");
+    expect(received).toEqual([]);
+  });
+});
+
+test.describe("a model failure is an error on the page, with no question in the log", () => {
+  const cases: [name: string, change: () => void, texts: string[], log: string][] = [
+    ["refuses", () => (reply = { status: 400, pieces: [] }), [], "AI_APICallError, status 400"],
+    [
+      "breaks off",
+      () => (reply = { pieces: ["ANSWER: It will be £180 "], breaksOff: true }),
+      ["It will be £180"],
+      "The model server closed the connection",
+    ],
+  ];
+  for (const [name, change, texts, line] of cases) {
+    test(`when the model ${name}`, async () => {
+      change();
+      const logged: unknown[] = [];
+      console.error = (...args) => logged.push(...args);
+      const { results, answer, errors } = await ask("bbc", FEE_QUESTION);
+      expect(results).toHaveLength(1);
+      expect(answer.trim()).toBe(texts.join(""));
+      expect(errors).toEqual([""]);
+      const log = inspect(logged, { depth: 10 });
+      expect(log).toContain(line);
+      expect(log).not.toContain("licence fee");
+    });
+  }
+});
+
+test.describe("what is searched for", () => {
+  const CCJ = "I've received a county court judgment letter — what does it mean?";
+
+  test("a question is cut down to what each source can use", async () => {
+    const { calls } = await ask("justice", CCJ);
+    expect(queries(calls)).toEqual({
+      legislation_search: "county court judgment",
+      gov_guidance_search: "county court judgment",
+    });
+    const law = searched.find((url) => url.href.startsWith(LAW));
+    expect(law?.searchParams.get("title")).toBe("county court judgment");
+  });
+
+  test("a question with only everyday words is searched as it is", async () => {
+    const { calls } = await ask("planning", "What can I do?");
+    expect(queries(calls).planning_search).toBe("What can I do?");
+  });
+
+  test("a follow-up carries the question it follows, to the search and to the model", async () => {
+    const news = await ask("bbc", "What is happening with the licence fee?", "What about in Wales?");
+    expect(queries(news.calls).bbc_news_search).toBe(
+      "What is happening with the licence fee? What about in Wales?"
+    );
+    expect(received[0].messages[1].content).toContain(
+      "\n\nEarlier question: What is happening with the licence fee?\nQuestion: What about in Wales?"
+    );
+
+    const justice = await ask("justice", CCJ, "How long do I have to pay it?", "And in Wales?");
+    expect(queries(justice.calls)).toEqual({
+      legislation_search: "county court Wales",
+      gov_guidance_search: "county court judgment long pay Wales",
+    });
+  });
+
+  const questions: [mode: ModeId, question: string, isFollowUp: boolean][] = [
+    ["bbc", "When?", true],
+    ["bbc", "Is that true?", true],
+    ["bbc", "What is the deadline?", true],
+    ["justice", "How do I appeal?", true],
+    ["justice", "How long do I have to pay it before it stays on my credit record?", true],
+    ["bbc", "What are today's headlines?", false],
+    ["bbc", "What happened in Westminster politics this week?", false],
+    ["bbc", "Tell me about Ukraine", false],
+    ...Object.values(modes).flatMap((mode) =>
+      mode.suggestedPrompts.map((prompt): [ModeId, string, boolean] => [mode.id, prompt, false])
+    ),
+  ];
+  for (const [mode, question, isFollowUp] of questions) {
+    test(`in ${mode}, "${question}" is ${isFollowUp ? "a follow-up" : "searched by itself"}`, async () => {
+      const { calls } = await ask(mode, "Will fishing quotas change?", question);
+      const searchedFor = calls.map((c) => c.args.query).join(" ");
+      expect(searchedFor.includes("fishing quotas")).toBe(isFollowUp);
+    });
+  }
+});
+
+test.describe("what the visitor sees", () => {
+  const FEE = "[[1]](https://www.bbc.co.uk/news/fee_%282027%29)";
+  const NO_ANSWER = "I found pages on this, but could not put an answer together from them.";
+  const replies: [name: string, reply: string, shown: string][] = [
+    ["the usual reply", 'QUOTE: [1] "It is £180"\nANSWER: It is £180 [1].', `It is £180 ${FEE}.`],
+    ["both parts on one line", 'QUOTE: [1] "£180" ANSWER: It is £180 [1].', `It is £180 ${FEE}.`],
+    ["bold labels", "**QUOTE:** NONE\n\n**ANSWER:** Nothing on that.", "Nothing on that."],
+    ["other capitals", "Quote: NONE\nAnswer: Nothing on that.", "Nothing on that."],
+    ["no labels", "It is £180 [1].", `It is £180 ${FEE}.`],
+    ["no answer label", "QUOTE: NONE\n\nThe sources don't say.", "The sources don't say."],
+    ["two quotes and no answer label", 'QUOTE: [1] "a"\n[1] "b"\nIt is £180.', "It is £180."],
+    ["the quote last", 'ANSWER: It is £180.\n\nQUOTE: [1] "£180"', "It is £180."],
+    ["only a quote", 'QUOTE: [1] "£180"', NO_ANSWER],
+    ["nothing", "", NO_ANSWER],
+    [
+      "ordinary uses of the words",
+      "ANSWER: Asked for a quote: he said no.\nThe answer: wait and see.",
+      "Asked for a quote: he said no.\nThe answer: wait and see.",
+    ],
+    ["several numbers", "ANSWER: It is £180 [1, 1].", `It is £180 ${FEE} ${FEE}.`],
+    ["a number with no result", "ANSWER: It is £180 [7] [0].", "It is £180 [7] [0]."],
+    [
+      "addresses the model adds to numbers",
+      "ANSWER: One [1](https://example.org/a_(b)) two [7](https://example.org).",
+      `One ${FEE} two [7].`,
+    ],
+    ["a bracket left open at the end", "ANSWER: It is £180 [1", "It is £180 [1"],
+  ];
+  for (const [name, text, shown] of replies) {
+    test(name, async () => {
+      // Whole, then cut in every possible place, then a character at a time.
+      const cuts = Array.from(text, (_, i) => [text.slice(0, i), text.slice(i)]);
+      for (const pieces of [[text], ...cuts, Array.from(text)]) {
+        clearNewsCache();
+        reply = { pieces: pieces.filter(Boolean) };
+        const { answer, texts } = await ask("bbc", FEE_QUESTION);
+        expect(answer, JSON.stringify(pieces)).toBe(shown + closing("bbc"));
+        // A link has to arrive whole, or the page would show its pieces.
+        for (const piece of texts) expect(piece).not.toMatch(/\[\[1\](?!\]\(\S+\))/);
+      }
+    });
+  }
+
+  test("the answer arrives as it is written", async () => {
+    reply.pieces = ["QUOTE: NONE\nANSWER: One two", " three four", " five six."];
+    const { texts } = await ask("bbc", FEE_QUESTION);
+    expect(texts.slice(0, 3)).toEqual(["One", " two three", " four five six."]);
+  });
+});
