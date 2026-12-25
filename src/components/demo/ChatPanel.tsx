@@ -1,9 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useEffect, useState } from "react";
+import { Fragment, useRef, useEffect, useState } from "react";
 import { type Message, type ToolInvocation } from "ai";
 import EmojiPicker, { Theme, type EmojiClickData } from "emoji-picker-react";
+import { AnswerText } from "@/components/demo/AnswerText";
+import { LookedUp, searchesBehind } from "@/components/demo/LookedUp";
 import { type ModeId } from "@/lib/modes";
 
 const SESSION_LIMIT = 10;
@@ -49,7 +51,7 @@ function LoadingDots() {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ message, isArriving }: { message: Message; isArriving: boolean }) {
   const isUser = message.role === "user";
   const content = typeof message.content === "string" ? message.content : "";
 
@@ -60,8 +62,8 @@ function MessageBubble({ message }: { message: Message }) {
           {content}
         </div>
       ) : (
-        <div className="max-w-[min(85%,520px)] rounded-lg rounded-tl-sm bg-[#1f1818] px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[#e9edef] shadow-sm ring-1 ring-white/5">
-          {content}
+        <div className="max-w-[min(85%,520px)] rounded-lg rounded-tl-sm bg-[#1f1818] px-3 py-2 text-sm leading-relaxed text-[#e9edef] shadow-sm ring-1 ring-white/5">
+          <AnswerText text={content} isArriving={isArriving} />
         </div>
       )}
     </div>
@@ -268,11 +270,19 @@ export function ChatPanel({
           </div>
         ) : (
           <div className="space-y-3">
-            {messages
-              .filter((m) => !(m.role === "assistant" && !String(m.content ?? "").trim()))
-              .map((m) => (
-                <MessageBubble key={m.id} message={m} />
-              ))}
+            {messages.map((m, i) => {
+              const isLast = i === messages.length - 1;
+              const isArriving = isLoading && isLast;
+              const isBlankStep = m.role === "assistant" && !String(m.content ?? "").trim();
+              const endsAnswer =
+                m.role === "assistant" && !isArriving && (isLast || messages[i + 1].role === "user");
+              return (
+                <Fragment key={m.id}>
+                  {!isBlankStep && <MessageBubble message={m} isArriving={isArriving} />}
+                  {endsAnswer && <LookedUp searches={searchesBehind(messages, i)} />}
+                </Fragment>
+              );
+            })}
             {isLoading && messages[messages.length - 1]?.role === "user" && (
               <div className="flex flex-col items-start">
                 <div className="rounded-lg rounded-tl-sm bg-[#1f1818] px-3 py-2 text-sm shadow-sm ring-1 ring-white/5">
