@@ -133,10 +133,23 @@ function htmlSections(html: string, title: string): Section[] {
   return sections.filter((s) => s.lines.length > 0);
 }
 
+/** The text of a law's data. Before it comes a list of changes to the law, and after it notes and other versions. */
+const lawText = (xml: string) =>
+  xml.replace(/^[\s\S]*<\/ukm:Metadata>/, "").replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
+
+const REPEALED = "Marked as repealed, in full or for some cases: ";
+
+/**
+ * Whether most of a section has been repealed. The site goes on showing the words of one that still
+ * holds for some cases, such as section 21 of the Housing Act 1988, and only marks them.
+ */
+function isRepealed(text: string): boolean {
+  const kept = text.match(/<Repeal\b[^>]*\bRetainText="true"[^>]*>[\s\S]*?<\/Repeal>/g) ?? [];
+  return plain(kept.join(" ")).length > plain(text).length / 2;
+}
+
 /** The lines of one section of a law, each with its number, as in "(1)" or "(a)". */
-function lawLines(xml: string): Line[] {
-  // Before the text comes a list of changes to the law, and after it come notes and other versions.
-  const text = xml.replace(/^[\s\S]*<\/ukm:Metadata>/, "").replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
+function lawLines(text: string): Line[] {
   const lines: Line[] = [];
   let lead: string | undefined;
   let number = "";
@@ -177,6 +190,8 @@ function weigh(words: string[], texts: Set<string>[]): Map<string, number> {
 /** Half the words asked for, so that one shared word among many is not taken for an answer. */
 const enough = (words: string[]) => Math.max(1, Math.ceil(words.length / 2));
 
+const isOnlyOf = (some: string[], words: string[]) => some.length > 0 && some.every((w) => words.includes(w));
+
 /** What is asked beyond the page's own title, or all of it when the title says it all. */
 function beyondTitle(words: string[], title: string[]): string[] {
   const rest = words.filter((w) => !title.includes(w));
@@ -211,14 +226,17 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
   const read = sections.map((section, i) => ({
     heading: section.heading,
     headingWords: new Set(wordsOf(section.heading)),
+    isAsked: isOnlyOf(wordsOf(section.ownHeading), words),
     lines: withSectionsBelow(sections, i)
       .flatMap((line) => sentences(line, max / 2))
       .map((line) => ({ ...line, words: new Set(wordsOf(line.text)) })),
   }));
   const weights = weigh(words, read.flatMap((s) => s.lines.map((l) => l.words)));
+  // A part headed "Fees" is about fees. That says as much as the rarest word turning up elsewhere.
+  const rarest = Math.max(0, ...weights.values());
 
   let best = { score: 0, text: "" };
-  for (const { heading, headingWords, lines } of read) {
+  for (const { heading, headingWords, isAsked, lines } of read) {
     const label = heading ? `${cut(heading, 200)}\n` : "";
     for (let start = 0; start < lines.length; start++) {
       if (start > 0 && !words.some((w) => lines[start].words.has(w))) continue;
@@ -244,7 +262,7 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
       const score = words.reduce(
         (sum, w) => sum + weights.get(w)! * ((covered.has(w) ? 1 : 0) + (headingWords.has(w) ? 0.5 : 0)),
         // One that comes to the point late may be cut off just as it gets there.
-        Math.min(mentions, 10) * 0.02 - ((firstMatchAt ?? 0) > max / 3 ? 0.3 : 0)
+        Math.min(mentions, 10) * 0.02 - ((firstMatchAt ?? 0) > max / 3 ? 0.3 : 0) + (isAsked ? rarest : 0)
       );
       const isFirst = orStart && !best.text;
       if (score > best.score || isFirst) {
@@ -322,26 +340,102 @@ function provisionAbout(provisions: Provision[], words: string[], wordsOf: Words
   return best.provision;
 }
 
-/** "Section 21", "s.21" or "regulation 4A" */
-const NUMBERED = /(?<!['’])\b(?:section|regulation|article|rule|s|reg|art)\.?\s*(\d+[a-z]*)\b/i;
+const LAW_WORD = "(?:act|order|regulations?|rules|measure)";
+const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
+/** A provision's number, which is not a year: "Regulation 2019" is a law. */
+const NUMBER = String.raw`(?!${YEAR})\d+[a-z]*\b`;
+const SUBSECTIONS = String.raw`(?:\s*\(\w{1,5}\))*`;
+
+/** "Section 21", "s.21", "section 21(1)(b)", "regulation 4A" or "sections 11 and 12", of which the first is read. */
+const NUMBERED = new RegExp(
+  String.raw`(?<!['’])\b(?:sections?|regulation|articles?|rule|ss?|reg|art)\.?\s*(${NUMBER})${SUBSECTIONS}` +
+    String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUBSECTIONS})*`,
+  "i"
+);
 /** The end of a law's name, with its year, which is what tells it from others of that name. */
-const LAW_NAME = /\b(?:act|order|regulations?|rules|measure)\s+\d{4}\b/i;
+const LAW_NAME = new RegExp(String.raw`\b${LAW_WORD}(?:\s*\([^()]*\))*\s+${YEAR}`, "i");
+/** The same with the year set apart, as in "Act, 1988", "Act (1988)" or "Act of 1988". */
+const LOOSE_YEAR = new RegExp(
+  String.raw`\b(${LAW_WORD}(?:\s*\((?!\s*${YEAR})[^()]*\))*)[\s,]*(?:\bof\s+)?[([]?\s*(${YEAR})\s*[)\]]?`,
+  "gi"
+);
+
+/** The search with the names of laws written as the laws themselves write them. */
+const tidyNames = (query: string) => query.replace(LOOSE_YEAR, "$1 $2 ").replace(/\s+&\s+/g, " and ").trim();
 
 const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
-/** Whether the search holds the full name of a law, year included. */
-const names = (query: string, title: string) =>
-  /\d{4}\s*$/.test(title) && letters(query).includes(letters(title.replace(/^the\s+/i, "")));
+
+/** Of the laws found, those whose full name is in the search, year included. */
+export function lawsNamed(query: string, titles: string[]): Set<string> {
+  const asked = letters(tidyNames(query));
+  const nameIn = (title: string) => letters(title.replace(/^the\s+/i, ""));
+  const named = titles.filter((t) => /\d{4}\s*$/.test(t) && asked.includes(nameIn(t)));
+  // "Planning and Energy Act 2008" also holds the name of the Energy Act 2008.
+  const isPartOf = (title: string, other: string) =>
+    nameIn(other).length > nameIn(title).length && nameIn(other).includes(nameIn(title));
+  return new Set(named.filter((t) => !named.some((other) => isPartOf(t, other))));
+}
+
+/** Words inside the names of laws that say nothing by themselves. */
+const JOINS_NAMES = /^(and|or|of|etc|at|for|to|from)$/i;
+
+/** The name of the law in a search, from the words before "Act 1988". Null when it names none with its year. */
+function lawNameIn(search: string, wordsOf: WordsOf): string | null {
+  const end = LAW_NAME.exec(search);
+  if (!end) return null;
+  // Regulations can be named after an Act: "The Housing Act 1988 (Assured Tenancies) Regulations 2026".
+  const after = search.slice(end.index + end[0].length);
+  const longer = new RegExp(String.raw`^\s*\(.*\)\s*${LAW_WORD}\s+${YEAR}`, "i").exec(after)?.[0] ?? "";
+  const before = search.slice(0, end.index).split(/\s+/).filter(Boolean);
+  // In "eviction Housing Act 1988", capital letters show where the name starts.
+  const hasCapitals = /^[("“‘']*\p{Lu}/u.test(before.at(-1) ?? "");
+  let start = before.length;
+  for (; start > 0; start--) {
+    const word = before[start - 1];
+    if (JOINS_NAMES.test(word.replace(/\W/g, ""))) continue;
+    // One that stops too soon, as in "Offences against the Person Act 1861", still finds the law.
+    if (wordsOf(word).length === 0 || (hasCapitals && /^\p{Ll}/u.test(word))) break;
+  }
+  while (JOINS_NAMES.test(before[start]?.replace(/\W/g, "") ?? "")) start++;
+  return [...before.slice(start), end[0]].join(" ") + longer;
+}
+
+/**
+ * What to search legislation.gov.uk for, in titles and in texts. Every word has to appear there, and
+ * no title holds "section 21", so that is left out.
+ */
+export function lawSearches(query: string, wordsOf: WordsOf): { title: string; text: string } {
+  const tidy = tidyNames(query);
+  if (!NUMBERED.test(tidy)) return { title: tidy, text: tidy };
+  // What is left of "section 21 of the Housing Act 1988" starts with "of the".
+  const words = tidy.replace(NUMBERED, " ").split(/\s+/).filter(Boolean);
+  const isEmpty = (word: string) => JOINS_NAMES.test(word) || wordsOf(word).length === 0;
+  while (words.length > 0 && isEmpty(words[0])) words.shift();
+  while (words.length > 0 && isEmpty(words.at(-1)!)) words.pop();
+  const text = words.join(" ") || tidy;
+  return { title: lawNameIn(tidy.replace(NUMBERED, " the "), wordsOf) ?? text, text };
+}
+
+/** A heading that promises only the law's name or start date, such as "Citation and commencement". */
+const NAME_OR_START_HEADING =
+  /^(?=.*(?:citation|commencement|short title|into (?:force|operation))|title(?:,| and ))(?:(?:short|title|citation|commencement|extent|coming|entry|into|force|operation|and)\b[\s,.]*)+$/i;
+/** The same for an article without a heading, where the list of contents gives its first words. */
+const NAME_OR_START_TEXT = /^(?:\(?1\)?\s*)?(?:this|these) [\w\s]{1,40}?\b(?:(?:may|shall) be (?:cited|called)|(?:shall |will )?comes? into (?:force|operation))\b/i;
+const givesNameOrStart = (title: string) => NAME_OR_START_HEADING.test(title) || NAME_OR_START_TEXT.test(title);
+const ASKS_NAME_OR_START =
+  /\b(cited?|citation|commence[sd]?|commencement|short title|(?:in|into) (?:force|operation))\b/i;
 
 /** A law can run to hundreds of pages, so only its list of contents and one section are read. */
 async function lawPassage(
   page: string,
   title: string,
-  query: string,
+  isNamed: boolean,
+  search: string,
   wordsOf: WordsOf,
   signal: AbortSignal
 ): Promise<Passage> {
+  const query = tidyNames(search);
   const number = NUMBERED.exec(query)?.[1].toLowerCase();
-  const isNamed = names(query, title);
   // Most laws have a section 21, and each is about something else.
   if (number && !isNamed && LAW_NAME.test(query)) return OTHER_LAW;
 
@@ -358,11 +452,14 @@ async function lawPassage(
   const provisions = provisionsIn(await readPage(`${law}/contents/data.xml`, signal));
   const chosen = number
     ? provisions.find((p) => p.number.toLowerCase() === number && !p.address.includes("/schedule"))
-    : provisionAbout(provisions, asked, wordsOf);
+    : ASKS_NAME_OR_START.test(query)
+      ? (provisionAbout(provisions, asked, wordsOf) ?? provisions.find((p) => givesNameOrStart(p.title)))
+      : provisionAbout(provisions.filter((p) => !givesNameOrStart(p.title)), asked, wordsOf);
   if (!chosen) return NO_MATCH;
 
-  const lines = lawLines(await readPage(`${chosen.address}/data.xml`, signal));
-  const heading = [chosen.number, chosen.title].filter(Boolean).join(". ");
+  const text = lawText(await readPage(`${chosen.address}/data.xml`, signal));
+  const lines = lawLines(text);
+  const heading = (isRepealed(text) ? REPEALED : "") + [chosen.number, chosen.title].filter(Boolean).join(". ");
   if (number && !isNamed) {
     const all = new Set([heading, ...lines.map((l) => l.text)].flatMap(wordsOf));
     if (asked.filter((w) => all.has(w)).length < enough(asked)) return NO_MATCH;
@@ -392,6 +489,7 @@ export async function addPassages<T extends { title: string; url: string }>(
     }, PASSAGES_TIME_MS);
   });
 
+  const named = lawsNamed(query, results.map((r) => r.title));
   const find = async ({ title, url }: T): Promise<Passage> => {
     const page = allowedAddress(url);
     if (!page) return NOT_OPENED;
@@ -399,7 +497,7 @@ export async function addPassages<T extends { title: string; url: string }>(
     try {
       return page.hostname === "www.gov.uk"
         ? await govUkPassage(page.href, query, wordsOf, stop.signal)
-        : await lawPassage(page.href, title, query, wordsOf, stop.signal);
+        : await lawPassage(page.href, title, named.has(title), query, wordsOf, stop.signal);
     } catch {
       return NOT_READ;
     }
