@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Public AI: a working prototype",
     description:
-      "What AI could look like as UK public infrastructure: a news companion, justice guide and planning assistant, each grounded in real public data feeds with a live tool-call trace.",
+      "What AI could look like as UK public infrastructure: a news companion, justice guide and planning assistant, each drawing on real public data feeds.",
   },
 };
 
