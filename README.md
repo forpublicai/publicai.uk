@@ -28,8 +28,12 @@ Environment variables choose the model that answers questions. With none of the 
 | `CHAT_PROVIDER` | `anthropic`, or leave it out | `openai-compatible` |
 | `CHAT_BASE_URL` | Optional. Anthropic's own address if left out | Required. The address up to the version, such as `https://models.example.org/v1` |
 | `CHAT_MODEL` | Optional. `claude-sonnet-4-6` if left out | Required. The model's name on that server |
+| `CHAT_MODEL_NAME` | Optional. The name visitors see. "a Claude model" if left out | Recommended. The name visitors see, such as `Example 70B`. The last part of `CHAT_MODEL` if left out |
+| `CHAT_RUN_BY` | Optional. Who visitors are told runs the model. `Anthropic` if left out, or nobody if `CHAT_BASE_URL` is set | Recommended. Who visitors are told runs the model. Nobody is named if left out |
 | `ANTHROPIC_API_KEY` | Required | Not used |
 | `CHAT_API_KEY` | Not used | Required. Any text if the server doesn't check keys |
+
+The home page names the model from these settings, and never shows the address or a key. When you change the model, change `CHAT_MODEL_NAME` and `CHAT_RUN_BY` with it.
 
 `openai-compatible` works with a server that streams OpenAI's chat completions format. The model has to support tool calls, because every answer starts with a search.
 
@@ -39,6 +43,8 @@ For local work, put them in `.env.local`, which git ignores:
 CHAT_PROVIDER=openai-compatible
 CHAT_BASE_URL=https://models.example.org/v1
 CHAT_MODEL=example-model
+CHAT_MODEL_NAME="Example 70B"
+CHAT_RUN_BY="Example Host"
 CHAT_API_KEY=your-key
 ```
 
