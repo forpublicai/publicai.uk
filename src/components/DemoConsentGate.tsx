@@ -1,9 +1,14 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 const CONSENT_COOKIE = "publicai_demo_consent_v1";
+
+// People can read what happens to their question before they accept the notice
+const PRIVACY_PATH = "/privacy";
 
 function readCookie(name: string): string | null {
   const parts = document.cookie ? document.cookie.split("; ") : [];
@@ -31,9 +36,11 @@ export default function DemoConsentGate() {
   const [accepted, setAccepted] = useState(false);
   const hasConsent = accepted || storedConsent;
   const [checked, setChecked] = useState(false);
+  const onPrivacyPage = usePathname() === PRIVACY_PATH;
+  const showNotice = hasConsent === false && !onPrivacyPage;
 
   useEffect(() => {
-    if (hasConsent === false) {
+    if (showNotice) {
       const prev = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       return () => {
@@ -41,9 +48,9 @@ export default function DemoConsentGate() {
       };
     }
     return;
-  }, [hasConsent]);
+  }, [showNotice]);
 
-  if (hasConsent === null || hasConsent === true) return null;
+  if (!showNotice) return null;
 
   return (
     <div className="fixed inset-0 z-[60]">
@@ -95,6 +102,12 @@ export default function DemoConsentGate() {
                   </span>
                 </li>
               </ul>
+              <Link
+                href={PRIVACY_PATH}
+                className="inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-stone-900 underline underline-offset-4 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]"
+              >
+                Read what happens to your question
+              </Link>
 
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
                 <label
