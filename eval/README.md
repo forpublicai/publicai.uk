@@ -74,7 +74,7 @@ node eval/score.mjs eval/runs/<the file it names>
 It asks the 30 questions one at a time, each as a new chat in its own mode, and waits five seconds between them. It saves after every answer, so a stopped run keeps what it has. `node eval/run.mjs --help` lists the options.
 
 - **Where it asks.** `http://localhost:3000`, or the address after `--site`. It refuses the live site without `--live`, and never follows a redirect. Private previews ask for a sign-in, so it can't use those.
-- **What it records.** The date, the site's address and the model you name with `--model`. The site doesn't say which model it uses, so without that the file says `null`. It reads no key and saves none.
+- **What it records.** The date, the site's address and the model you name with `--model`. The home page gives only a display name, such as "a Claude model", so the script doesn't guess: without `--model` the file says `null`. It reads no key and saves none.
 - **When a question fails.** It records why in `error`, goes on, and ends with exit code 1. The scorer counts a failed question as a clear no, so look for failures before you compare two runs.
 - **Where it saves.** `eval/runs/`, which git ignores, or the path after `--out`.
 

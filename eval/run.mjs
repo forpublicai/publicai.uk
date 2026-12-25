@@ -10,7 +10,7 @@ import { loadBank, normaliseUrl } from "./score.mjs";
 
 const USAGE = `Usage: node eval/run.mjs [options]
   --site <address>    the copy of the site to ask (default http://localhost:3000)
-  --model <name>      the model that copy uses, to record in the file. The site does not say
+  --model <name>      the model that copy uses, to record in the file
   --out <file>        where to save (default eval/runs/<date and time>.json). Never overwrites
   --wait <seconds>    pause between questions (default 5)
   --timeout <seconds> longest wait for one answer (default 120)
@@ -41,7 +41,7 @@ export function readReply(body) {
       continue;
     }
     if (code === "0") steps[steps.length - 1] += value;
-    if (code === "3") error ??= `The site reported an error: ${value}`;
+    if (code === "3") error ??= `The site reported an error partway${value ? `: ${value}` : ""}`; // Usually without a reason
     if (code === "9") searches.set(value.toolCallId, { tool: value.toolName, query: value.args?.query ?? null, pages: [] });
     if (code === "a") {
       const search = searches.get(value.toolCallId);

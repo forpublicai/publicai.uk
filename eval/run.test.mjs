@@ -37,7 +37,7 @@ function reply({ id }) {
 /** Ways to fail, by question. Everything else is answered. */
 const FAILURES = {
   "news-02": (res) => res.writeHead(500, { "Content-Type": "application/json" }).end('{"error":"Something went wrong."}'),
-  "news-04": (res) => res.end(lines(["0", "It had met 38 of the 50"], ["3", "An error occurred."])),
+  "news-04": (res) => res.end(lines(["0", "It had met 38 of the 50"], ["3", ""])),
   "news-05": (res) => res.end(lines(["0", "It was held at 3.75%"])),
   "news-06": (res) => res.writeHead(307, { Location: "https://www.publicai.uk/api/chat" }).end(),
   "news-07": (res) => { res.write(lines(["0", "£2,166"])); setTimeout(() => res.destroy(), 20); },
@@ -107,7 +107,7 @@ test("asks every question, saves the answers and the pages found, and the scorer
     const errors = Object.fromEntries(set.answers.filter((a) => a.error).map((a) => [a.id, a.error]));
     assert.deepEqual(Object.keys(errors), Object.keys(FAILURES));
     assert.match(errors["news-02"], /status 500: Something went wrong/);
-    assert.match(errors["news-04"], /An error occurred/);
+    assert.equal(errors["news-04"], "The site reported an error partway");
     assert.match(errors["news-05"], /broke off/);
     assert.match(errors["news-06"], /status 307/);
     assert.match(errors["news-08"], /timeout/);
