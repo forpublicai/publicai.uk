@@ -5,7 +5,7 @@
  *   npx tsx scripts/smoke-test.ts
  *
  * Requires the dev server to be running on localhost:3000
- * and ANTHROPIC_API_KEY to be set in the environment.
+ * and a model to be set up in the environment (see "Model" in the README).
  */
 export {}; // make this a module so top-level await is valid
 
