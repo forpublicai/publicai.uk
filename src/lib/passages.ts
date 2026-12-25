@@ -137,15 +137,29 @@ function htmlSections(html: string, title: string): Section[] {
 const lawText = (xml: string) =>
   xml.replace(/^[\s\S]*<\/ukm:Metadata>/, "").replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
 
-const REPEALED = "Marked as repealed, in full or for some cases: ";
+const REPEALED = "Repealed for at least some cases, and may still apply to others: ";
+const PARTLY_REPEALED = "Parts shown as [repealed: …] may still apply to some cases: ";
 
-/**
- * Whether most of a section has been repealed. The site goes on showing the words of one that still
- * holds for some cases, such as section 21 of the Housing Act 1988, and only marks them.
- */
-function isRepealed(text: string): boolean {
-  const kept = text.match(/<Repeal\b[^>]*\bRetainText="true"[^>]*>[\s\S]*?<\/Repeal>/g) ?? [];
-  return plain(kept.join(" ")).length > plain(text).length / 2;
+// The site goes on showing repealed words that still hold for some cases, and only marks them.
+
+/** Whether a whole section is repealed, as section 21 of the Housing Act 1988 is. Its number is then marked too. */
+const isRepealed = (text: string) =>
+  (/<P1\b[^>]*>\s*<Pnumber\b[^>]*>([\s\S]*?)<\/Pnumber>/.exec(text)?.[1] ?? "").includes("<Repeal");
+
+/** Puts brackets round the repealed words of a section that still stands without them. */
+function showRepeals(text: string): string {
+  const open: boolean[] = [];
+  return text
+    .replace(/<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/g, (number) => number.replace(/<\/?Repeal\b[^>]*>/g, ""))
+    .replace(/<Repeal\b[^>]*\/>|<Repeal\b[^>]*>|<\/Repeal>/g, (tag) => {
+      if (tag.endsWith("/>")) return "";
+      if (tag === "</Repeal>") return open.pop() ? "]" : "";
+      open.push(tag.includes('RetainText="true"') && !open.includes(true));
+      return open.at(-1) ? "[repealed: " : "";
+    })
+    // One run of words can be marked in several pieces, some holding only dots.
+    .replace(/\](\s*)\[repealed: /g, "$1")
+    .replace(/\[repealed: [\s.]*\]/g, "");
 }
 
 /** The lines of one section of a law, each with its number, as in "(1)" or "(a)". */
@@ -348,7 +362,7 @@ const SUBSECTIONS = String.raw`(?:\s*\(\w{1,5}\))*`;
 
 /** "Section 21", "s.21", "section 21(1)(b)", "regulation 4A" or "sections 11 and 12", of which the first is read. */
 const NUMBERED = new RegExp(
-  String.raw`(?<!['’])\b(?:sections?|regulation|articles?|rule|ss?|reg|art)\.?\s*(${NUMBER})${SUBSECTIONS}` +
+  String.raw`(?<!['’])\b(sections?|regulation|articles?|rule|ss?|reg|art)\.?\s*(${NUMBER})${SUBSECTIONS}` +
     String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUBSECTIONS})*`,
   "i"
 );
@@ -425,6 +439,16 @@ const givesNameOrStart = (title: string) => NAME_OR_START_HEADING.test(title) ||
 const ASKS_NAME_OR_START =
   /\b(cited?|citation|commence[sd]?|commencement|short title|(?:in|into) (?:force|operation))\b/i;
 
+/**
+ * Whether a provision is what was asked for: article 8 in the Human Rights Act 1998 is not its
+ * section 8. Those in schedules are numbered apart, and are not looked for.
+ */
+function isOfKind({ address }: Provision, kind: string): boolean {
+  const asked = kind.toLowerCase();
+  const name = asked.startsWith("s") ? "section" : asked.startsWith("a") ? "article" : asked === "rule" ? "rule" : "regulation";
+  return !address.includes("/schedule") && address.includes(`/${name}/`);
+}
+
 /** A law can run to hundreds of pages, so only its list of contents and one section are read. */
 async function lawPassage(
   page: string,
@@ -435,7 +459,8 @@ async function lawPassage(
   signal: AbortSignal
 ): Promise<Passage> {
   const query = tidyNames(search);
-  const number = NUMBERED.exec(query)?.[1].toLowerCase();
+  const [, kind = "", askedNumber] = NUMBERED.exec(query) ?? [];
+  const number = askedNumber?.toLowerCase();
   // Most laws have a section 21, and each is about something else.
   if (number && !isNamed && LAW_NAME.test(query)) return OTHER_LAW;
 
@@ -451,21 +476,27 @@ async function lawPassage(
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
   const provisions = provisionsIn(await readPage(`${law}/contents/data.xml`, signal));
   const chosen = number
-    ? provisions.find((p) => p.number.toLowerCase() === number && !p.address.includes("/schedule"))
+    ? provisions.find((p) => p.number.toLowerCase() === number && isOfKind(p, kind))
     : ASKS_NAME_OR_START.test(query)
       ? (provisionAbout(provisions, asked, wordsOf) ?? provisions.find((p) => givesNameOrStart(p.title)))
       : provisionAbout(provisions.filter((p) => !givesNameOrStart(p.title)), asked, wordsOf);
   if (!chosen) return NO_MATCH;
 
   const text = lawText(await readPage(`${chosen.address}/data.xml`, signal));
-  const lines = lawLines(text);
-  const heading = (isRepealed(text) ? REPEALED : "") + [chosen.number, chosen.title].filter(Boolean).join(". ");
+  const isGone = isRepealed(text);
+  const lines = lawLines(isGone ? text : showRepeals(text));
+  const isPartlyGone = !isGone && lines.some((l) => l.text.includes("[repealed: "));
+  const mark = isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : "";
+  const heading = mark + [chosen.number, chosen.title].filter(Boolean).join(". ");
   if (number && !isNamed) {
     const all = new Set([heading, ...lines.map((l) => l.text)].flatMap(wordsOf));
     if (asked.filter((w) => all.has(w)).length < enough(asked)) return NO_MATCH;
   }
   const passage = bestPassage([{ heading, ownHeading: heading, level: 1, lines }], asked, wordsOf, true);
-  return passage ? { passage } : NO_MATCH;
+  if (!passage) return NO_MATCH;
+  // The repealed words may all come after the part given.
+  const showsRepeals = passage.replace(PARTLY_REPEALED, "").includes("[repealed: ");
+  return { passage: showsRepeals ? passage : passage.replace(PARTLY_REPEALED, "") };
 }
 
 // ─── For a whole search ──────────────────────────────────────────────────────

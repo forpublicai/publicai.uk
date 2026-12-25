@@ -14,7 +14,7 @@ import {
 // These call the search functions directly with saved sample answers. Nothing reaches the network.
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
-// Of the pages, govuk-page-claim and those named legislation-named-* and legislation-order-* are cut
+// Of the pages, govuk-page-claim and those named legislation-named-*, -order-* and -partly-repealed are cut
 // down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
@@ -615,6 +615,11 @@ test.describe("passages", () => {
       // Without the year it could be any of several.
       ["Housing Act section 21", []],
       ["section 21", []],
+      // Another kind of provision, which may be in a schedule.
+      ["Housing Act 1988 article 21", []],
+      ["Housing Act 1988 reg 21", []],
+      ["Housing Act 1988 rule 21", []],
+      ["article 21 eviction notice", []],
       ["section 21 eviction notice", ["Housing Act 1988"]],
       ["section 21 parking permit", []],
     ] as const) {
@@ -673,13 +678,23 @@ test.describe("passages", () => {
         ]);
         // The site still shows the words of this section, which no longer holds for most tenancies.
         expect(results[0].passage).toMatch(
-          /^Marked as repealed, in full or for some cases: 21\. Recovery of possession on expiry[^]*not less than two months’ notice/
+          /^Repealed for at least some cases, and may still apply to others: 21\. Recovery of possession on expiry[^]*not less than two months’ notice/
         );
         expect(results.slice(1).map((r) => r.noPassage)).toEqual(
           Array(2).fill("The search asks for a section of another law.")
         );
       });
     }
+
+    test("a section that still stands is not called repealed, only its repealed words are", async () => {
+      answerWith({ ...housingAct, "/ukpga/1988/50/section/5/data.xml": sample("legislation-partly-repealed.xml") });
+      const { passage } = (await search(legislationSearch, "Housing Act 1988 section 5")).results[0];
+      const [heading, first, ...rest] = passage!.split("\n");
+      expect(heading).toBe("Parts shown as [repealed: …] may still apply to some cases: 5. Security of tenure.");
+      expect(first).toMatch(/^\(1\) An assured tenancy cannot be brought to an end by the landlord except by—$/);
+      expect(rest.join("\n")).toContain("under section 7 [repealed: or 21] and");
+      expect(passage).not.toMatch(/\]\[|\[repealed: \.*\]/);
+    });
 
     test("finds the Landlord and Tenant Act 1985 by its section", async () => {
       answerWith({
