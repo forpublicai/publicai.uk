@@ -1,0 +1,28 @@
+{
+  "results": [
+    {
+      "title": "Make a court claim for money",
+      "link": "/make-court-claim-for-money",
+      "description": "How to take legal action if someone owes you money (small claims court), how much it costs, what happens next.",
+      "format": "guide",
+      "public_timestamp": "2024-11-05T11:00:01Z",
+      "index": "govuk",
+      "document_type": "edition"
+    },
+    {
+      "title": "Respond to a court claim for money",
+      "link": "/respond-to-court-claim-for-money",
+      "description": "What happens if someone makes a money claim against you, saying you owe them money, and how you can respond.",
+      "format": "guide",
+      "public_timestamp": "2024-11-05T11:00:01Z",
+      "index": "govuk",
+      "document_type": "edition"
+    }
+  ],
+  "total": 2,
+  "start": 0,
+  "aggregates": {},
+  "suggested_queries": [],
+  "suggested_autocomplete": [],
+  "es_cluster": "A"
+}

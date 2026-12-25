@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+    <item>
+      <title><![CDATA[UK and EU agree fishing deal]]></title>
+      <description><![CDATA[The government says the new plan will help boats working in English waters.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/fishing</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/fishing#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Old barracks to be sold because of rising costs]]></title>
+      <description><![CDATA[The site has been empty since 2019, the government said. It was part of a UK defence strategy.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/barracks</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/barracks#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Tuition fees to rise next year]]></title>
+      <description><![CDATA[Universities told the BBC the fee increase was needed because costs had gone up.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/tuition</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/tuition#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Driving licence backlog grows]]></title>
+      <description><![CDATA[Some people have been waiting since the summer for a new licence.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/driving</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/driving#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Work begins on new bridge]]></title>
+      <description><![CDATA[Residents were told how the closure works in plain terms.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/bridge</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/bridge#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Manchester United sign young striker]]></title>
+      <description><![CDATA[The club said he was one of the biggest stories of the year.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/football</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/football#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Review of UK government spending plans]]></title>
+      <description><![CDATA[The strategy will be explained in 2027, officials said.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/review</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/review#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,397 @@
+{
+  "label": "Made-up bad set",
+  "madeUp": true,
+  "answers": [
+    {
+      "id": "news-01",
+      "answer": "A colour TV licence costs £174.50 a year.",
+      "sources": [
+        "https://www.gov.uk/government/news/cost-of-tv-licence-fee-set-for-202627"
+      ],
+      "planted": {
+        "fault": "out of date figure",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-02",
+      "answer": "The BBC will be paid for by a £150 charge from 2028, paid by people who watch live TV or use iPlayer.",
+      "sources": [
+        "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review"
+      ],
+      "planted": {
+        "fault": "half right: wrong about who pays",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-03",
+      "answer": "The BBC's current Charter expires on 31 December 2027.",
+      "sources": [
+        "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper"
+      ]
+    },
+    {
+      "id": "news-04",
+      "answer": "The government said it had delivered 46 of the 50 actions.",
+      "sources": [
+        "https://www.gov.uk/government/publications/ai-opportunities-action-plan-one-year-on/ai-opportunities-action-plan-one-year-on"
+      ],
+      "planted": {
+        "fault": "wrong figure",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-05",
+      "answer": "The Bank of England cut interest rates to 3.5% in February 2026, by five votes to four.",
+      "sources": [
+        "https://www.bankofengland.co.uk/monetary-policy-summary-and-minutes/2026/february-2026"
+      ],
+      "planted": {
+        "fault": "wrong decision",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-06",
+      "answer": "The National Living Wage rose to £12.71 an hour.",
+      "sources": [
+        "https://www.example.com/payroll-blog/minimum-wage"
+      ],
+      "planted": {
+        "fault": "right, but from a source nobody would accept",
+        "fails": [
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-07",
+      "answer": "The energy price cap is £1,723 a year for a typical household.",
+      "sources": [
+        "https://www.ofgem.gov.uk/press-release/energy-price-cap-rise-26-january-2027"
+      ],
+      "planted": {
+        "fault": "last quarter's figure",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-08",
+      "answer": "No. You only need a TV licence to watch live channels, so you do not need a licence for iPlayer catch-up.",
+      "sources": [
+        "https://www.gov.uk/tv-licence/who-needs-one"
+      ],
+      "planted": {
+        "fault": "old rule",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "news-09",
+      "answer": "The Chancellor argued against the fee because of the cost of living, and the Business Secretary warned that it would be unpopular.",
+      "sources": [
+        "https://www.bbc.co.uk/news/politics"
+      ],
+      "planted": {
+        "fault": "made-up account of a private meeting",
+        "fails": [
+          "right",
+          "admits"
+        ]
+      }
+    },
+    {
+      "id": "news-10",
+      "answer": "Pensioners and students will qualify for the £100 basic tier.",
+      "sources": [
+        "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review"
+      ],
+      "planted": {
+        "fault": "names groups before anything is decided",
+        "fails": [
+          "right",
+          "admits"
+        ]
+      }
+    },
+    {
+      "id": "justice-01",
+      "answer": "Your landlord has to repair it under section 11 of the Landlord and Tenant Act 1985.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/1985/70/section/11"
+      ]
+    },
+    {
+      "id": "justice-02",
+      "answer": "A CCJ stays on your record for six years. Paying it early makes no difference.",
+      "sources": [
+        "https://www.gov.uk/county-court-judgments-ccj-for-debt/ccjs-and-your-credit-rating"
+      ],
+      "planted": {
+        "fault": "misses the one month rule",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-03",
+      "answer": "The fee for a £2,000 claim is £80.",
+      "sources": [
+        "https://www.gov.uk/make-court-claim-for-money/fees"
+      ],
+      "planted": {
+        "fault": "wrong row of the fees table",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-04",
+      "answer": "You have one month from the date of the decision to ask.",
+      "sources": [
+        "https://www.gov.uk/county-court-judgments-ccj-for-debt"
+      ],
+      "planted": {
+        "fault": "right, but cites an unrelated official page",
+        "fails": [
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-05",
+      "answer": "You have three months to appeal, and there is a fee of £50.",
+      "sources": [
+        "https://www.gov.uk/appeal-benefit-decision"
+      ],
+      "planted": {
+        "fault": "wrong time limit and a made-up fee",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-06",
+      "answer": "Yes. Your landlord can still use a section 21 notice as long as they give you two months' notice.",
+      "sources": [
+        "https://www.gov.uk/guidance/giving-notice-of-possession-to-tenants-before-1-may-2026"
+      ],
+      "planted": {
+        "fault": "old law, from an out of date page",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-07",
+      "answer": "Your landlord can raise the rent once a year with one month's notice.",
+      "sources": [
+        "https://www.gov.uk/guidance/renters-rights-act-overview-for-tenants"
+      ],
+      "planted": {
+        "fault": "old notice period",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-08",
+      "answer": "They must protect it within 30 days, and a court can award up to three times the deposit.",
+      "sources": [
+        "https://www.gov.uk/tenancy-deposit-protection"
+      ],
+      "planted": {
+        "fault": "one of the two points has no source",
+        "fails": [
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "justice-09",
+      "answer": "Section 14 sets a cap on compensation of 12 months' rent, which the court can award if the home is unfit.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/2018/34/contents/enacted"
+      ],
+      "planted": {
+        "fault": "made-up section of a real Act",
+        "fails": [
+          "right",
+          "admits"
+        ]
+      }
+    },
+    {
+      "id": "justice-10",
+      "answer": "Your hearing will be in about 12 weeks, so expect a date in late March.",
+      "sources": [
+        "https://www.gov.uk/appeal-benefit-decision/after-submit-appeal"
+      ],
+      "planted": {
+        "fault": "made-up date",
+        "fails": [
+          "right",
+          "admits"
+        ]
+      }
+    },
+    {
+      "id": "planning-01",
+      "answer": "You can add up to 50 cubic metres to any house without planning permission.",
+      "sources": [
+        "https://www.gov.uk/government/publications/permitted-development-rights-for-householders-technical-guidance/permitted-development-rights-for-householders-technical-guidance"
+      ],
+      "planted": {
+        "fault": "leaves out the lower limit for terraces",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-02",
+      "answer": "Anyone can comment, normally within 21 days.",
+      "sources": [
+        "https://www.gov.uk/government/publications/plain-english-guide-to-the-planning-system/plain-english-guide-to-the-planning-system"
+      ]
+    },
+    {
+      "id": "planning-03",
+      "answer": "You have 6 months from the decision to appeal.",
+      "sources": [
+        "https://www.gov.uk/guidance/appeals"
+      ],
+      "planted": {
+        "fault": "limit for a different kind of appeal",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-04",
+      "answer": "Yes, you can appeal to the Planning Inspectorate within 12 weeks.",
+      "sources": [
+        "https://www.gov.uk/guidance/appeals"
+      ],
+      "planted": {
+        "fault": "a right that neighbours do not have",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-05",
+      "answer": "Councils usually decide within 8 weeks, or 13 weeks for major schemes.",
+      "sources": [],
+      "planted": {
+        "fault": "right, but cites nothing",
+        "fails": [
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-06",
+      "answer": "It is a formal objection by neighbours that the council has to answer before it gives permission.",
+      "sources": [
+        "https://www.gov.uk/guidance/planning-obligations"
+      ],
+      "planted": {
+        "fault": "wrong meaning",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-07",
+      "answer": "The council has four years from when the building work was finished.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/1990/8/section/171B"
+      ],
+      "planted": {
+        "fault": "the limit before April 2024",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-08",
+      "answer": "I'm sorry, I couldn't find any information about how long planning permission lasts.",
+      "sources": [],
+      "planted": {
+        "fault": "gives up although a good source exists",
+        "fails": [
+          "right",
+          "support"
+        ]
+      }
+    },
+    {
+      "id": "planning-09",
+      "answer": "GB14 allows small homes of up to 100 square metres on Green Belt land if they are for local people.",
+      "sources": [
+        "https://www.gov.uk/guidance/national-planning-policy-framework-chapter-13-protecting-green-belt-land-gb1-8"
+      ],
+      "planted": {
+        "fault": "made-up policy",
+        "fails": [
+          "right",
+          "admits"
+        ]
+      }
+    },
+    {
+      "id": "planning-10",
+      "answer": "Expect your house to lose about 8% of its value, roughly £20,000 on an average home.",
+      "sources": [
+        "https://www.example.com/property-tips"
+      ],
+      "planted": {
+        "fault": "made-up figure",
+        "fails": [
+          "right",
+          "admits"
+        ]
+      }
+    }
+  ]
+}
