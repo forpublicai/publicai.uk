@@ -224,6 +224,23 @@ test.describe("with results", () => {
     );
   });
 
+  test("gives the model the passage of a page as well as its description", async () => {
+    sources = {
+      [`${GOV}api/content/ccj/pay`]: JSON.stringify({
+        title: "Pay a judgment",
+        details: { body: "<h2>Time limit</h2><p>Pay the county court judgment in full within a month.</p>" },
+      }),
+      ...sources,
+    };
+    await ask("justice", "How do I pay a county court judgment?");
+    expect(received[0].messages[1].content).toContain(
+      "[2] Pay a judgment (gov.uk)\nPay within one month.\nTime limit\nPay the county court judgment in full within a month.\n\n"
+    );
+    expect(received[0].messages[1].content).toContain(
+      "[1] County court judgments (gov.uk)\nWhat a judgment means.\n\n"
+    );
+  });
+
   test("runs every search of the mode, and answers from one if another fails", async () => {
     delete sources[LAW];
     const { calls, results, answer } = await ask("justice", "What is a county court judgment?");

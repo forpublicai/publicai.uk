@@ -18,6 +18,8 @@ export type Passage = { passage: string } | { noPassage: string };
 const NO_MATCH = { noPassage: "No part of this page fits the search words." };
 const NOT_READ = { noPassage: "This page could not be read." };
 const TOO_SLOW = { noPassage: "This page took too long to read." };
+const OTHER_LAW = { noPassage: "The search asks for a section of another law." };
+const ONLY_NAMED = { noPassage: "The search gives the name of this law, not what to find in it." };
 const NOT_OPENED = { noPassage: "This page was not opened." };
 
 /** The words of a text that say something about its topic, each in one form for all its endings. */
@@ -139,10 +141,14 @@ function lawLines(xml: string): Line[] {
   let lead: string | undefined;
   let number = "";
   const pieces = text
+    // Each row of a table is a line, with its cells kept apart.
+    .replace(/<((?:\w+:)?t[dh])\b([^<>]*)\/>/g, "<$1$2></$1>")
+    .replace(/<((?:\w+:)?t[dh])\b[^<>]*>[\s\S]*?<\/\1>/g, (cell) => cell.replace(/<\/?Text\b[^<>]*>/g, " "))
+    .replace(/<\/(?:\w+:)?t[dh]>\s*(?=<(?:\w+:)?t[dh]\b)/g, " | ")
     .replace(/<(Title|Number|Reference)\b[^>]*>[\s\S]*?<\/\1>|<CommentaryRef\b[^>]*>/g, "")
     // The section's own number is in its heading.
     .replace(/(<P1\b[^>]*>\s*)<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/g, "$1")
-    .split(/(<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>)|<\/Text>|(?=<P2\b)/);
+    .split(/(<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>)|<\/Text>|(?=<P2\b|<(?:\w+:)?tr\b)/);
   for (const piece of pieces) {
     const words = plain(piece ?? "");
     if (!words) continue;
@@ -302,19 +308,8 @@ function provisionsIn(xml: string): Provision[] {
   });
 }
 
-/** The provision a search asks for by number, as in "section 11", or else by the words of its title. */
-function chooseProvision(
-  provisions: Provision[],
-  query: string,
-  words: string[],
-  wordsOf: WordsOf
-): Provision | undefined {
-  const [, kind, number] = /\b(section|regulation|article|rule|s|reg|art)\.?\s*(\d+[a-z]*)\b/i.exec(query) ?? [];
-  if (kind) {
-    return provisions.find(
-      (p) => p.number.toLowerCase() === number.toLowerCase() && !p.address.includes("/schedule")
-    );
-  }
+/** The provision whose title has the most of the words, if any has half of them. */
+function provisionAbout(provisions: Provision[], words: string[], wordsOf: WordsOf): Provision | undefined {
   const titles = provisions.map((p) => new Set(wordsOf(p.title)));
   const weights = weigh(words, titles);
   let best: { score: number; provision?: Provision } = { score: 0 };
@@ -327,6 +322,16 @@ function chooseProvision(
   return best.provision;
 }
 
+/** "Section 21", "s.21" or "regulation 4A" */
+const NUMBERED = /(?<!['’])\b(?:section|regulation|article|rule|s|reg|art)\.?\s*(\d+[a-z]*)\b/i;
+/** The end of a law's name, with its year, which is what tells it from others of that name. */
+const LAW_NAME = /\b(?:act|order|regulations?|rules|measure)\s+\d{4}\b/i;
+
+const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+/** Whether the search holds the full name of a law, year included. */
+const names = (query: string, title: string) =>
+  /\d{4}\s*$/.test(title) && letters(query).includes(letters(title.replace(/^the\s+/i, "")));
+
 /** A law can run to hundreds of pages, so only its list of contents and one section are read. */
 async function lawPassage(
   page: string,
@@ -335,21 +340,33 @@ async function lawPassage(
   wordsOf: WordsOf,
   signal: AbortSignal
 ): Promise<Passage> {
-  const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
-  const words = wordsOf(query);
-  const asked = beyondTitle(words, wordsOf(title));
-  const namesNumber = /\b(section|regulation|article|rule|s|reg|art)\.?\s*\d/i.test(query);
-  // "Housing Act 1988" asks for the law itself.
-  const isOnlyItsName = words.every((w) => wordsOf(title).includes(w)) && /\b\d{4}\b/.test(query);
-  if (isOnlyItsName && !namesNumber) {
-    return { noPassage: "The search gives the name of this law, not what to find in it." };
-  }
+  const number = NUMBERED.exec(query)?.[1].toLowerCase();
+  const isNamed = names(query, title);
+  // Most laws have a section 21, and each is about something else.
+  if (number && !isNamed && LAW_NAME.test(query)) return OTHER_LAW;
 
+  const inTitle = wordsOf(title);
+  const words = wordsOf(query.replace(NUMBERED, " "));
+  const beyondName = words.filter((w) => !inTitle.includes(w));
+  // "Housing Act 1988" asks for the law itself.
+  if (!number && isNamed && beyondName.length === 0) return ONLY_NAMED;
+  // Without a named law, a number says too little: other words have to fit as well.
+  if (number && !isNamed && beyondName.length === 0) return NO_MATCH;
+  const asked = number || beyondName.length > 0 ? beyondName : words;
+
+  const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
   const provisions = provisionsIn(await readPage(`${law}/contents/data.xml`, signal));
-  const chosen = chooseProvision(provisions, query, asked, wordsOf);
+  const chosen = number
+    ? provisions.find((p) => p.number.toLowerCase() === number && !p.address.includes("/schedule"))
+    : provisionAbout(provisions, asked, wordsOf);
   if (!chosen) return NO_MATCH;
+
   const lines = lawLines(await readPage(`${chosen.address}/data.xml`, signal));
   const heading = [chosen.number, chosen.title].filter(Boolean).join(". ");
+  if (number && !isNamed) {
+    const all = new Set([heading, ...lines.map((l) => l.text)].flatMap(wordsOf));
+    if (asked.filter((w) => all.has(w)).length < enough(asked)) return NO_MATCH;
+  }
   const passage = bestPassage([{ heading, ownHeading: heading, level: 1, lines }], asked, wordsOf, true);
   return passage ? { passage } : NO_MATCH;
 }

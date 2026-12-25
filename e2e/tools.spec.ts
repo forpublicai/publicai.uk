@@ -578,6 +578,73 @@ test.describe("passages", () => {
     expect(byName.results[0].noPassage).toContain("gives the name of this law");
   });
 
+  test.describe("a section asked for by its number", () => {
+    const LAWS = [
+      { title: "Landlord and Tenant Act 1985", path: "ukpga/1985/70", section: "Request for summary of relevant costs", text: "The tenant may ask in writing within six months." },
+      { title: "Housing Act 1988", path: "ukpga/1988/50", section: "Recovery of possession on expiry of shorthold tenancy", text: "The landlord has given not less than two months’ notice." },
+      { title: "Rent Act 1977", path: "ukpga/1977/42", section: "Application to the county court", text: "The county court may decide any question." },
+    ];
+    const address = (path: string) => `http://www.legislation.gov.uk/${path}`;
+    const entries = LAWS.map((l) => `<entry><title>${l.title}</title><link href="${address(l.path)}"/></entry>`);
+    const answers = {
+      "data.feed": () => new Response(`<feed>${entries.join("")}</feed>`),
+      ...Object.fromEntries(
+        LAWS.flatMap(({ path, section, text }) => [
+          [
+            `${path}/contents/data.xml`,
+            () =>
+              new Response(
+                `<Contents><ContentsItem DocumentURI="${address(path)}/section/21"><ContentsNumber>21</ContentsNumber><ContentsTitle>${section}</ContentsTitle></ContentsItem></Contents>`
+              ),
+          ],
+          [`${path}/section/21/data.xml`, () => new Response(`<Body><P1><Pnumber>21</Pnumber><Text>${text}</Text></P1></Body>`)],
+        ])
+      ),
+    };
+    /** The laws a search gives a passage of. */
+    const lawsWithPassage = async (query: string) =>
+      (await search(legislationSearch, query)).results.filter((r) => r.passage).map((r) => r.title);
+
+    for (const [query, laws] of [
+      ["Housing Act 1988 section 21", ["Housing Act 1988"]],
+      ["s.21 of the Housing Act 1988", ["Housing Act 1988"]],
+      ["Housing Act 1988 section 21 eviction", ["Housing Act 1988"]],
+      // Not among the laws found.
+      ["housing act 2004 section 21", []],
+      // Without the year it could be any of several.
+      ["Housing Act section 21", []],
+      ["section 21", []],
+      ["section 21 eviction notice", ["Housing Act 1988"]],
+      ["section 21 parking permit", []],
+    ] as const) {
+      test(query, async () => {
+        answerWith(answers);
+        expect(await lawsWithPassage(query)).toEqual(laws);
+      });
+    }
+
+    test("says why the other laws have none, without opening them", async () => {
+      answerWith(answers);
+      const { results } = await search(legislationSearch, "Housing Act 1988 section 21");
+      expect(results[1].passage).toBe(
+        "21. Recovery of possession on expiry of shorthold tenancy\nThe landlord has given not less than two months’ notice."
+      );
+      expect(results[0].noPassage).toBe("The search asks for a section of another law.");
+      expect(asked.filter((url) => url.endsWith("data.xml"))).toHaveLength(2);
+    });
+  });
+
+  test("keeps the cells of a table in a law apart", async () => {
+    const table = `<Body><P1><Pnumber>11</Pnumber><P1para><Text>The notice periods are—</Text><Tabular><table xmlns="http://www.w3.org/1999/xhtml">
+      <tr><th>Length of lease</th><th>Notice</th><th>Note</th></tr>
+      <tr><td><Text>Under 1 year</Text></td> <td><Text>1 week</Text></td><td/></tr></table></Tabular></P1para></P1></Body>`;
+    answerWith({ ...law, [CONTENTS]: sample("legislation-contents.xml"), [SECTION]: () => new Response(table) });
+    const { results } = await search(legislationSearch, "short lease repairs");
+    expect(results[0].passage).toBe(
+      "11. Repairing obligations in short leases\nThe notice periods are—\nLength of lease | Notice | Note\nUnder 1 year | 1 week |"
+    );
+  });
+
   test("does not wait for a slow page, and keeps what the others gave", async () => {
     answerSlowly(OTHER, { ...govUk, [GUIDE]: sample("govuk-page-guide.json") });
     const start = Date.now();
