@@ -1,25 +1,79 @@
-import { anthropic } from "@ai-sdk/anthropic";
-import { streamText } from "ai";
+import { APICallError, RetryError, formatStreamPart, streamText } from "ai";
 import { CHAT_LIMITS, parseMessages, readBodyText, trimHistory } from "@/lib/chat-limits";
+import { chatModelFromEnv } from "@/lib/chat-model";
 import { modes, type ModeId } from "@/lib/modes";
 
-// Validate API key at module load time so cold-start errors are caught early
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.error("[api/chat] ANTHROPIC_API_KEY is not set");
-}
+// Check the model settings at module load time so cold-start errors are caught early
+const settings = chatModelFromEnv();
+if (!settings.ok) console.error(`[api/chat] ${settings.error}`);
 
 export const runtime = "edge";
 export const maxDuration = 60;
 
+/** Our own messages, from src/lib/openai-compatible.ts. They are the only ones safe to log. */
+const OWN_MESSAGES = [
+  "Could not reach the model server",
+  "The model server sent a line that is not JSON",
+  "The model server reported an error",
+  "The model server closed the connection before the answer was finished",
+];
+
+/** The kinds of error Anthropic names. Any other name is left out, as it could be any text. */
+const ERROR_TYPES =
+  /^(invalid_request|authentication|billing|permission|not_found|rate_limit|timeout|api|overloaded)_error$|^request_too_large$/;
+
+/**
+ * What the log may say about a failure. Never the error itself or its message: they can hold the
+ * visitor's question, the conversation or a key, and people ask this site about private matters.
+ */
+function describeFailure(err: unknown): string {
+  if (RetryError.isInstance(err)) {
+    return `${describeFailure(err.lastError)}, after ${err.errors.length} attempts`;
+  }
+  const status = APICallError.isInstance(err) ? err.statusCode : undefined;
+  // Anthropic's own account of the error: beside the status, or sent alone partway through.
+  const report = APICallError.isInstance(err)
+    ? (err.data as { error?: { type?: unknown } } | undefined)?.error
+    : (err as { type?: unknown } | null | undefined);
+  const type = typeof report?.type === "string" && ERROR_TYPES.test(report.type) && report.type;
+  const own = err instanceof Error && OWN_MESSAGES.find((known) => err.message.startsWith(known));
+
+  const facts = [err instanceof Error && err.name, status && `status ${status}`, type, own];
+  return facts.filter(Boolean).join(", ") || "unknown error";
+}
+
+function logFailure(when: "before the answer" | "partway through an answer", err: unknown) {
+  console.error(`[api/chat] The model call failed ${when}: ${describeFailure(err)}`);
+}
+
+/**
+ * Passes the answer on. If it breaks, this logs the failure and ends with an error the page can
+ * read. Left alone, the error would reach Next.js, which logs all of it.
+ */
+function endCleanly(answer: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const reader = answer.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      const next = await reader.read().catch((err: unknown) => {
+        logFailure("partway through an answer", err);
+        controller.enqueue(new TextEncoder().encode(formatStreamPart("error", "")));
+        return { done: true, value: undefined } as const;
+      });
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 export async function POST(req: Request) {
-  // Key check per-request so we return a clean error, not an unhandled crash
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return new Response(
-      JSON.stringify({
-        error: "The demo is not yet configured. ANTHROPIC_API_KEY is missing.",
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+  // Settings check per-request so we return a clean error, not an unhandled crash
+  const chatModel = chatModelFromEnv();
+  if (!chatModel.ok) {
+    return new Response(JSON.stringify({ error: chatModel.error }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const text = await readBodyText(req, CHAT_LIMITS.bodyBytes);
@@ -62,7 +116,7 @@ export async function POST(req: Request) {
     }
 
     const result = await streamText({
-      model: anthropic("claude-sonnet-4-6"),
+      model: chatModel.model,
       system: modeConfig.systemPrompt,
       messages: trimHistory(parsed.messages),
       tools: modeConfig.tools as Parameters<typeof streamText>[0]["tools"],
@@ -70,9 +124,15 @@ export async function POST(req: Request) {
       maxSteps: CHAT_LIMITS.answerSteps,
     });
 
-    return result.toDataStreamResponse();
+    const response = result.toDataStreamResponse({
+      getErrorMessage(err) {
+        logFailure("partway through an answer", err);
+        return ""; // The page has its own wording.
+      },
+    });
+    return new Response(response.body && endCleanly(response.body), response);
   } catch (err) {
-    console.error("[api/chat] streamText error:", err);
+    logFailure("before the answer", err);
     return new Response(
       JSON.stringify({ error: "Something went wrong. Please try again." }),
       { status: 500, headers: { "Content-Type": "application/json" } }

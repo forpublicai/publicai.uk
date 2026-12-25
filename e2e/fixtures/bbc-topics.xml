@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+    <item>
+      <title><![CDATA[Licence fee to rise with inflation]]></title>
+      <description><![CDATA[The culture secretary set out the change on Tuesday.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/fee</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/fee#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[iPlayer adds live subtitles]]></title>
+      <description><![CDATA[Viewers can turn them on from today.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/iplayer</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/iplayer#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Artificial intelligence adviser named]]></title>
+      <description><![CDATA[The post was first promised in the spring.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/ai</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/ai#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[MP calls for later votes]]></title>
+      <description><![CDATA[She said the hours were hard on families.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/mp</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/mp#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[GP surgeries open on Sundays]]></title>
+      <description><![CDATA[Patients can book online.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/gp</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/gp#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Cost of living payments end]]></title>
+      <description><![CDATA[The last payments go out in January.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/living</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/living#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Northern Ireland ferry route returns]]></title>
+      <description><![CDATA[Sailings from Belfast start again in March.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/ni</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/ni#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Ireland beat Wales in Dublin]]></title>
+      <description><![CDATA[A late try settled the match.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/dublin</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/dublin#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
