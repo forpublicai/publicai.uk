@@ -154,9 +154,9 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     keepLastMessageOnError: true,
     onFinish: (message, { finishReason }) => {
       setQuestionCount((c) => c + 1);
-      // It ran into the length limit, or was still searching at its last step. Some model servers
-      // give no reason for a whole answer, which arrives as "unknown".
-      const isWhole = finishReason === "stop" || finishReason === "unknown";
+      // Anything else was cut short: by the length limit, by the model refusing to go on, or by a
+      // lost connection, which arrives as "unknown".
+      const isWhole = finishReason === "stop";
       if (!isWhole) setCutShortIds((ids) => [...ids, message.id]);
       // Not called when an answer fails or breaks off. "Try again" asks the last question again.
       setQuestions((all) =>

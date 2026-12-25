@@ -210,7 +210,8 @@ function toStreamParts(): TransformStream<string, LanguageModelV1StreamPart> {
           args: call.args || "{}",
         });
       }
-      const reason = FINISH_REASONS[finishReason ?? ""] ?? "unknown";
+      // Some servers say only that they are done, and give no reason.
+      const reason = finishReason ? (FINISH_REASONS[finishReason] ?? "unknown") : "stop";
       controller.enqueue({
         type: "finish",
         // Some servers report "stop" for an answer that asks for a tool.

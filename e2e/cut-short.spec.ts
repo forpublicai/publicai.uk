@@ -19,8 +19,11 @@ const FEED = `<rss><channel><item><title>Licence fee to rise</title>
 </item></channel></rss>`;
 
 type Provider = "anthropic" | "openai-compatible";
-/** What the reply says at its end. "nothing" stops without a closing message. */
-type Ending = "whole" | "length" | "nothing" | "hangs";
+/**
+ * What the reply says at its end. "nothing" stops without a closing message, and "no reason" says
+ * only that it is done, as some OpenAI-compatible servers do.
+ */
+type Ending = "whole" | "length" | "refusal" | "no reason" | "nothing" | "hangs";
 interface Reply {
   text: string;
   searches?: boolean;
@@ -46,7 +49,8 @@ let logged: unknown[] = [];
 const events = (data: object[]) => data.map((d) => `data: ${JSON.stringify(d)}\n\n`).join("");
 
 function anthropicReply({ text, searches, ending }: Reply): string {
-  const reason = ending === "length" ? "max_tokens" : searches ? "tool_use" : "end_turn";
+  const reason =
+    ending === "length" ? "max_tokens" : ending === "refusal" ? ending : searches ? "tool_use" : "end_turn";
   const call = { type: "tool_use", id: "t1", name: "bbc_news_search" };
   const args = { type: "input_json_delta", partial_json: '{"query":"licence fee"}' };
   return events([
@@ -64,7 +68,7 @@ function anthropicReply({ text, searches, ending }: Reply): string {
           { type: "content_block_stop", index: 1 },
         ]
       : []),
-    ...(ending === "whole" || ending === "length"
+    ...(ending === "whole" || ending === "length" || ending === "refusal"
       ? [
           { type: "message_delta", delta: { stop_reason: reason }, usage: { output_tokens: 1 } },
           { type: "message_stop" },
@@ -76,13 +80,14 @@ function anthropicReply({ text, searches, ending }: Reply): string {
 function openaiReply({ text, searches, ending }: Reply): string {
   const reason = ending === "length" ? "length" : searches ? "tool_calls" : "stop";
   const call = { name: "bbc_news_search", arguments: '{"query":"licence fee"}' };
-  return events([
+  const parts = events([
     { choices: [{ delta: { content: text } }] },
     ...(searches ? [{ choices: [{ delta: { tool_calls: [{ index: 0, id: "t1", function: call }] } }] }] : []),
     ...(ending === "whole" || ending === "length"
       ? [{ choices: [{ delta: {}, finish_reason: reason }] }]
       : []),
   ]);
+  return ending === "no reason" ? `${parts}data: [DONE]\n\n` : parts;
 }
 
 const realFetch = globalThis.fetch;
@@ -147,6 +152,10 @@ async function ask(page: Page) {
       body: await res.text(),
     });
   });
+  await openAndAsk(page);
+}
+
+async function openAndAsk(page: Page) {
   await page.goto("/");
   const notice = page.getByRole("dialog", { name: "Research demo" });
   await notice.getByRole("checkbox").check();
@@ -294,6 +303,46 @@ for (const name of ["anthropic", "openai-compatible"] as const) {
     });
   });
 }
+
+for (const searchFirst of ["", "bbc"]) {
+  const when = searchFirst && " when the site searches first";
+  test(`an answer the model refuses to finish${when} says it was cut short`, async ({ page }) => {
+    setUp("anthropic", searchFirst);
+    replies = [{ text: `${searchFirst && "QUOTE: NONE\nANSWER: "}${HALF}`, ending: "refusal" }];
+    await ask(page);
+
+    await expect(conversation(page).getByText(CUT_SHORT)).toBeVisible();
+    await expect(conversation(page).getByText(HALF)).toBeVisible();
+    await expect(chatAlert(page)).toHaveCount(0);
+    await expect(copyLink(page)).toHaveCount(0);
+  });
+
+  test(`a whole answer from a server that gives no reason${when} has no note`, async ({ page }) => {
+    setUp("openai-compatible", searchFirst);
+    const text = `${searchFirst && "QUOTE: NONE\nANSWER: "}It is £180.`;
+    replies = [{ text, ending: "no reason" }];
+    await ask(page);
+
+    await expect(copyLink(page)).toBeEnabled();
+    await expect(conversation(page).getByText("It is £180.")).toBeVisible();
+    await expect(conversation(page).getByText(CUT_SHORT)).toHaveCount(0);
+    await expect(chatAlert(page)).toHaveCount(0);
+  });
+}
+
+test("an answer that reaches the page without its closing part says it was cut short", async ({ page }) => {
+  await page.route("**/api/chat", (route) =>
+    route.fulfill({
+      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Vercel-AI-Data-Stream": "v1" },
+      body: `0:${JSON.stringify(HALF)}\n`,
+    })
+  );
+  await openAndAsk(page);
+
+  await expect(conversation(page).getByText(CUT_SHORT)).toBeVisible();
+  await expect(conversation(page).getByText(HALF)).toBeVisible();
+  await expect(copyLink(page)).toHaveCount(0);
+});
 
 test("stopping an answer partway shows no error", async ({ page }) => {
   // An answer that never ends, and stops the way a real request does when the page gives it up
