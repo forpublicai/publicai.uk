@@ -71,15 +71,18 @@ const WORDS: Record<ModeId, { clear: string[]; hint: string[] }> = {
   },
 };
 
+/** "I'm planning to move" is not about the planning system. */
+const PLANNING_AS_A_VERB = / planning (?=(to|a|an|my|our) )/g;
+
 /**
- * "I'm planning to move" and "we're planning on moving" are not about the planning system, but
- * "is there planning on my street?" is. So "planning on" is only a verb after someone who plans,
- * or before another verb.
+ * "Planning on" is nearly always a verb too, whoever does it: "what is the government planning on
+ * tax?". It is the planning system when a place follows, or after a word that only a noun follows.
  */
-const PLANNING_AS_A_VERB = [
-  / planning (?=(?:to|a|an|my|our) |on \w+ing )/g,
-  / (?:m|am|is|are|re|was|were|been|you|we|they|not|still|just) planning (?=on )/g,
+const PLANNING_ON_A_PLACE = [
+  / planning on (my|our|your|this|that) (\w+ )?(street|road|lane|avenue|green|estate|site|plot|land) (?!party|trip)/,
+  / planning on \w+ (\w+ )?(street|road|lane|avenue|green|estate|site|plot) (?=$|(in|near|at|is|and|or) )/,
 ];
+const PLANNING_ON_AS_A_NOUN = / (there|there s|there been|any|no|the|about|with|does|decides) planning on (?!\w+ing )/;
 
 /**
  * Hints that together are about planning, for a chat that is on the news. A justice chat stays
@@ -103,7 +106,11 @@ const count = (text: string, words: string[]) =>
  */
 export function predictMode(question: string, current: ModeId | null = null): ModeId | null {
   const words = ` ${question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
-  const text = PLANNING_AS_A_VERB.reduce((rest, verb) => rest.replace(verb, " "), words);
+  const planningOnIsANoun = [...PLANNING_ON_A_PLACE, PLANNING_ON_AS_A_NOUN].some((noun) =>
+    noun.test(words)
+  );
+  const withoutVerb = words.replace(PLANNING_AS_A_VERB, " ");
+  const text = planningOnIsANoun ? withoutVerb : withoutVerb.replace(/ planning (?=on )/g, " ");
 
   const [best, next] = (Object.keys(WORDS) as ModeId[])
     .map((mode) => {

@@ -41,6 +41,10 @@ test("planning is a place question or a verb, depending on the words around it",
     "Any planning on our road?",
     "Who decides planning on the green?",
     "What is the council planning on my street?",
+    "Is planning on my street public?",
+    "Who approved planning on Mill Road?",
+    "Has there been any planning on Reading Road in Leeds?",
+    "Tell me about planning on farmland",
   ]) {
     for (const current of [null, "bbc", "justice"] as const) {
       expect(predictMode(question, current), `${question} (from ${current})`).toBe("planning");
@@ -53,8 +57,22 @@ test("planning is a place question or a verb, depending on the words around it",
     "Are you planning on it?",
     "We're not planning on that",
     "They have been planning a trip",
+    "I'm planning on this road trip",
+    "What is Labour planning on the NHS?",
+    "What is France planning on the road network?",
   ]) {
-    expect(predictMode(question), question).toBeNull();
+    for (const current of [null, "bbc", "justice"] as const) {
+      expect(predictMode(question, current), `${question} (from ${current})`).toBeNull();
+    }
+  }
+  // These name the government, which is a news word
+  for (const question of [
+    "What is the government planning on immigration?",
+    "What are ministers planning on tax?",
+  ]) {
+    expect(predictMode(question), question).toBe("bbc");
+    expect(predictMode(question, "bbc"), question).toBeNull();
+    expect(predictMode(question, "justice"), question).toBeNull();
   }
   expect(predictMode("My landlord is planning on evicting me")).toBe("justice");
 });
