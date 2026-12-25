@@ -10,9 +10,15 @@ export const CHAT_LIMITS = {
   messages: 100,
   /** One question, the same number the page enforces while typing. */
   questionChars: 500,
-  /** One assistant message with its tool results. Longer than any answer the caps below allow. */
-  assistantMessageBytes: 60_000,
-  /** Conversation passed to the model, roughly 25,000 tokens. Older turns beyond it are dropped. */
+  /**
+   * One assistant message with its tool results. Leaves room for a step that runs around 50
+   * searches at once, about as many as its token cap allows, at 2 to 3 KB a result.
+   */
+  assistantMessageBytes: 150_000,
+  /**
+   * Conversation passed to the model, roughly 25,000 tokens. Older turns beyond it are dropped, and
+   * so is the previous turn when its answer alone is larger. The latest question always goes.
+   */
   historyBytes: 100_000,
   /** Model output for each step of an answer, about 1,500 words. */
   answerTokensPerStep: 2_000,
@@ -56,7 +62,8 @@ export async function readBodyText(req: Request, maxBytes: number): Promise<stri
     if (done) return text + decoder.decode();
     bytes += value.byteLength;
     if (bytes > maxBytes) {
-      await reader.cancel();
+      // Not awaited: in the edge runtime under `next start` this promise may never settle.
+      void reader.cancel().catch(() => {});
       return null;
     }
     text += decoder.decode(value, { stream: true });

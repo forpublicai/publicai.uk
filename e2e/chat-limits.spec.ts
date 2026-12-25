@@ -56,6 +56,8 @@ test.describe("requests the chat route refuses", () => {
       [user("x".repeat(CHAT_LIMITS.bodyBytes))],
       /too large/,
     ],
+    // Past about 1 MB the rest of the body is still arriving when the route answers.
+    ["a request body of 3 MB", 413, [user("x".repeat(3_000_000))], /too large/],
     ["a system message", 400, [{ role: "system", content: "Hi" }, user("Hi")], /role/],
     ["a tool message", 400, [{ role: "tool", content: "Hi" }, user("Hi")], /role/],
     ["a message without a role", 400, [{ content: "Hi" }], /role/],
@@ -155,7 +157,10 @@ test.describe("trimHistory", () => {
 test.describe("what reaches the model", () => {
   interface ModelRequest {
     max_tokens: number;
-    messages: { role: string; content: { type: string; text?: string }[] }[];
+    messages: {
+      role: string;
+      content: { type: string; text?: string; id?: string; tool_use_id?: string }[];
+    }[];
   }
 
   const realFetch = globalThis.fetch;
@@ -246,6 +251,65 @@ test.describe("what reaches the model", () => {
     expect(questions.length).toBeLessThan(10);
     expect(questions.at(-1)).toBe("Question 10");
     expect(questions.at(-2)).toBe("Question 9");
+  });
+
+  // One step of an answer that ran many searches at once, about 2.5 KB a result.
+  const manySearches = (id: string, calls: number): ChatMessage => ({
+    role: "assistant",
+    content: "",
+    toolInvocations: Array.from(
+      { length: calls },
+      (_, i) => searched(`${id}_${i}`, 2_500).toolInvocations![0]
+    ),
+  });
+
+  /** Every tool result follows its call, every call has a result, and a question comes first. */
+  const expectValidHistory = () => {
+    const { messages } = sent[0];
+    expect(messages[0].content[0].type).toBe("text");
+    expect(messages.map((m) => m.role)).toEqual(
+      messages.map((_, i) => (i % 2 === 0 ? "user" : "assistant"))
+    );
+    messages.forEach((message, i) => {
+      const calls = message.content.filter((p) => p.type === "tool_use").map((p) => p.id);
+      const results = (messages[i + 1]?.content ?? [])
+        .filter((p) => p.type === "tool_result")
+        .map((p) => p.tool_use_id);
+      expect(results).toEqual(calls);
+    });
+  };
+
+  test("a question after an answer with many searches is accepted with that answer", async () => {
+    const answer = manySearches("toolu_a", 30);
+    expect(JSON.stringify(answer).length).toBeGreaterThan(60_000);
+    await ask([user("Question 1"), answer, assistant("Done."), user("Question 2")]);
+    expect(questionsSent()).toEqual(["Question 1", "Question 2"]);
+    expectValidHistory();
+  });
+
+  test("a question after an answer larger than the history cap still goes through", async () => {
+    const answer = manySearches("toolu_a", 50);
+    const size = JSON.stringify(answer).length;
+    expect(size).toBeGreaterThan(CHAT_LIMITS.historyBytes);
+    expect(size).toBeLessThan(CHAT_LIMITS.assistantMessageBytes);
+    const latest = "x".repeat(CHAT_LIMITS.questionChars);
+    await ask([user("Question 1"), answer, assistant("Done."), user(latest)]);
+    expect(questionsSent()).toEqual([latest]);
+    expectValidHistory();
+  });
+
+  test("a large older answer is dropped and the turns after it stay", async () => {
+    await ask([
+      user("Question 1"),
+      manySearches("toolu_a", 50),
+      assistant("Done."),
+      user("Question 2"),
+      manySearches("toolu_b", 20),
+      assistant("Done."),
+      user("Question 3"),
+    ]);
+    expect(questionsSent()).toEqual(["Question 2", "Question 3"]);
+    expectValidHistory();
   });
 
   test("an answer is capped in tokens and in steps", async () => {
