@@ -15,7 +15,7 @@ const MONTHS = "january|february|march|april|may|june|july|august|september|octo
 
 // Lines the demo is told to add to every answer. They say nothing about the question.
 const CLOSING_LINES = [
-  "This answer was assembled via structured tool calls to BBC News. No content was stored. The BBC controls every piece of content served.",
+  "This answer was put together by a Public AI prototype using the public BBC News feed. It is not a BBC service.",
   "This is general information, not legal advice. For advice specific to your situation, contact a solicitor or Citizens Advice.",
 ];
 
