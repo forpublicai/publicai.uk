@@ -23,6 +23,9 @@ interface ChatPanelProps {
   messages: Message[];
   input: string;
   isLoading: boolean;
+  /** The last request failed or was refused */
+  hasError: boolean;
+  onRetry: () => void;
   questionCount: number;
   onInputChange: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -68,11 +71,11 @@ function MessageBubble({ message }: { message: Message }) {
 function IconButton({
   label,
   children,
-  onClick = () => {},
+  onClick,
 }: {
   label: string;
   children: React.ReactNode;
-  onClick?: () => void;
+  onClick: () => void;
 }) {
   return (
     <button
@@ -90,6 +93,8 @@ export function ChatPanel({
   messages,
   input,
   isLoading,
+  hasError,
+  onRetry,
   questionCount,
   onInputChange,
   onSubmit,
@@ -279,6 +284,21 @@ export function ChatPanel({
         )}
       </div>
 
+      {hasError && (
+        <div className="flex flex-wrap items-center justify-center gap-x-2 border-t border-[#3d2828] bg-[#1a1212] px-3 py-2">
+          <p role="alert" className="text-[13px] leading-snug text-[#e9edef]">
+            That didn&apos;t go through. Try again, or start a new chat.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex min-h-11 items-center rounded-full px-2.5 text-[13px] font-medium text-[#e8a8a8] underline underline-offset-[3px] hover:text-[#f5e0e0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c1515]/60"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
       {limitReached && (
         <div className="border-t border-[#3d2828] bg-[#0f0a0a] px-3 py-2">
           <p
@@ -293,7 +313,7 @@ export function ChatPanel({
         </div>
       )}
 
-      {/* Signal-style composer: controls outside the message pill */}
+      {/* Composer: controls outside the message pill */}
       <div className="bg-[#0f0a0a] px-2 py-1.5">
         <div className="flex items-center gap-1">
           <div ref={emojiMenuRef} className="relative">
@@ -353,20 +373,6 @@ export function ChatPanel({
               </button>
             </div>
           </div>
-          <IconButton label="Voice message">
-            <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"
-              />
-            </svg>
-          </IconButton>
-          <IconButton label="Attach file">
-            <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-          </IconButton>
         </div>
         {input.length > 400 && (
           <p className="mt-1 text-right text-[10px] text-[#7a6a6a]">{input.length}/500</p>

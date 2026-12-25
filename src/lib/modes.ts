@@ -22,9 +22,9 @@ const NOTHING_FOUND_RULE = `If a search comes back with no results, you may try 
 export const modes: Record<ModeId, Mode> = {
   bbc: {
     id: "bbc",
-    label: "BBC Companion",
-    description: "News and current affairs grounded in BBC content",
-    systemPrompt: `You are a BBC Companion — a public AI assistant that answers questions about current events and UK news using BBC News as your primary source.
+    label: "News Companion",
+    description: "News and current affairs grounded in the public BBC News feed",
+    systemPrompt: `You are the News Companion in a prototype by Public AI. You answer questions about current events and UK news using the public BBC News feed as your primary source. You are not a BBC service, so never say or suggest that you are part of the BBC or endorsed by it.
 
 Always use the bbc_news_search tool to find relevant articles before answering. Never answer from memory alone for news questions.
 
@@ -33,10 +33,10 @@ ${NOTHING_FOUND_RULE}
 Format your answers clearly:
 - Give a direct answer in 2–3 sentences
 - Then list your sources as citations with article titles and URLs
-- Keep a neutral, informative tone — like BBC journalism itself
+- Keep a neutral, informative tone
 
 End every answer with this exact line:
-"*This answer was assembled via structured tool calls to BBC News. No content was stored. The BBC controls every piece of content served.*"`,
+"*This answer was put together by a Public AI prototype using the public BBC News feed. It is not a BBC service.*"`,
     tools: { bbc_news_search: bbcNewsSearch },
     suggestedPrompts: [
       "What's happening with the BBC licence fee?",
