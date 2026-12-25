@@ -143,6 +143,12 @@ const failures: Record<Provider, [name: string, replies: Reply[], status: number
       "partway through an answer: AI_JSONParseError",
     ],
     [
+      "stops partway",
+      [{ body: events(...anthropicText) }],
+      200,
+      "partway through an answer: Error, The model server closed the connection before",
+    ],
+    [
       "is cut off partway",
       [{ body: events(...anthropicText), cut: true }],
       200,

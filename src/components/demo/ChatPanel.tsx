@@ -25,6 +25,8 @@ interface ChatPanelProps {
   messages: Message[];
   input: string;
   isLoading: boolean;
+  /** The last message of each answer that was cut short */
+  cutShortIds: string[];
   /** The last request failed or was refused */
   hasError: boolean;
   onRetry: () => void;
@@ -157,6 +159,7 @@ export function ChatPanel({
   messages,
   input,
   isLoading,
+  cutShortIds,
   hasError,
   onRetry,
   questionCount,
@@ -351,6 +354,12 @@ export function ChatPanel({
               return (
                 <Fragment key={m.id}>
                   {!isBlankStep && <MessageBubble message={m} isArriving={isArriving} />}
+                  {cutShortIds.includes(m.id) && (
+                    <p className="max-w-[min(85%,520px)] border-l-2 border-[#8c1515]/60 pl-3 text-[13px] leading-snug text-[#e9edef]">
+                      This answer was cut short, so something may be missing. Ask about one part of
+                      it to find out more.
+                    </p>
+                  )}
                   {endsAnswer && <LookedUp searches={searchesBehind(messages, i)} />}
                 </Fragment>
               );
