@@ -114,8 +114,8 @@ export default function PrivacyPage() {
           <Section title="What is kept">
             <p>
               This site has no accounts and no database. Your browser holds the conversation while
-              the page is open, and closing or reloading the page clears it. But parts of it can be
-              kept in three other ways:
+              the page is open, and closing or reloading the page clears it, unless you opened it from
+              a shared link. Parts of it can also be kept in three other ways:
             </p>
             <ul className="list-disc space-y-3 pl-5">
               <Item title="Errors.">
@@ -131,19 +131,25 @@ export default function PrivacyPage() {
               </Item>
               <Item title="Shared links.">
                 This site can open a link that has a conversation inside it. The conversation is then
-                part of the web address, so it goes to Vercel and can stay in your browser history.
+                part of the web address, so it goes to Vercel, comes back when you reload, and can
+                stay in your browser history.
               </Item>
             </ul>
             <p>
-              Vercel and Anthropic have their own rules on what they keep and for how long. Read{" "}
-              <OutsideLink href="https://vercel.com/legal/privacy-notice">
-                Vercel&apos;s privacy notice
-              </OutsideLink>{" "}
-              and{" "}
+              Anthropic has its own rules on how long it keeps what it is sent. Read{" "}
               <OutsideLink href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">
                 Anthropic&apos;s page on how long it stores data
               </OutsideLink>
               .
+            </p>
+            <p>
+              Vercel also collects details about visits, such as your internet address and the rough
+              location it suggests.{" "}
+              <OutsideLink href="https://vercel.com/legal/privacy-notice">
+                Vercel&apos;s privacy notice
+              </OutsideLink>{" "}
+              covers those details. It does not cover your question, which Vercel handles on behalf
+              of this site.
             </p>
           </Section>
 
@@ -151,7 +157,8 @@ export default function PrivacyPage() {
             <p>
               The site sets one cookie, when you press Continue on the notice about this being a
               research demo. It records only that you have seen the notice, so that it does not
-              appear on every visit. It lasts a year, or until you clear your cookies.
+              appear on every visit. It lasts up to a year. Some browsers clear it sooner, and you
+              can clear it yourself at any time.
             </p>
             <p>
               If you open the emoji picker, your browser loads the pictures from another service,
