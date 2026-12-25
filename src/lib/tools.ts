@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
+import { USER_AGENT, addPassages } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -48,7 +49,7 @@ async function fetchSource(
   timeout = TIMEOUT_MS
 ): Promise<Response> {
   const res = await fetch(url, {
-    headers: { "User-Agent": "PublicAI-Demo/1.0 (publicai.uk)" },
+    headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(timeout),
     next: { revalidate },
   });
@@ -629,6 +630,14 @@ export const bbcNewsSearch = tool({
   },
 });
 
+// ─── Passages, for GOV.UK and legislation ────────────────────────────────────
+
+/** The topic words of a text, once each. */
+const topicWords = (text: string) => [...stems(text)].filter((s) => s.length > 1 && !STOP_WORDS.has(s));
+
+const PASSAGE_NOTE =
+  "A result's passage is the part of that page that best fits the search words, and may be cut short where it shows '…'. A result with noPassage has only a description of the page, so do not state rules, time limits or amounts from it.";
+
 // ─── GOV.UK Guidance Search ──────────────────────────────────────────────────
 
 const govUkSearchUrl = (query: string, filter = "") =>
@@ -656,7 +665,8 @@ async function readGovUkResults(res: Response, source: string): Promise<SearchRe
 
 export const govGuidanceSearch = tool({
   description:
-    "Search GOV.UK for official government guidance, policies, and public information. Returns titles, descriptions, and URLs from the GOV.UK search API.",
+    "Search GOV.UK for official government guidance, policies, and public information. Returns titles, descriptions, and URLs from the GOV.UK search API, with passages from the first pages. " +
+    PASSAGE_NOTE,
   parameters: z.object({
     query: z.string().describe("The topic to search for on GOV.UK"),
   }),
@@ -664,7 +674,8 @@ export const govGuidanceSearch = tool({
     try {
       const res = await fetchSource("GOV.UK API", govUkSearchUrl(query));
       const results = await readGovUkResults(res, "GOV.UK");
-      return found(query, results, "GOV.UK Search API (gov.uk/api/search.json)");
+      const withPassages = await addPassages(query, results, topicWords);
+      return found(query, withPassages, "GOV.UK Search API (gov.uk/api/search.json)");
     } catch (err) {
       return failed(query, "GOV.UK Search API", err);
     }
@@ -705,7 +716,8 @@ function legislationPage(entry: AtomEntry): string {
 
 export const legislationSearch = tool({
   description:
-    "Search legislation.gov.uk for UK Acts of Parliament, statutory instruments, and regulations. Use for questions about legal rights, statutes, and legislation.",
+    "Search legislation.gov.uk for UK Acts of Parliament, statutory instruments, and regulations. Use for questions about legal rights, statutes, and legislation. " +
+    PASSAGE_NOTE,
   parameters: z.object({
     query: z
       .string()
@@ -731,7 +743,8 @@ export const legislationSearch = tool({
         });
       }
       const results = [...byUrl.values()].slice(0, MAX_RESULTS);
-      return foundOrFailed(query, results, "legislation.gov.uk API", failure);
+      const withPassages = await addPassages(query, results, topicWords);
+      return foundOrFailed(query, withPassages, "legislation.gov.uk API", failure);
     } catch (err) {
       return failed(query, "legislation.gov.uk", err);
     }
@@ -742,7 +755,8 @@ export const legislationSearch = tool({
 
 export const planningSearch = tool({
   description:
-    "Search GOV.UK for planning guidance, permitted development rules, and planning policy. Use for questions about planning applications, objections, appeals, and development rights.",
+    "Search GOV.UK for planning guidance, permitted development rules, and planning policy. Use for questions about planning applications, objections, appeals, and development rights. " +
+    PASSAGE_NOTE,
   parameters: z.object({
     query: z.string().describe("The planning topic to look up"),
   }),
@@ -765,7 +779,7 @@ export const planningSearch = tool({
         return [] as SearchResult[];
       });
       if (results.length === 0) results = await read();
-      return foundOrFailed(query, results, source, failure);
+      return foundOrFailed(query, await addPassages(query, results, topicWords), source, failure);
     } catch (err) {
       return failed(query, source, err);
     }

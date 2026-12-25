@@ -12,7 +12,8 @@ export const CHAT_LIMITS = {
   questionChars: 500,
   /**
    * One assistant message with its tool results. Leaves room for a step that runs around 50
-   * searches at once, about as many as its token cap allows, at 2 to 3 KB a result.
+   * searches at once, about as many as its token cap allows, at 2 to 3 KB a result. Passages can
+   * double that, so a message over the limit loses them before it is refused.
    */
   assistantMessageBytes: 150_000,
   /**
@@ -20,6 +21,10 @@ export const CHAT_LIMITS = {
    * so is the previous turn when its answer alone is larger. The latest question always goes.
    */
   historyBytes: 100_000,
+  /** The longest passage of a page that a search may return, about 170 words. */
+  passageChars: 1_000,
+  /** Pages opened for a passage in one search. This adds at most about 3 KB to its result. */
+  passagesPerSearch: 3,
   /** Model output for each step of an answer, about 1,500 words. */
   answerTokensPerStep: 2_000,
   /** Model calls for one answer, tool calls included. */
@@ -50,8 +55,8 @@ const byteLength = (value: unknown) => encoder.encode(JSON.stringify(value)).len
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Reads a request body as text, or returns null as soon as it passes `maxBytes`. */
-export async function readBodyText(req: Request, maxBytes: number): Promise<string | null> {
+/** Reads a request's or a page's body as text, or returns null as soon as it passes `maxBytes`. */
+export async function readBodyText(req: Pick<Request, "body">, maxBytes: number): Promise<string | null> {
   if (!req.body) return "";
   const reader = req.body.getReader();
   const decoder = new TextDecoder();
@@ -96,6 +101,15 @@ function parseToolInvocations(
   return parsed;
 }
 
+/** The same search result without the passages, which are most of its size. */
+function withoutPassages(result: unknown): unknown {
+  if (!isRecord(result) || !Array.isArray(result.results)) return result;
+  const results = result.results.map((item: unknown) =>
+    isRecord(item) && "passage" in item ? { ...item, passage: undefined, noPassage: "Left out to save space." } : item
+  );
+  return { ...result, results };
+}
+
 /**
  * Checks the conversation a client sent and rebuilds it from known fields only, so nothing else in
  * the request (other roles, attachments, structured content) reaches the model.
@@ -135,6 +149,12 @@ export function parseMessages(value: unknown, toolNames: readonly string[]): Par
         content: content.trim() ? content : "",
         ...(toolInvocations.length > 0 && { toolInvocations }),
       };
+      if (byteLength(message) > CHAT_LIMITS.assistantMessageBytes) {
+        message.toolInvocations = message.toolInvocations?.map((call) => ({
+          ...call,
+          result: withoutPassages(call.result),
+        }));
+      }
       if (byteLength(message) > CHAT_LIMITS.assistantMessageBytes) {
         return refuse("A message in this conversation is too long");
       }

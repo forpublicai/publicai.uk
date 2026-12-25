@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70" IdURI="http://www.legislation.gov.uk/ukpga/1985/70">
+  <ukm:Metadata xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Landlord and Tenant Act 1985</dc:title>
+    <ukm:UnappliedEffects>
+      <ukm:UnappliedEffect Type="words inserted" AffectedProvisions="s. 11"/>
+    </ukm:UnappliedEffects>
+  </ukm:Metadata>
+  <Contents>
+    <ContentsTitle>Landlord and Tenant Act 1985</ContentsTitle>
+    <ContentsPart>
+      <ContentsPblock>
+        <ContentsTitle>Repairing obligations</ContentsTitle>
+        <ContentsItem ContentRef="section-8" IdURI="http://www.legislation.gov.uk/id/ukpga/1985/70/section/8" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/section/8" RestrictExtent="E+W">
+          <ContentsNumber>8</ContentsNumber>
+          <ContentsTitle>Implied terms as to fitness for human habitation</ContentsTitle>
+        </ContentsItem>
+        <ContentsItem ContentRef="section-11" IdURI="http://www.legislation.gov.uk/id/ukpga/1985/70/section/11" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/section/11" RestrictExtent="E+W">
+          <ContentsNumber>11</ContentsNumber>
+          <ContentsTitle>Repairing obligations in short leases</ContentsTitle>
+        </ContentsItem>
+        <ContentsItem ContentRef="section-12" IdURI="http://www.legislation.gov.uk/id/ukpga/1985/70/section/12" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/section/12" RestrictExtent="E+W">
+          <ContentsNumber>12</ContentsNumber>
+          <ContentsTitle>Restriction on contracting out of s. 11</ContentsTitle>
+        </ContentsItem>
+        <ContentsItem ContentRef="section-13" IdURI="http://www.legislation.gov.uk/id/ukpga/1985/70/section/13" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/section/13" RestrictExtent="E+W">
+          <ContentsNumber>13</ContentsNumber>
+          <ContentsTitle>Leases to which s. 11 applies: general rule</ContentsTitle>
+        </ContentsItem>
+        <ContentsItem ContentRef="section-17" IdURI="http://www.legislation.gov.uk/id/ukpga/1985/70/section/17" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/section/17" RestrictExtent="E+W">
+          <ContentsNumber>17</ContentsNumber>
+          <ContentsTitle>Specific performance of landlord&#8217;s repairing obligations</ContentsTitle>
+        </ContentsItem>
+      </ContentsPblock>
+    </ContentsPart>
+    <ContentsSchedules>
+      <ContentsSchedule ContentRef="schedule" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/schedule">
+        <ContentsNumber>SCHEDULE</ContentsNumber>
+        <ContentsTitle>Rights of tenants with respect to insurance</ContentsTitle>
+      </ContentsSchedule>
+    </ContentsSchedules>
+  </Contents>
+</Legislation>

@@ -108,6 +108,8 @@ interface Source {
   title: string;
   url: string;
   summary: string;
+  /** The part of the page that fits the search, for some GOV.UK pages and laws. */
+  passage?: string;
 }
 
 interface SearchAnswer {
@@ -122,7 +124,11 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 function sourcesFrom(answers: SearchAnswer[]): Source[] {
   const byUrl = new Map<string, Source>();
   for (const source of answers.flatMap((answer) => answer.results)) {
-    if (URL.canParse(source.url) && !byUrl.has(source.url)) byUrl.set(source.url, source);
+    if (!URL.canParse(source.url)) continue;
+    // Two searches can find one page, and only one of them open it.
+    const seen = byUrl.get(source.url);
+    if (!seen) byUrl.set(source.url, source);
+    else if (!seen.passage && source.passage) byUrl.set(source.url, { ...seen, passage: source.passage });
   }
   return [...byUrl.values()];
 }
@@ -170,8 +176,8 @@ ANSWER: The sources I found don't answer that. They give the time limit for retu
 
 function userPrompt(sources: Source[], questions: string[]): string {
   const results = sources.map(
-    ({ title, url, summary }, i) =>
-      `[${i + 1}] ${oneLine(title)} (${siteOf(url)})\n${oneLine(summary)}`
+    ({ title, url, summary, passage }, i) =>
+      `[${i + 1}] ${oneLine(title)} (${siteOf(url)})\n${oneLine(summary)}${passage ? `\n${passage}` : ""}`
   );
   const earlier = questions.slice(0, -1).map((q) => `Earlier question: ${oneLine(q)}\n`);
   const question = oneLine(questions[questions.length - 1]);
@@ -333,8 +339,8 @@ class VisitorText {
   private readonly hasLabelInSources: boolean;
 
   constructor(private readonly sources: Source[]) {
-    this.hasLabelInSources = sources.some(({ title, summary }) =>
-      /answers?\s*[:：\-–—]/i.test(`${title}\n${summary}`)
+    this.hasLabelInSources = sources.some(({ title, summary, passage = "" }) =>
+      /answers?\s*[:：\-–—]/i.test(`${title}\n${summary}\n${passage}`)
     );
   }
 
