@@ -15,7 +15,7 @@ const sourceSans = Source_Sans_3({
 });
 
 // Shown when the root layout itself crashes. It replaces the layout, so it brings its own fonts and styles.
-export default function GlobalError({ unstable_retry }: { unstable_retry: () => void }) {
+export default function GlobalError({ retry }: { retry: () => void }) {
   return (
     <html
       lang="en-GB"
@@ -23,7 +23,7 @@ export default function GlobalError({ unstable_retry }: { unstable_retry: () => 
     >
       <body className="min-h-screen bg-stone-50 text-stone-900 font-sans">
         <title>Something went wrong | Public AI prototype</title>
-        <ErrorPage unstable_retry={unstable_retry} />
+        <ErrorPage retry={retry} />
       </body>
     </html>
   );

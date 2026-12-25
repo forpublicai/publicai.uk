@@ -3,7 +3,7 @@
 import Image from "next/image";
 
 // Shown when a page crashes. It leaves out the error itself, which can hold internal details.
-export default function ErrorPage({ unstable_retry }: { unstable_retry: () => void }) {
+export default function ErrorPage({ retry }: { retry: () => void }) {
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
       <header className="border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">
@@ -40,7 +40,7 @@ export default function ErrorPage({ unstable_retry }: { unstable_retry: () => vo
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={() => unstable_retry()}
+              onClick={() => retry()}
               className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#f0442c] px-6 py-3 text-sm font-semibold text-white hover:bg-[#d33a24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]"
             >
               Try again
