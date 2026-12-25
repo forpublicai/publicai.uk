@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useRef, useEffect, useState } from "react";
+import { Fragment, useId, useRef, useEffect, useState } from "react";
 import { type Message, type ToolInvocation } from "ai";
 import EmojiPicker, { Theme, type EmojiClickData } from "emoji-picker-react";
 import { AnswerText } from "@/components/demo/AnswerText";
@@ -35,6 +35,10 @@ interface ChatPanelProps {
   examplePrompts?: ExamplePromptItem[];
   onPickExample?: (mode: ModeId, text: string) => void;
   onNewChat?: () => void;
+  /** The page's address held a conversation, or something that couldn't be read as one */
+  openedLink?: "shared" | "broken" | null;
+  /** Makes a link to this conversation, or null if it is too long. Left out until there is an answer. */
+  makeLink?: () => string | null;
 }
 
 function LoadingDots() {
@@ -91,6 +95,64 @@ function IconButton({
   );
 }
 
+function CopyLink({ makeLink, isDisabled }: { makeLink: () => string | null; isDisabled: boolean }) {
+  const warningId = useId();
+  const [outcome, setOutcome] = useState<"copied" | "too-long" | { uncopied: string } | null>(null);
+
+  const copy = async () => {
+    const link = makeLink();
+    if (!link) {
+      setOutcome("too-long");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      setOutcome("copied");
+    } catch {
+      // No permission, or a browser without a clipboard
+      setOutcome({ uncopied: link });
+    }
+  };
+
+  return (
+    <div className="shrink-0 border-t border-[#3d2828] bg-[#1a1212] px-3 py-1 text-xs leading-snug text-[#a89898]">
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button
+          type="button"
+          onClick={copy}
+          disabled={isDisabled}
+          aria-describedby={warningId}
+          className="inline-flex min-h-11 items-center rounded-sm text-[13px] font-medium text-[#e8a8a8] underline underline-offset-[3px] hover:text-[#f5e0e0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a8a8] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Copy link to this conversation
+        </button>
+        <p id={warningId} className="pb-1 sm:py-1">
+          The link holds the whole conversation, so anyone with it can read it.
+        </p>
+      </div>
+      <div aria-live="polite" className="text-[13px] text-[#e9edef]">
+        {outcome === "copied" && <p className="pb-2">Link copied.</p>}
+        {outcome === "too-long" && (
+          <p className="pb-2">
+            This conversation is too long for a link. Copy the text you need instead.
+          </p>
+        )}
+        {outcome !== null && typeof outcome === "object" && (
+          <label className="block pb-2">
+            Your browser didn&apos;t allow copying. Copy the link from here:
+            <input
+              readOnly
+              value={outcome.uncopied}
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-1 block min-h-11 w-full rounded-xl border border-[#3d2828] bg-[#0f0a0a] px-3 text-[13px] text-[#e9edef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a8a8]"
+            />
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ChatPanel({
   messages,
   input,
@@ -104,6 +166,8 @@ export function ChatPanel({
   examplePrompts,
   onPickExample,
   onNewChat,
+  openedLink,
+  makeLink,
 }: ChatPanelProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -225,6 +289,14 @@ export function ChatPanel({
         )}
       </div>
 
+      {openedLink && (
+        <p className="shrink-0 border-b border-[#3d2828] bg-[#1a1212] px-3 py-2 text-[13px] leading-snug text-[#e9edef]">
+          {openedLink === "shared"
+            ? "This conversation was shared with you. Its text could have been edited, and the link leaves out which pages were looked up."
+            : "This link is damaged or incomplete, so its conversation can’t be shown. You can start a new one."}
+        </p>
+      )}
+
       <div
         ref={scrollContainerRef}
         className="demo-red-chat-bg flex min-h-[min(260px,36vh)] max-h-[min(520px,58vh)] flex-1 flex-col overflow-y-auto overscroll-contain px-3 py-3"
@@ -293,6 +365,9 @@ export function ChatPanel({
           </div>
         )}
       </div>
+
+      {/* A new message makes the last outcome out of date */}
+      {makeLink && <CopyLink key={messages.length} makeLink={makeLink} isDisabled={isLoading} />}
 
       {hasError && (
         <div className="flex flex-wrap items-center justify-center gap-x-2 border-t border-[#3d2828] bg-[#1a1212] px-3 py-2">
