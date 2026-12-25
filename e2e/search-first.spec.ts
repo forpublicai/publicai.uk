@@ -322,7 +322,7 @@ test.describe("what is searched for", () => {
     const justice = await ask("justice", CCJ, "How long do I have to pay it?", "And in Wales?");
     expect(queries(justice.calls)).toEqual({
       legislation_search: "county court Wales",
-      gov_guidance_search: "county court judgment long pay Wales",
+      gov_guidance_search: "county court judgment pay Wales",
     });
   });
 
@@ -330,6 +330,7 @@ test.describe("what is searched for", () => {
     ["bbc", "When?", true],
     ["bbc", "Is that true?", true],
     ["bbc", "What is the deadline?", true],
+    ["bbc", "How close was the vote?", true],
     ["justice", "How do I appeal?", true],
     ["justice", "How long do I have to pay it before it stays on my credit record?", true],
     ["bbc", "What are today's headlines?", false],

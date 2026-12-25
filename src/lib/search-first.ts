@@ -40,7 +40,7 @@ const NAMES_ITS_TOPIC =
 const ASKS_FOR_NEWS = /\b(news|headlines?|stories)\b/i;
 
 /** Everyday words that the news search's list of empty words doesn't have */
-const ALSO_EMPTY = /^(receive|received|letter|letters|sent)$/i;
+const ALSO_EMPTY = /^(receive|received|letter|letters|sent|long)$/i;
 
 function keyWords(text: string): string[] {
   const words = text.match(/[\p{L}\p{N}][\p{L}\p{N}'’&-]*/gu) ?? [];
@@ -50,7 +50,7 @@ function keyWords(text: string): string[] {
 
 /** Words that ask about a topic without naming one */
 const ASKS_ABOUT_A_TOPIC =
-  /^(long|pay|cost|costs|fee|fees|deadline|time|times|apply|work|works|start|starts|stop|end|ends|people)$/i;
+  /^(pay|cost|costs|fee|fees|deadline|time|times|apply|work|works|start|starts|stop|end|ends|people)$/i;
 
 const topicWords = (text: string) => keyWords(text).filter((word) => !ASKS_ABOUT_A_TOPIC.test(word));
 
@@ -64,7 +64,9 @@ function isFollowUp(question: string): boolean {
   // "I got a county court judgment. What does it mean?" says what "it" is.
   const back = POINTS_BACK.exec(question);
   if (back && topicWords(question.slice(0, back.index)).length < 3) return true;
-  return !ASKS_FOR_NEWS.test(question) && topicWords(question).length < 2;
+  // "How close was the vote?" means a vote already spoken of, more often than not.
+  const needed = /\bthe\b/i.test(question) ? 3 : 2;
+  return !ASKS_FOR_NEWS.test(question) && topicWords(question).length < needed;
 }
 
 /** The latest question, last, after the earlier ones it carries on from. */
