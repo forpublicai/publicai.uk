@@ -45,7 +45,7 @@ const FAILURES = {
   "news-10": (res) => res.end(lines(step("tool-calls"), done("tool-calls"))),
 };
 
-async function withSite(use) {
+async function withSite(check) {
   const asked = [];
   let open = 0;
   const server = createServer(async (req, res) => {
@@ -62,7 +62,7 @@ async function withSite(use) {
   await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
   const folder = mkdtempSync(join(tmpdir(), "eval-run-"));
   try {
-    await use({ site: `http://127.0.0.1:${server.address().port}`, out: join(folder, "new", "run.json"), asked });
+    await check({ site: `http://127.0.0.1:${server.address().port}`, out: join(folder, "new", "run.json"), asked });
   } finally {
     server.closeAllConnections();
     server.close();
