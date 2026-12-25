@@ -12,7 +12,6 @@ async function acceptNotice(page: Page) {
 test("the privacy page says where a question goes and what not to type", async ({ page }) => {
   const response = await page.goto("/privacy");
   expect(response?.status()).toBe(200);
-  await acceptNotice(page);
 
   await expect(
     page.getByRole("heading", { level: 1, name: "What happens to your question" })
@@ -66,7 +65,6 @@ test("the site sets one cookie, only after Continue, and sends nothing while typ
 test("the privacy page fits a narrow phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/privacy");
-  await acceptNotice(page);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
