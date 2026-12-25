@@ -122,7 +122,7 @@ test("an edited suggestion keeps its mode, and a cleared one doesn't", async ({ 
   await input(page).fill("How long does it take?");
   await expect(modeLabel(page)).toHaveText("Answering: News Companion");
 
-  await page.locator("#demo-in-chat").getByText("GOV.UK", { exact: true }).hover();
+  await page.locator("#demo-in-chat").getByText("GOV.UK", { exact: true }).click();
   await page.getByRole("button", { name: "Benefits" }).click();
   await input(page).fill("How long does it take?");
   await send(page);
