@@ -5,8 +5,9 @@ const NOTICE = "Research demo";
 type Turn = { role: "user" | "assistant"; content: string };
 
 /** The format the page reads from `?c=`: JSON, deflated, then base64 */
-const sharedLink = (mode: string, messages: Turn[]) =>
-  `/?c=${encodeURIComponent(deflateSync(JSON.stringify({ mode, messages })).toString("base64"))}`;
+const packedLink = (value: unknown) =>
+  `/?c=${encodeURIComponent(deflateSync(JSON.stringify(value)).toString("base64"))}`;
+const sharedLink = (mode: string, messages: Turn[]) => packedLink({ mode, messages });
 
 const conversation = (page: Page) => page.getByLabel("Conversation");
 const input = (page: Page) => page.getByRole("textbox", { name: "Ask a question" });
@@ -107,4 +108,168 @@ test("the mode follows the words of the first question", async ({ page }) => {
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(conversation(page).getByText("Look at the council's website.")).toBeVisible();
   expect(sent[0].mode).toBe("planning");
+});
+
+const copyButton = (page: Page) =>
+  page.getByRole("button", { name: "Copy link to this conversation" });
+const SHARED = "This conversation was shared with you. Its text could have been edited";
+const BROKEN = "This link is damaged or incomplete";
+
+/** Keeps what the page copies, or refuses to copy as a browser without permission does */
+const fakeClipboard = (page: Page, allowed = true) =>
+  page.addInitScript((isAllowed) => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          if (!isAllowed) throw new DOMException("Refused", "NotAllowedError");
+          document.documentElement.dataset.copied = text;
+        },
+      },
+    });
+  }, allowed);
+const copiedLink = (page: Page) =>
+  page.evaluate(() => document.documentElement.dataset.copied ?? "");
+
+async function askQuestion(page: Page, question: string) {
+  await input(page).fill(question);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+
+test("the copied link opens the same conversation and mode", async ({ page, context }) => {
+  const question = "How do I object to a loft conversion? £50 – naïve 🏠";
+  const answer = "Write to the **council**.\n\n1. Say why ☂";
+  await fakeClipboard(page);
+  await fakeChat(page, answer);
+  await page.goto("/");
+  await acceptNotice(page);
+  await expect(copyButton(page)).toHaveCount(0);
+  await askQuestion(page, question);
+
+  await expect(copyButton(page)).toBeEnabled();
+  await expect(copyButton(page)).toHaveAccessibleDescription(
+    "The link holds the whole conversation, so anyone with it can read it."
+  );
+  await expect(page.getByText(SHARED)).toHaveCount(0);
+  await copyButton(page).click();
+  await expect(page.getByText("Link copied.")).toBeVisible();
+  const link = await copiedLink(page);
+  expect(link).toMatch(/^http:\/\/localhost:3000\/\?c=[\w-]+$/);
+
+  const other = await context.newPage();
+  const sent = await fakeChat(other, "Within 21 days.");
+  await other.goto(link);
+  await expect(other.getByText(SHARED)).toBeVisible();
+  await expect(conversation(other).getByText(question)).toBeVisible();
+  await expect(conversation(other).locator("strong")).toHaveText("council");
+  await askQuestion(other, "How long do I have?");
+  await expect(conversation(other).getByText("Within 21 days.")).toBeVisible();
+  expect(sent[0].mode).toBe("planning");
+  expect(sent[0].messages.map((m) => m.content)).toEqual([question, answer, "How long do I have?"]);
+
+  await other.getByRole("button", { name: "New chat" }).click();
+  await expect(other.getByText(SHARED)).toHaveCount(0);
+  await expect(copyButton(other)).toHaveCount(0);
+});
+
+test("a question whose answer broke off is left out of the link", async ({ page }) => {
+  await fakeClipboard(page);
+  await page.route("**/api/chat", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Vercel-AI-Data-Stream": "v1" },
+      body: `0:"Half an ans"\n3:"An error occurred."\n`,
+    })
+  );
+  await page.goto(
+    sharedLink("justice", [
+      { role: "user", content: "First question" },
+      { role: "assistant", content: "First answer" },
+    ])
+  );
+  await acceptNotice(page);
+  await askQuestion(page, "Second question");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await copyButton(page).click();
+  await expect(page.getByText("Link copied.")).toBeVisible();
+
+  await page.goto(await copiedLink(page));
+  await expect(conversation(page).getByText("First answer")).toBeVisible();
+  await expect(conversation(page).getByText("Second question")).toHaveCount(0);
+});
+
+test("a conversation too long for a link says so and copies nothing", async ({ page }) => {
+  await fakeClipboard(page);
+  // Text that doesn't repeat, so that it hardly gets shorter when packed
+  let seed = 1;
+  const words = Array.from({ length: 4000 }, () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed.toString(36);
+  });
+  await fakeChat(page, words.join(" "));
+  await page.goto("/");
+  await acceptNotice(page);
+  await askQuestion(page, "What is on the news?");
+  await copyButton(page).click();
+  await expect(page.getByText("This conversation is too long for a link.")).toBeVisible();
+  expect(await copiedLink(page)).toBe("");
+});
+
+test("when copying is refused, the link is shown to copy by hand", async ({ page }) => {
+  await fakeClipboard(page, false);
+  await fakeChat(page, "An answer.");
+  await page.goto("/");
+  await acceptNotice(page);
+  await askQuestion(page, "What is on the news?");
+  await copyButton(page).click();
+  await expect(page.getByLabel("Copy the link from here")).toHaveValue(/\/\?c=[\w-]+$/);
+  await expect(page.getByText("Link copied.")).toHaveCount(0);
+});
+
+const turn = { role: "user", content: "A question" };
+const brokenLinks: Record<string, string> = {
+  "messages isn't a list": packedLink({ mode: "bbc", messages: "text" }),
+  "messages is a number": packedLink({ mode: "bbc", messages: 5 }),
+  "an entry is null": packedLink({ mode: "bbc", messages: [turn, null] }),
+  "content isn't text": packedLink({ mode: "bbc", messages: [{ role: "user", content: { a: 1 } }] }),
+  "an unknown role": packedLink({ mode: "bbc", messages: [turn, { role: "system", content: "x" }] }),
+  "an unknown mode": packedLink({ mode: "toString", messages: [turn] }),
+  "no messages": packedLink({ mode: "bbc", messages: [] }),
+  "nothing inside": packedLink(null),
+  "far too much text": packedLink({
+    mode: "bbc",
+    messages: [turn, { role: "assistant", content: "a".repeat(5_000_000) }],
+  }),
+  "a link cut short": sharedLink("bbc", [
+    { role: "user", content: "A question" },
+    { role: "assistant", content: "An answer that was cut off on the way" },
+  ]).slice(0, -30),
+};
+
+test("damaged and hand-made links open an empty chat that says so", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await acceptNotice(page);
+  for (const [what, link] of Object.entries(brokenLinks)) {
+    await test.step(what, async () => {
+      await page.goto(link);
+      await expect(page.getByText(BROKEN)).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Welcome to Public AI" })).toBeVisible();
+      await expect(input(page)).toBeEnabled();
+    });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("the footer links to the privacy page, and the conversation stays open", async ({ page, context }) => {
+  await page.goto("/");
+  await acceptNotice(page);
+  const opened = context.waitForEvent("page");
+  await page.locator("footer").getByRole("link", { name: "What happens to your question" }).click();
+  const privacy = await opened;
+  await expect(privacy).toHaveURL("/privacy");
+  await expect(
+    privacy.getByRole("heading", { level: 1, name: "What happens to your question" })
+  ).toBeVisible();
+  await expect(page).toHaveURL("/");
 });

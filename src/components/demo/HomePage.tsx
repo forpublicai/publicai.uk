@@ -4,12 +4,12 @@ import Image from "next/image";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useChat } from "ai/react";
 import { type ToolInvocation } from "ai";
-import { inflate } from "pako";
 import { ChatPanel } from "@/components/demo/ChatPanel";
 import { InChatPane } from "@/components/demo/InChatPane";
 import type { AnsweringModel } from "@/lib/chat-model";
 import { modes, type ModeId } from "@/lib/modes";
 import { predictMode } from "@/lib/predict-mode";
+import { conversationLink, decodeConversation, type SharedMessage } from "@/lib/share-link";
 
 const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
@@ -59,22 +59,6 @@ const SESSION_LIMIT = 10;
 /** Answers a first question whose words don't point to any mode */
 const DEFAULT_MODE: ModeId = "bbc";
 
-function decodeConversation(encoded: string): {
-  messages: Array<{ role: string; content: string }>;
-  mode: ModeId;
-} | null {
-  try {
-    const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-    const json = JSON.parse(new TextDecoder().decode(inflate(bytes)));
-    if (json?.messages && json?.mode && Object.keys(modes).includes(json.mode)) {
-      return json;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 const representativePrompts: Record<ModeId, string> = {
   bbc: "What's happening with the BBC licence fee right now?",
   justice: "I've received a county court judgment letter — what does it mean?",
@@ -97,16 +81,13 @@ export function HomePage({ model }: { model: AnsweringModel }) {
 function HomeContent({ search, model }: { search: string; model: AnsweringModel }) {
   const tourSteps = tourStepsFor(model);
   // Restore from ?c= permalink, once
-  const [shared] = useState(() => {
+  const [{ shared, isBrokenLink }] = useState(() => {
     const param = new URLSearchParams(search).get("c");
-    return param ? decodeConversation(param) : null;
+    const conversation = param ? decodeConversation(param) : null;
+    return { shared: conversation, isBrokenLink: Boolean(param) && !conversation };
   });
   const [sharedMessages] = useState(() =>
-    (shared?.messages ?? []).map((m, i) => ({
-      id: String(i),
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    }))
+    (shared?.messages ?? []).map((m, i) => ({ id: String(i), ...m }))
   );
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
@@ -132,6 +113,10 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
   // ─── Demo chat state (moved from /demo into the homepage) ────────────────
   /** The mode of the last question sent, or of the shared chat. Null in a new chat. */
   const [activeMode, setActiveMode] = useState<ModeId | null>(shared?.mode ?? null);
+  /** What the address opened, until the visitor starts a new chat */
+  const [openedLink, setOpenedLink] = useState<"shared" | "broken" | null>(
+    shared ? "shared" : isBrokenLink ? "broken" : null
+  );
   /** A suggested question put in the box but not sent yet */
   const [suggestion, setSuggestion] = useState<{ mode: ModeId; text: string } | null>(null);
   const [questionCount, setQuestionCount] = useState(
@@ -161,6 +146,23 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
       setQuestionCount((c) => c + 1);
     },
   });
+
+  const hasError = Boolean(error) && error !== clearedError;
+
+  /** What a link would hold: all of it, but not a question whose answer failed or broke off */
+  const shareable = useMemo(() => {
+    const end = hasError ? messages.findLastIndex((m) => m.role === "user") : messages.length;
+    return messages
+      .slice(0, end)
+      .filter((m): m is typeof m & SharedMessage => m.role === "user" || m.role === "assistant");
+  }, [messages, hasError]);
+  const hasAnswer = shareable.some((m) => m.role === "assistant" && m.content.trim());
+
+  const makeLink = () =>
+    conversationLink(window.location.origin, {
+      mode: activeMode ?? DEFAULT_MODE,
+      messages: shareable,
+    });
 
   const allToolInvocations: ToolInvocation[] = useMemo(
     () =>
@@ -200,6 +202,7 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     setActiveMode(null);
     setSuggestion(null);
     setClearedError(error);
+    setOpenedLink(null);
   };
 
   const handlePickExample = (mode: ModeId, text: string) => {
@@ -366,7 +369,7 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
                       messages={messages}
                       input={input}
                       isLoading={isLoading}
-                      hasError={Boolean(error) && error !== clearedError}
+                      hasError={hasError}
                       onRetry={() => reload()}
                       questionCount={questionCount}
                       onInputChange={handleInputChange}
@@ -394,6 +397,8 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
                       ]}
                       onPickExample={handlePickExample}
                       onNewChat={handleNewChat}
+                      openedLink={openedLink}
+                      makeLink={hasAnswer ? makeLink : undefined}
                     />
                     <p
                       role="status"
@@ -704,16 +709,27 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
               © {new Date().getFullYear()} Public AI. Research prototype by Public AI, not an official
               government or BBC service.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveStepIndex(0);
-                setIsTourOpen(true);
-              }}
-              className="text-sm font-semibold text-[#f0442c] hover:text-[#d33a24]"
-            >
-              Start the guided demo tour
-            </button>
+            <div className="flex shrink-0 flex-col items-start md:items-end">
+              {/* In a new tab, because leaving this page clears the conversation */}
+              <a
+                href="/privacy"
+                target="_blank"
+                className="inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-stone-800 underline underline-offset-4 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0442c]"
+              >
+                What happens to your question
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveStepIndex(0);
+                  setIsTourOpen(true);
+                }}
+                className="min-h-11 text-sm font-semibold text-[#f0442c] hover:text-[#d33a24]"
+              >
+                Start the guided demo tour
+              </button>
+            </div>
           </div>
         </footer>
       </main>
