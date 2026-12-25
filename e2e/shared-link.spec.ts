@@ -171,30 +171,62 @@ test("the copied link opens the same conversation and mode", async ({ page, cont
   await expect(copyButton(other)).toHaveCount(0);
 });
 
-test("a question whose answer broke off is left out of the link", async ({ page }) => {
+test("questions whose answers broke off are left out of the link, and so are their modes", async ({
+  page,
+}) => {
+  const broken = `0:"Half an ans"\n3:"An error occurred."\n`;
+  const whole = (text: string) =>
+    `0:${JSON.stringify(text)}\nd:{"finishReason":"stop","usage":{"promptTokens":1,"completionTokens":1}}\n`;
+  const answers = [whole("First answer"), broken, whole("Third answer"), broken, whole("Fourth answer")];
   await fakeClipboard(page);
   await page.route("**/api/chat", (route) =>
     route.fulfill({
       status: 200,
       headers: { "Content-Type": "text/plain; charset=utf-8", "X-Vercel-AI-Data-Stream": "v1" },
-      body: `0:"Half an ans"\n3:"An error occurred."\n`,
+      body: answers.shift(),
     })
   );
-  await page.goto(
-    sharedLink("justice", [
-      { role: "user", content: "First question" },
-      { role: "assistant", content: "First answer" },
-    ])
-  );
-  await acceptNotice(page);
-  await askQuestion(page, "Second question");
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await copyButton(page).click();
-  await expect(page.getByText("Link copied.")).toBeVisible();
+  const label = (on: Page) => on.locator("#chat-form").getByRole("status");
+  /** Copies the link, and checks what opens from it in a page of its own */
+  const checkLink = async (mode: string, texts: string[]) => {
+    await copyButton(page).click();
+    await expect(page.getByText("Link copied.")).toBeVisible();
+    const other = await page.context().newPage();
+    await other.goto(await copiedLink(page));
+    await expect(label(other)).toHaveText(`Answering: ${mode}`);
+    await expect(conversation(other).locator(".items-end, .items-start")).toHaveText(texts);
+    await other.close();
+  };
+  const tribunal = ["How do I appeal to a tribunal?", "First answer"];
+  const flats = ["How do I object to a planning application?", "Third answer"];
 
-  await page.goto(await copiedLink(page));
+  await page.goto("/");
+  await acceptNotice(page);
+  await askQuestion(page, tribunal[0]);
   await expect(conversation(page).getByText("First answer")).toBeVisible();
-  await expect(conversation(page).getByText("Second question")).toHaveCount(0);
+
+  // Fails, after moving the chat to another mode
+  await askQuestion(page, "What is the BBC news today?");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(label(page)).toHaveText("Answering: News Companion");
+  await checkLink("Justice Guide", tribunal);
+
+  // The half answer stays in the chat when the visitor asks something else
+  await askQuestion(page, flats[0]);
+  await expect(conversation(page).getByText("Third answer")).toBeVisible();
+  await expect(conversation(page).getByText("Half an ans")).toBeVisible();
+  await checkLink("Planning Assistant", [...tribunal, ...flats]);
+
+  // Answered on the second try
+  await askQuestion(page, "What is on the BBC news now?");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(conversation(page).getByText("Fourth answer")).toBeVisible();
+  await checkLink("News Companion", [
+    ...tribunal,
+    ...flats,
+    "What is on the BBC news now?",
+    "Fourth answer",
+  ]);
 });
 
 test("a conversation too long for a link says so and copies nothing", async ({ page }) => {

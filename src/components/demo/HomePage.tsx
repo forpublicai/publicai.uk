@@ -122,6 +122,14 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
   const [questionCount, setQuestionCount] = useState(
     () => sharedMessages.filter((m) => m.role === "user").length
   );
+  /** One for each question in the chat, in order: who was asked, and whether the answer is whole */
+  const [questions, setQuestions] = useState<{ mode: ModeId; isAnswered: boolean }[]>(() =>
+    shared
+      ? sharedMessages
+          .filter((m) => m.role === "user")
+          .map(() => ({ mode: shared.mode, isAnswered: true }))
+      : []
+  );
   /** The last error from a chat the visitor has since left, so it isn't shown in the new one */
   const [clearedError, setClearedError] = useState<Error | undefined>(undefined);
 
@@ -144,23 +152,33 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     keepLastMessageOnError: true,
     onFinish: () => {
       setQuestionCount((c) => c + 1);
+      // Not called when an answer fails or breaks off. "Try again" asks the last question again.
+      setQuestions((all) =>
+        all.map((q, i) => (i === all.length - 1 ? { ...q, isAnswered: true } : q))
+      );
     },
   });
 
   const hasError = Boolean(error) && error !== clearedError;
 
-  /** What a link would hold: all of it, but not a question whose answer failed or broke off */
+  /** What a link would hold: all of it, but no question whose answer failed or broke off */
   const shareable = useMemo(() => {
-    const end = hasError ? messages.findLastIndex((m) => m.role === "user") : messages.length;
-    return messages
-      .slice(0, end)
-      .filter((m): m is typeof m & SharedMessage => m.role === "user" || m.role === "assistant");
-  }, [messages, hasError]);
+    const kept: SharedMessage[] = [];
+    let asked = 0;
+    for (const { role, content } of messages) {
+      if (role === "user") asked += 1;
+      if ((role === "user" || role === "assistant") && questions[asked - 1]?.isAnswered) {
+        kept.push({ role, content });
+      }
+    }
+    return kept;
+  }, [messages, questions]);
   const hasAnswer = shareable.some((m) => m.role === "assistant" && m.content.trim());
 
   const makeLink = () =>
     conversationLink(window.location.origin, {
-      mode: activeMode ?? DEFAULT_MODE,
+      // A question left out of the link may have changed the active mode
+      mode: questions.findLast((q) => q.isAnswered)?.mode ?? DEFAULT_MODE,
       messages: shareable,
     });
 
@@ -191,6 +209,7 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     if (questionCount >= SESSION_LIMIT || !input.trim() || isLoading) return;
     setActiveMode(nextMode);
     setSuggestion(null);
+    setQuestions((all) => [...all, { mode: nextMode, isAnswered: false }]);
     handleSubmit(e, { body: { mode: nextMode } });
   };
 
@@ -199,6 +218,7 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
     setMessages([]);
     setInput("");
     setQuestionCount(0);
+    setQuestions([]);
     setActiveMode(null);
     setSuggestion(null);
     setClearedError(error);
