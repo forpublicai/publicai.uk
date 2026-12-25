@@ -2,8 +2,10 @@ import { deflate, Inflate } from "pako";
 import { CHAT_LIMITS } from "@/lib/chat-limits";
 import { modes, type ModeId } from "@/lib/modes";
 
-// A link to a conversation holds all of it, in `?c=`: JSON, deflated, then base64. Nothing is
-// stored on the server. Anyone can write such a link, so what one says is untrusted.
+// A link to a conversation holds all of it, after `#c=`: JSON, deflated, then base64. A browser
+// never sends what follows the `#`, so the host doesn't see it. Older links hold the same thing in
+// `?c=`, which the host does see, and must still open. Nothing is stored on the server. Anyone can
+// write such a link, so what one says is untrusted.
 
 export interface SharedMessage {
   role: "user" | "assistant";
@@ -15,7 +17,10 @@ export interface SharedConversation {
   messages: SharedMessage[];
 }
 
-/** The longest address that every server is asked to accept (RFC 9110, section 4.1) */
+/**
+ * The longest address that every server is asked to accept (RFC 9110, section 4.1). Servers no longer
+ * see the conversation, but a link still has to survive being pasted into other apps.
+ */
 const MAX_LINK_CHARS = 8_000;
 
 /** Stops a small link from unpacking into a page too big to draw */
@@ -53,6 +58,10 @@ function readMessage(value: unknown): SharedMessage | null {
   return { role, content };
 }
 
+/** The packed conversation in an address, new kind or old, or null if it holds none */
+export const packedInAddress = ({ search, hash }: { search: string; hash: string }) =>
+  new URLSearchParams(hash.slice(1)).get("c") || new URLSearchParams(search).get("c") || null;
+
 /** The conversation in a link's `c`, or null if any part of it is not as this site writes it. */
 export function decodeConversation(encoded: string): SharedConversation | null {
   try {
@@ -79,6 +88,6 @@ export function conversationLink(
     .filter(({ content }) => content.trim())
     .map(({ role, content }) => ({ role, content }));
   const encoded = toBase64Url(deflate(JSON.stringify({ mode, messages: said }), { level: 9 }));
-  const link = `${origin}/?c=${encoded}`;
+  const link = `${origin}/#c=${encoded}`;
   return link.length <= MAX_LINK_CHARS && decodeConversation(encoded) ? link : null;
 }

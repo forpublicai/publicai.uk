@@ -1,13 +1,17 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { deflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
 const NOTICE = "Research demo";
 type Turn = { role: "user" | "assistant"; content: string };
 
-/** The format the page reads from `?c=`: JSON, deflated, then base64 */
+/** An older link, with the conversation in `?c=`: JSON, deflated, then base64 */
 const packedLink = (value: unknown) =>
   `/?c=${encodeURIComponent(deflateSync(JSON.stringify(value)).toString("base64"))}`;
 const sharedLink = (mode: string, messages: Turn[]) => packedLink({ mode, messages });
+/** The same as a link made now, with the conversation after the `#` */
+const newKind = (link: string) => link.replace("/?c=", "/#c=");
 
 const conversation = (page: Page) => page.getByLabel("Conversation");
 const input = (page: Page) => page.getByRole("textbox", { name: "Ask a question" });
@@ -153,7 +157,7 @@ test("the copied link opens the same conversation and mode", async ({ page, cont
   await copyButton(page).click();
   await expect(page.getByText("Link copied.")).toBeVisible();
   const link = await copiedLink(page);
-  expect(link).toMatch(/^http:\/\/localhost:3000\/\?c=[\w-]+$/);
+  expect(link).toMatch(/^http:\/\/localhost:3000\/#c=[\w-]+$/);
 
   const other = await context.newPage();
   const sent = await fakeChat(other, "Within 21 days.");
@@ -253,7 +257,7 @@ test("when copying is refused, the link is shown to copy by hand", async ({ page
   await acceptNotice(page);
   await askQuestion(page, "What is on the news?");
   await copyButton(page).click();
-  await expect(page.getByLabel("Copy the link from here")).toHaveValue(/\/\?c=[\w-]+$/);
+  await expect(page.getByLabel("Copy the link from here")).toHaveValue(/\/#c=[\w-]+$/);
   await expect(page.getByText("Link copied.")).toHaveCount(0);
 });
 
@@ -282,8 +286,14 @@ test("damaged and hand-made links open an empty chat that says so", async ({ pag
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await acceptNotice(page);
-  for (const [what, link] of Object.entries(brokenLinks)) {
+  const both = Object.entries(brokenLinks).flatMap(([what, link]) => [
+    [`${what}, in an older link`, link],
+    [`${what}, in a new link`, newKind(link)],
+  ]);
+  for (const [what, link] of both) {
     await test.step(what, async () => {
+      // Two new links in a row would only change the part after the `#`
+      await page.goto("/privacy");
       await page.goto(link);
       await expect(page.getByText(BROKEN)).toBeVisible();
       await expect(page.getByRole("heading", { name: "Welcome to Public AI" })).toBeVisible();
@@ -304,4 +314,194 @@ test("the footer links to the privacy page, and the conversation stays open", as
     privacy.getByRole("heading", { level: 1, name: "What happens to your question" })
   ).toBeVisible();
   await expect(page).toHaveURL("/");
+});
+
+const tribunal: Turn[] = [
+  { role: "user", content: "How do I appeal to a tribunal?" },
+  { role: "assistant", content: "Use the form on GOV.UK." },
+];
+const flats: Turn[] = [
+  { role: "user", content: "How do I object to flats?" },
+  { role: "assistant", content: "Write to the council." },
+];
+const answeredBy = (page: Page) => page.locator("#chat-form").getByRole("status");
+const welcome = (page: Page) => page.getByRole("heading", { name: "Welcome to Public AI" });
+
+async function expectChat(page: Page, turns: Turn[], label: string) {
+  await expect(conversation(page).locator(".items-end, .items-start")).toHaveText(
+    turns.map((t) => t.content)
+  );
+  await expect(answeredBy(page)).toHaveText(`Answering: ${label}`);
+}
+
+/** Goes to an address the way the site's own links do, without loading a new page */
+const followSiteLink = (page: Page, link: string) =>
+  page.evaluate((to) => {
+    const { next } = window as unknown as { next: { router: { push(to: string): void } } };
+    next.router.push(to);
+  }, link);
+
+/** Goes to an address after a `#`, as pasting a new link over the open page does */
+const changeHash = (page: Page, link: string) =>
+  page.evaluate((to) => {
+    window.location.hash = to.slice(to.indexOf("#"));
+  }, link);
+
+for (const [kind, link] of [
+  ["new", newKind(sharedLink("justice", tribunal))],
+  ["older", sharedLink("justice", tribunal)],
+]) {
+  test(`a link of the ${kind} kind opens from another page of the site`, async ({ page }) => {
+    await page.goto("/");
+    await acceptNotice(page);
+    await page.goto("/privacy");
+    await page.evaluate(() => (document.documentElement.dataset.samePage = "yes"));
+    await followSiteLink(page, link);
+    await expectChat(page, tribunal, "Justice Guide");
+    await expect(page.getByText(SHARED)).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-same-page", "yes");
+
+    await page.goBack();
+    await expect(page).toHaveURL("/privacy");
+    await page.goForward();
+    await expectChat(page, tribunal, "Justice Guide");
+  });
+
+  test(`back and forward between an empty chat and a link of the ${kind} kind`, async ({ page }) => {
+    await page.goto("/");
+    await acceptNotice(page);
+    await followSiteLink(page, "/privacy");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What happens to your question");
+    await followSiteLink(page, "/");
+    await expect(page).toHaveURL("/");
+    await expect(welcome(page)).toBeVisible();
+    await page.goto(link);
+    await expectChat(page, tribunal, "Justice Guide");
+    await page.goBack();
+    await expect(welcome(page)).toBeVisible();
+    await expect(page.getByText(SHARED)).toHaveCount(0);
+    await page.goForward();
+    await expectChat(page, tribunal, "Justice Guide");
+  });
+}
+
+test("a new link pasted over an open chat replaces it, and back and forward follow", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await acceptNotice(page);
+  await changeHash(page, newKind(sharedLink("justice", tribunal)));
+  await expectChat(page, tribunal, "Justice Guide");
+  await changeHash(page, newKind(sharedLink("planning", flats)));
+  await expectChat(page, flats, "Planning Assistant");
+  await page.goBack();
+  await expectChat(page, tribunal, "Justice Guide");
+  await page.goBack();
+  await expect(welcome(page)).toBeVisible();
+  await expect(answeredBy(page)).not.toContainText("Answering");
+  await page.goForward();
+  await expectChat(page, tribunal, "Justice Guide");
+});
+
+test("moving around the page keeps the chat, and reloading keeps a shared one", async ({ page }) => {
+  await fakeChat(page, "Within 21 days.");
+  const moveTo = async (part: string) => {
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("link", { name: part, exact: true }).click();
+    await expect(page.locator(`#${part.toLowerCase()}`)).toBeInViewport();
+  };
+  await page.goto("/");
+  await acceptNotice(page);
+  await askQuestion(page, "How long do I have?");
+  await expect(conversation(page).getByText("Within 21 days.")).toBeVisible();
+  await moveTo("Trust");
+  await expect(page).toHaveURL("/#trust");
+  await expect(conversation(page).getByText("Within 21 days.")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(conversation(page).getByText("Within 21 days.")).toBeVisible();
+
+  await changeHash(page, newKind(sharedLink("justice", tribunal)));
+  await expectChat(page, tribunal, "Justice Guide");
+  await moveTo("Technology");
+  await expect(page).toHaveURL(/\/#c=/);
+  await expectChat(page, tribunal, "Justice Guide");
+  await page.reload();
+  await expectChat(page, tribunal, "Justice Guide");
+});
+
+/** Stands between the browser and the site, and keeps everything the site is sent */
+async function recordingSite(target: string) {
+  const received: string[] = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks);
+      received.push(`${req.method} ${req.url}\n${req.rawHeaders.join("\n")}\n${body}`);
+      const { hostname, port } = new URL(target);
+      const onward = http.request(
+        { hostname, port, path: req.url, method: req.method, headers: req.headers },
+        (answer) => {
+          res.writeHead(answer.statusCode ?? 502, answer.headers);
+          answer.pipe(res);
+        }
+      );
+      onward.on("error", () => res.destroy());
+      onward.end(body);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "localhost", resolve));
+  return {
+    origin: `http://localhost:${(server.address() as AddressInfo).port}`,
+    received,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+test("opening a new link sends the host none of the conversation", async ({ page, baseURL }) => {
+  const site = await recordingSite(baseURL!);
+  try {
+    const old = sharedLink("justice", tribunal);
+    const link = newKind(old);
+    const packed = decodeURIComponent(old.slice("/?c=".length));
+    /** The conversation in any form it could travel in, short enough to catch part of one */
+    const traces = [
+      packed.slice(0, 24),
+      encodeURIComponent(packed).slice(0, 24),
+      ...tribunal.flatMap((t) => [t.content, encodeURIComponent(t.content)]),
+    ];
+    const leaks = () => site.received.filter((sent) => traces.some((trace) => sent.includes(trace)));
+
+    await page.goto(site.origin);
+    await acceptNotice(page);
+    await page.goto(`${site.origin}/privacy`);
+    site.received.length = 0;
+
+    // Loaded fresh, reloaded, then left and opened again by the site's own links
+    await page.goto(site.origin + link);
+    await expectChat(page, tribunal, "Justice Guide");
+    await page.reload();
+    await expectChat(page, tribunal, "Justice Guide");
+    await followSiteLink(page, "/privacy");
+    await expect(page).toHaveURL(`${site.origin}/privacy`);
+    await followSiteLink(page, link);
+    await expectChat(page, tribunal, "Justice Guide");
+    await page.waitForLoadState("networkidle");
+    expect(site.received.length).toBeGreaterThan(3);
+    expect(leaks()).toEqual([]);
+
+    // The older kind does send it, as the privacy page says, which also shows that this test can tell
+    await page.goto(site.origin + old);
+    await expectChat(page, tribunal, "Justice Guide");
+    await page.waitForLoadState("networkidle");
+    const sent = leaks();
+    expect(sent.some((request) => request.startsWith("GET /?c="))).toBe(true);
+    expect(sent.some((request) => !request.startsWith("GET /?c="))).toBe(true);
+  } finally {
+    site.close();
+  }
 });
