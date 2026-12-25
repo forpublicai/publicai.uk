@@ -14,8 +14,9 @@ import {
 // These call the search functions directly with saved sample answers. Nothing reaches the network.
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
-// The GOV.UK pages and the law (govuk-page-*, legislation-contents, legislation-section) were written
-// by hand in the shape of the real ones, with short, partly made-up texts.
+// Of the pages, govuk-page-claim and those named legislation-named-*, -order-* and -partly-repealed are cut
+// down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
   query: string;
@@ -614,6 +615,11 @@ test.describe("passages", () => {
       // Without the year it could be any of several.
       ["Housing Act section 21", []],
       ["section 21", []],
+      // Another kind of provision, which may be in a schedule.
+      ["Housing Act 1988 article 21", []],
+      ["Housing Act 1988 reg 21", []],
+      ["Housing Act 1988 rule 21", []],
+      ["article 21 eviction notice", []],
       ["section 21 eviction notice", ["Housing Act 1988"]],
       ["section 21 parking permit", []],
     ] as const) {
@@ -626,11 +632,130 @@ test.describe("passages", () => {
     test("says why the other laws have none, without opening them", async () => {
       answerWith(answers);
       const { results } = await search(legislationSearch, "Housing Act 1988 section 21");
-      expect(results[1].passage).toBe(
+      expect(results[0].passage).toBe(
         "21. Recovery of possession on expiry of shorthold tenancy\nThe landlord has given not less than two months’ notice."
       );
-      expect(results[0].noPassage).toBe("The search asks for a section of another law.");
+      expect(results[1].noPassage).toBe("The search asks for a section of another law.");
       expect(asked.filter((url) => url.endsWith("data.xml"))).toHaveLength(2);
+    });
+  });
+
+  test.describe("real pages", () => {
+    const empty = sample("legislation-empty.xml");
+    // The site gives a law only when every word asked for is in its title.
+    const housingAct = {
+      "data.feed?title=Housing%20Act%201988&": sample("legislation-named.xml"),
+      "data.feed?title=housing%20act%201988&": sample("legislation-named.xml"),
+      "data.feed": empty,
+      "/ukpga/1988/50/contents/data.xml": sample("legislation-named-contents.xml"),
+      "/ukpga/1988/50/section/21/data.xml": sample("legislation-named-section.xml"),
+    };
+    const order = {
+      "data.feed?title=": sample("legislation-orders.xml"),
+      "data.feed": empty,
+      "/uksi/1988/2155/contents/data.xml": sample("legislation-order-contents.xml"),
+      "/uksi/1988/2155/article/1/made/data.xml": sample("legislation-order-article.xml"),
+    };
+
+    for (const query of [
+      "Housing Act 1988 section 21",
+      "Housing Act, 1988 section 21",
+      "Housing Act (1988) section 21",
+      "Housing Act of 1988, s.21(1)(b)",
+      "section 21 of the Housing Act 1988",
+      "What does section 21 of the Housing Act 1988 say?",
+      "section 21 eviction Housing Act 1988",
+      "housing act 1988 sections 21 and 8",
+    ]) {
+      test(`finds the Act first, with its section: ${query}`, async () => {
+        answerWith(housingAct);
+        const { results } = await search(legislationSearch, query);
+        expect(searches().join()).not.toMatch(/section|s\.|21/);
+        expect(results.map((r) => r.title.slice(0, 25))).toEqual([
+          "Housing Act 1988",
+          "Housing (Scotland) Act 19",
+          "The Housing Act 1988 (Ass",
+        ]);
+        // The site still shows the words of this section, which no longer holds for most tenancies.
+        expect(results[0].passage).toMatch(
+          /^Repealed for at least some cases, and may still apply to others: 21\. Recovery of possession on expiry[^]*not less than two months’ notice/
+        );
+        expect(results.slice(1).map((r) => r.noPassage)).toEqual(
+          Array(2).fill("The search asks for a section of another law.")
+        );
+      });
+    }
+
+    test("a section that still stands is not called repealed, only its repealed words are", async () => {
+      answerWith({ ...housingAct, "/ukpga/1988/50/section/5/data.xml": sample("legislation-partly-repealed.xml") });
+      const { passage } = (await search(legislationSearch, "Housing Act 1988 section 5")).results[0];
+      const [heading, first, ...rest] = passage!.split("\n");
+      expect(heading).toBe("Parts shown as [repealed: …] may still apply to some cases: 5. Security of tenure.");
+      expect(first).toMatch(/^\(1\) An assured tenancy cannot be brought to an end by the landlord except by—$/);
+      expect(rest.join("\n")).toContain("under section 7 [repealed: or 21] and");
+      expect(passage).not.toMatch(/\]\[|\[repealed: \.*\]/);
+    });
+
+    test("finds the Landlord and Tenant Act 1985 by its section", async () => {
+      answerWith({
+        "data.feed?title=Landlord%20and%20Tenant%20Act%201985&": sample("legislation-single.xml"),
+        "data.feed": sample("legislation-text.xml"),
+        [CONTENTS]: sample("legislation-contents.xml"),
+        [SECTION]: sample("legislation-section.xml"),
+      });
+      for (const query of ["Landlord and Tenant Act 1985 section 11", "s 11 Landlord & Tenant Act, 1985"]) {
+        const { results } = await search(legislationSearch, query);
+        expect(results[0].title).toBe("Landlord and Tenant Act 1985");
+        expect(results[0].passage).toMatch(/^11\. Repairing obligations in short leases/);
+      }
+    });
+
+    test("a law whose year is set apart is still told from others", async () => {
+      answerWith({ ...housingAct, "data.feed": sample("legislation-named.xml") });
+      for (const query of ["Housing Act, 2004 section 21", "Housing Act (2004) section 21", "Housing Act (Northern Ireland) 1983 section 21"]) {
+        const { results } = await search(legislationSearch, query);
+        expect(results.map((r) => r.passage)).toEqual(Array(3).fill(undefined));
+      }
+      const { results } = await search(legislationSearch, "Housing Act (1988)");
+      expect(results[0].noPassage).toContain("gives the name of this law");
+    });
+
+    test("a law whose name is only part of the one asked for is another law", async () => {
+      const titles = ["Energy Act 2008", "Planning and Energy Act 2008"];
+      const entries = titles.map((t, i) => `<entry><title>${t}</title><link href="http://www.legislation.gov.uk/ukpga/2008/${i}"/></entry>`);
+      answerWith({ "data.feed": () => new Response(`<feed>${entries.join("")}</feed>`) });
+      const { results } = await search(legislationSearch, "Planning and Energy Act 2008 section 1");
+      expect(results.map((r) => r.title)).toEqual(titles.reverse());
+      expect(results[1].noPassage).toBe("The search asks for a section of another law.");
+    });
+
+    test("never gives the article with only the law's name, unless asked for it", async () => {
+      answerWith(order);
+      const [plain] = (await search(legislationSearch, "landlord repairing obligations 1988 specified")).results;
+      expect(plain.passage ?? "").not.toContain("may be cited as");
+      expect(asked.some((url) => url.includes("/article/1/"))).toBe(false);
+      for (const query of [
+        "when did the landlord repairing order come into force",
+        "Landlord’s Repairing Obligations (Specified Rent) (Scotland) (No. 2) Order 1988 article 1",
+      ]) {
+        const [result] = (await search(legislationSearch, query)).results;
+        expect(result.passage, query).toContain("This Order may be cited as");
+      }
+    });
+
+    test("nor a section headed as one", async () => {
+      answerWith({ ...housingAct, "data.feed": sample("legislation-named.xml"), "/section/141/data.xml": sample("legislation-named-section.xml") });
+      expect((await search(legislationSearch, "short title extent")).results[0].passage).toMatch(/^[^]*141\. Short title/);
+      expect((await search(legislationSearch, "title extent")).results[0].noPassage).toContain("No part of this page fits");
+    });
+
+    test("small claims court fees gives the Fees part of the GOV.UK page", async () => {
+      answerWith({ ...govUk, [GUIDE]: sample("govuk-page-claim.json") });
+      const { results } = await search(govGuidanceSearch, "small claims court fees");
+      expect(results[0].passage).toMatch(/^Fees\nYou must pay a fee when you make your claim/);
+      expect(results[0].passage).toContain("Up to £300 | £35");
+      const mediation = await search(govGuidanceSearch, "small claims mediation");
+      expect(mediation.results[0].passage).toMatch(/^Resolve your claim through mediation/);
     });
   });
 
