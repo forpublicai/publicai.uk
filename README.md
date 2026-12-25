@@ -32,10 +32,17 @@ Environment variables choose the model that answers questions. With none of the 
 | `CHAT_RUN_BY` | Optional. Who visitors are told runs the model. `Anthropic` if left out, or nobody if `CHAT_BASE_URL` is set | Recommended. Who visitors are told runs the model. Nobody is named if left out |
 | `ANTHROPIC_API_KEY` | Required | Not used |
 | `CHAT_API_KEY` | Not used | Required. Any text if the server doesn't check keys |
+| `CHAT_SEARCH_FIRST` | Optional. The modes that search before asking the model, such as `bbc` or `bbc,justice`. None if left out | The same |
 
 The home page names the model from these settings, and never shows the address or a key. When you change the model, change `CHAT_MODEL_NAME` and `CHAT_RUN_BY` with it.
 
-`openai-compatible` works with a server that streams OpenAI's chat completions format. The model has to support tool calls, because every answer starts with a search.
+`openai-compatible` works with a server that streams OpenAI's chat completions format. The model has to support tool calls, except in modes that search first.
+
+### Search first
+
+Normally the model decides what to search for. Some open models often skip the search and answer from memory. In a mode named in `CHAT_SEARCH_FIRST`, the site runs all of that mode's searches itself and gives the model the results, with no tools to call. If the searches find nothing or fail, the visitor is told so and the model isn't asked. The modes are `bbc` (news), `justice` and `planning`.
+
+Start with the news mode alone: `CHAT_SEARCH_FIRST=bbc`. In tests with sources handed to it, Apertus 1.5 70B gave wrong time limits in the justice and planning modes when a result was only close to the question. This setting doesn't hide those modes, and a mode it doesn't name still lets the model choose. So don't offer justice or planning to the public with that model until they have been tested again.
 
 For local work, put them in `.env.local`, which git ignores:
 

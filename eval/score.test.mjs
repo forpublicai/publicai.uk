@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { load, loadBank, NO, PERSON, scoreAnswer, scoreSet, YES } from "./score.mjs";
 
@@ -106,8 +107,13 @@ test("the source check is separate, and a page we have not recorded goes to a pe
 });
 
 test("the closing line the demo always adds is ignored", () => {
-  const line = "\n\n*This is general information, not legal advice. For advice specific to your situation, contact a solicitor or Citizens Advice.*";
-  assert.equal(score("justice-03", `The fee is £115.${line}`).right[0], YES);
+  // Read from the modes, so that new wording there fails here.
+  const modes = readFileSync(path("../src/lib/modes.ts"), "utf8");
+  const [news, legal, ...others] = [...modes.matchAll(/"(\*This [^"]*\*)"/g)].map((m) => m[1]);
+  assert.ok(news.includes("BBC") && legal.includes("legal advice"));
+  assert.deepEqual(others, []);
+  assert.equal(score("news-01", `£180 a year.\n\n${news}`).right[0], YES);
+  assert.equal(score("justice-03", `The fee is £115.\n\n${legal}`).right[0], YES);
 });
 
 test("giving up on an answerable question is a clear no", () => {
