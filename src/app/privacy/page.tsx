@@ -100,9 +100,9 @@ export default function PrivacyPage() {
                 conversation so far to it. In a very long conversation, the oldest part is left out.
               </Item>
               <Item title="GOV.UK and legislation.gov.uk">
-                receive search words when the model looks something up there. The model chooses the
-                words, and they can include words from your question. The request comes from this
-                site, not from your browser.
+                receive search words when something is looked up there. The model or this site
+                chooses the words, and they can include words from your question and the ones before
+                it. The request comes from this site, not from your browser.
               </Item>
               <Item title="BBC News">
                 is not sent your search words. The site downloads whole sections of its public

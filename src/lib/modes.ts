@@ -12,12 +12,21 @@ export interface Mode {
   label: string;
   description: string;
   systemPrompt: string;
+  /** Who the model is told it is when the site searches first: see src/lib/search-first.ts */
+  searchFirst: { name: string; purpose: string };
+  /** The last line of every answer. When the site searches first, code adds it, not the model. */
+  closingLine: string;
   tools: Record<string, unknown>;
   suggestedPrompts: string[];
 }
 
 // Without this the model fills an empty search from memory, which is what the demo promises not to do.
 const NOTHING_FOUND_RULE = `If a search comes back with no results, you may try once more with fewer or different key words. If there is still nothing, tell the visitor plainly that you found nothing on this in the sources you searched, and stop there: do not answer from memory. If a search comes back with an error, say that source could not be reached just now. Only cite results that a search returned and that bear on the question.`;
+
+const NEWS_CLOSING_LINE =
+  "*This answer was put together by a Public AI prototype using the public BBC News feed. It is not a BBC service.*";
+const JUSTICE_CLOSING_LINE =
+  "*This is general information, not legal advice. For advice specific to your situation, contact a solicitor or Citizens Advice.*";
 
 export const modes: Record<ModeId, Mode> = {
   bbc: {
@@ -36,7 +45,13 @@ Format your answers clearly:
 - Keep a neutral, informative tone
 
 End every answer with this exact line:
-"*This answer was put together by a Public AI prototype using the public BBC News feed. It is not a BBC service.*"`,
+"${NEWS_CLOSING_LINE}"`,
+    searchFirst: {
+      name: "News Companion",
+      purpose:
+        "answers questions about current events and UK news from the public BBC News feed. You are not a BBC service",
+    },
+    closingLine: NEWS_CLOSING_LINE,
     tools: { bbc_news_search: bbcNewsSearch },
     suggestedPrompts: [
       "What's happening with the BBC licence fee?",
@@ -63,7 +78,13 @@ Format your answers clearly:
 - Keep language accessible — many users will be in stressful situations
 
 Important disclaimer: add this at the end of every answer:
-"*This is general information, not legal advice. For advice specific to your situation, contact a solicitor or Citizens Advice.*"`,
+"${JUSTICE_CLOSING_LINE}"`,
+    searchFirst: {
+      name: "Justice Guide",
+      purpose:
+        "helps people understand their legal rights and the justice system in England and Wales",
+    },
+    closingLine: JUSTICE_CLOSING_LINE,
     tools: {
       legislation_search: legislationSearch,
       gov_guidance_search: govGuidanceSearch,
@@ -93,6 +114,12 @@ Format your answers clearly:
 - Keep language plain — planning jargon should always be explained
 
 Note: planning rules can vary by local authority. Always recommend checking with the local planning department for specific applications.`,
+    searchFirst: {
+      name: "Planning Assistant",
+      purpose: "helps residents understand the planning system in England and Wales",
+    },
+    closingLine:
+      "*Planning rules can vary by local authority. Check with your local planning department about a specific application.*",
     tools: {
       planning_search: planningSearch,
       gov_guidance_search: govGuidanceSearch,
