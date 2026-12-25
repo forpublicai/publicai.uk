@@ -6,7 +6,7 @@ import { useChat } from "ai/react";
 import { type ToolInvocation } from "ai";
 import { inflate } from "pako";
 import { ChatPanel } from "@/components/demo/ChatPanel";
-import { InChatPane, type ExtraChatAgent } from "@/components/demo/InChatPane";
+import { InChatPane } from "@/components/demo/InChatPane";
 import { modes, type ModeId } from "@/lib/modes";
 
 type TourStepId = "hero" | "bbc" | "justice" | "planning" | "trust" | "technology";
@@ -16,13 +16,13 @@ const tourSteps: { id: TourStepId; title: string; body: string }[] = [
     id: "hero",
     title: "Public AI demo, for the UK public",
     body:
-      "This demo shows what a UK sovereign public AI could feel like: a companion to the BBC, courts and local councils — with transparent tool calls, not a generic chatbot.",
+      "This is a prototype by Public AI. It shows what a UK sovereign public AI could feel like: help with the news, the courts and local planning, showing which public sources it checks.",
   },
   {
     id: "bbc",
-    title: "BBC companion: news + context",
+    title: "News companion: news + context",
     body:
-      "Here we show how BBC news, archives and programmes are used via structured tool calls, so answers are grounded and attributed — not scraped or built on opaque training from copyrighted content.",
+      "Here the prototype looks up stories in BBC News's public feed through a structured tool call, so answers can point back to the original articles. It is not a BBC service.",
   },
   {
     id: "justice",
@@ -34,19 +34,19 @@ const tourSteps: { id: TourStepId; title: string; body: string }[] = [
     id: "planning",
     title: "Planning assistant: clarity for residents",
     body:
-      "Planning is high-volume and politically salient. This demo shows a bounded assistant that explains proposals, timelines and options using official planning guidance.",
+      "Planning is high-volume and politically salient. This demo shows a bounded assistant that explains the process, timelines and options using GOV.UK guidance. It cannot look up individual applications.",
   },
   {
     id: "trust",
-    title: "Trust: provenance + governance",
+    title: "Trust: how answers are sourced",
     body:
-      "This is where the demo becomes credible for partners and regulators: structured tool calls, visible provenance, and a ‘public AI’ stance.",
+      "The prototype can look things up in three public sources: the BBC News feed, GOV.UK and legislation.gov.uk. The panel beside the chat shows which ones were checked. The model writes the answer and can still get things wrong, so check the original.",
   },
   {
     id: "technology",
-    title: "Technology: DeepMind partnership",
+    title: "Technology: the model behind it",
     body:
-      "Finally, we name the model partner: a large language model supplied in partnership with Google DeepMind, with institutional control and governance layered on top.",
+      "Finally, we name the model. Answers are written by a Claude model, called through Anthropic's API, using what the tools find in public UK sources.",
   },
 ];
 
@@ -139,82 +139,10 @@ const representativePrompts: Record<ModeId, string> = {
   planning: "There's a planning application for flats on my street — how do I object?",
 };
 
-const ORG_DIRECTORY: ExtraChatAgent[] = [
-  { id: "hmrc", label: "HMRC", kind: "org", source: "directory" },
-  { id: "dvla", label: "DVLA", kind: "org", source: "directory" },
-  { id: "nhs-england", label: "NHS England", kind: "org", source: "directory" },
-  { id: "nhs-111", label: "NHS 111", kind: "org", source: "directory", phone: "tel:111" },
-  { id: "ofcom", label: "Ofcom", kind: "org", source: "directory" },
-  { id: "ofgem", label: "Ofgem", kind: "org", source: "directory" },
-  { id: "dwp", label: "DWP", kind: "org", source: "directory" },
-  { id: "home-office", label: "Home Office", kind: "org", source: "directory" },
-  { id: "companies-house", label: "Companies House", kind: "org", source: "directory" },
-  { id: "land-registry", label: "HM Land Registry", kind: "org", source: "directory" },
-  { id: "environment-agency", label: "Environment Agency", kind: "org", source: "directory" },
-  { id: "food-standards", label: "Food Standards Agency", kind: "org", source: "directory" },
-  { id: "citizens-advice", label: "Citizens Advice", kind: "org", source: "directory" },
-  { id: "age-uk", label: "Age UK", kind: "org", source: "directory" },
-  { id: "shelter", label: "Shelter", kind: "org", source: "directory" },
-  { id: "mind", label: "Mind", kind: "org", source: "directory" },
-  { id: "scope", label: "Scope", kind: "org", source: "directory" },
-  { id: "rnib", label: "RNIB", kind: "org", source: "directory" },
-  { id: "macmillan", label: "Macmillan Cancer Support", kind: "org", source: "directory" },
-  { id: "barnardos", label: "Barnardo's", kind: "org", source: "directory" },
-  { id: "nspcc", label: "NSPCC", kind: "org", source: "directory" },
-  { id: "british-red-cross", label: "British Red Cross", kind: "org", source: "directory" },
-  { id: "national-trust", label: "National Trust", kind: "org", source: "directory" },
-  { id: "which", label: "Which?", kind: "org", source: "directory" },
-  { id: "sainsburys", label: "Sainsbury's", kind: "org", source: "directory" },
-  { id: "waitrose", label: "Waitrose", kind: "org", source: "directory" },
-  { id: "tesco", label: "Tesco", kind: "org", source: "directory" },
-  { id: "asda", label: "Asda", kind: "org", source: "directory" },
-  { id: "morrisons", label: "Morrisons", kind: "org", source: "directory" },
-  { id: "marks-spencer", label: "Marks & Spencer", kind: "org", source: "directory" },
-  { id: "boots", label: "Boots", kind: "org", source: "directory" },
-  { id: "john-lewis", label: "John Lewis", kind: "org", source: "directory" },
-  { id: "coop", label: "Co-op", kind: "org", source: "directory" },
-  { id: "ocado", label: "Ocado", kind: "org", source: "directory" },
-  { id: "aldi", label: "Aldi UK", kind: "org", source: "directory" },
-  { id: "lidl", label: "Lidl GB", kind: "org", source: "directory" },
-  { id: "nationwide", label: "Nationwide", kind: "org", source: "directory" },
-  { id: "barclays", label: "Barclays", kind: "org", source: "directory" },
-  { id: "lloyds", label: "Lloyds Bank", kind: "org", source: "directory" },
-  { id: "natwest", label: "NatWest", kind: "org", source: "directory" },
-  { id: "halifax", label: "Halifax", kind: "org", source: "directory" },
-  { id: "monzo", label: "Monzo", kind: "org", source: "directory" },
-  { id: "starling", label: "Starling Bank", kind: "org", source: "directory" },
-  { id: "vodafone", label: "Vodafone UK", kind: "org", source: "directory" },
-  { id: "ee", label: "EE", kind: "org", source: "directory" },
-  { id: "o2", label: "O2", kind: "org", source: "directory" },
-  { id: "three", label: "Three UK", kind: "org", source: "directory" },
-  { id: "openreach", label: "Openreach", kind: "org", source: "directory" },
-  { id: "thames-water", label: "Thames Water", kind: "org", source: "directory" },
-  { id: "octopus-energy", label: "Octopus Energy", kind: "org", source: "directory" },
-];
-
-const PEOPLE_DIRECTORY: ExtraChatAgent[] = [
-  { id: "person-anna", label: "Anna Patel", kind: "person", source: "directory" },
-  { id: "person-james", label: "James Taylor", kind: "person", source: "directory" },
-  { id: "person-rachel", label: "Rachel Khan", kind: "person", source: "directory" },
-  { id: "person-tom", label: "Tom Williams", kind: "person", source: "directory" },
-  { id: "person-hannah", label: "Hannah Lewis", kind: "person", source: "directory" },
-  { id: "person-david", label: "David Morgan", kind: "person", source: "directory" },
-];
-
-const SIGNAL_CONTACTS: ExtraChatAgent[] = [
-  { id: "sig-olivia", label: "Olivia Evans", kind: "person", source: "signal", phone: "tel:+447700900111" },
-  { id: "sig-liam", label: "Liam Ahmed", kind: "person", source: "signal", phone: "tel:+447700900112" },
-  { id: "sig-grace", label: "Grace Thompson", kind: "person", source: "signal", phone: "tel:+447700900113" },
-  { id: "sig-noah", label: "Noah Singh", kind: "person", source: "signal", phone: "tel:+447700900114" },
-  { id: "sig-emily", label: "Emily Jones", kind: "person", source: "signal", phone: "tel:+447700900115" },
-  { id: "sig-arthur", label: "Arthur Green", kind: "person", source: "signal", phone: "tel:+447700900116" },
-];
-
 export default function Home() {
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const activeStep = tourSteps[activeStepIndex];
 
   const nextStep = () => {
@@ -241,8 +169,8 @@ export default function Home() {
   >(undefined);
   const [restoredMode, setRestoredMode] = useState<ModeId | undefined>(undefined);
   const [isRestoringFromUrl, setIsRestoringFromUrl] = useState(true);
-  const [chatSessionId, setChatSessionId] = useState(0);
-  const [extraAgents, setExtraAgents] = useState<ExtraChatAgent[]>([]);
+  /** The last error from a chat the visitor has since left, so it isn't shown in the new one */
+  const [clearedError, setClearedError] = useState<Error | undefined>(undefined);
 
   // Restore from ?c= permalink on mount
   useEffect(() => {
@@ -273,10 +201,15 @@ export default function Home() {
     handleSubmit,
     isLoading,
     setMessages,
+    error,
+    reload,
+    stop,
   } = useChat({
     api: "/api/chat",
     body: { mode: activeMode },
     initialMessages: restoredMessages ?? [],
+    // Without this a failed question disappears from the chat
+    keepLastMessageOnError: true,
     onFinish: () => {
       setQuestionCount((c) => c + 1);
     },
@@ -309,27 +242,11 @@ export default function Home() {
   }, [predictedMode, hasAsked, activeMode]);
 
   const handleNewChat = () => {
+    stop();
     setMessages([]);
     setInput("");
     setQuestionCount(0);
-    setChatSessionId((c) => c + 1);
-    setExtraAgents([]);
-  };
-
-  const handleModeButton = (mode: ModeId) => {
-    setActiveMode(mode);
-    setMessages([]);
-    setInput("");
-    setQuestionCount(0);
-    setChatSessionId((c) => c + 1);
-    setExtraAgents([]);
-
-    setTimeout(() => {
-      const el = document.querySelector(
-        'textarea[aria-label="Ask a question"]'
-      ) as HTMLTextAreaElement | null;
-      el?.focus();
-    }, 0);
+    setClearedError(error);
   };
 
   const handlePickExample = (mode: ModeId, text: string) => {
@@ -342,29 +259,11 @@ export default function Home() {
     }, 0);
   };
 
-  const handleAddAgents = (agentsToAdd: ExtraChatAgent[]) => {
-    if (agentsToAdd.length === 0) return;
-    setExtraAgents((prev) => {
-      const known = new Set(prev.map((a) => a.id));
-      const additions = agentsToAdd.filter((a) => !known.has(a.id));
-      return [...prev, ...additions];
-    });
-  };
-
-  useEffect(() => {
-    if (!isAccountMenuOpen) return;
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsAccountMenuOpen(false);
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, [isAccountMenuOpen]);
-
   if (isRestoringFromUrl) return null;
 
   return (
     <div className="min-h-screen">
-      {/* Header — logo centered (BBC-style bar) */}
+      {/* Header — logo centered */}
       <header className="relative border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center min-h-[52px]">
           <div className="flex flex-1 justify-start">
@@ -398,73 +297,13 @@ export default function Home() {
             </div>
           </a>
 
-          <div className="flex flex-1 justify-end items-center gap-3">
-            <div className="relative md:hidden">
-              <button
-                type="button"
-                onClick={() => setIsAccountMenuOpen((v) => !v)}
-                aria-label="Open account actions"
-                aria-expanded={isAccountMenuOpen}
-                aria-haspopup="menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-300 text-stone-700 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]"
-              >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.118a7.5 7.5 0 0115 0A17.933 17.933 0 0112 21.75a17.933 17.933 0 01-7.5-1.632z"
-                  />
-                </svg>
-              </button>
-              {isAccountMenuOpen && (
-                <div
-                  className="absolute right-0 top-[calc(100%+0.4rem)] z-40 w-40 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl"
-                  role="menu"
-                  aria-label="Account actions"
-                >
-                  <a
-                    href="/subscribe"
-                    role="menuitem"
-                    onClick={() => setIsAccountMenuOpen(false)}
-                    className="block rounded-lg px-3 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
-                  >
-                    Subscribe
-                  </a>
-                  <a
-                    href="/sign-in"
-                    role="menuitem"
-                    onClick={() => setIsAccountMenuOpen(false)}
-                    className="mt-1 block rounded-lg bg-[#f0442c] px-3 py-2 text-sm font-semibold text-white hover:bg-[#d33a24]"
-                  >
-                    Sign in
-                  </a>
-                </div>
-              )}
-            </div>
-            <a
-              href="/subscribe"
-              className="hidden md:inline-flex items-center rounded-full border border-stone-300 px-4 py-1.5 text-xs md:text-sm font-semibold text-stone-800 hover:bg-stone-100"
-            >
-              Subscribe
-            </a>
-            <a
-              href="/sign-in"
-              className="hidden md:inline-flex items-center rounded-full bg-[#f0442c] px-4 py-1.5 text-xs md:text-sm font-semibold text-white hover:bg-[#d33a24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]"
-            >
-              Sign in
-            </a>
+          <div className="flex flex-1 justify-end items-center">
+            <p className="hidden sm:block text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">
+              Prototype
+            </p>
           </div>
         </div>
       </header>
-
-      {isAccountMenuOpen && (
-        <button
-          type="button"
-          className="fixed inset-0 z-10 cursor-default bg-transparent md:hidden"
-          aria-label="Close account menu"
-          onClick={() => setIsAccountMenuOpen(false)}
-        />
-      )}
 
       {isMenuOpen && (
         <div
@@ -500,7 +339,7 @@ export default function Home() {
                 className="rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
                 onClick={() => setIsMenuOpen(false)}
               >
-                BBC companion
+                News companion
               </a>
               <a
                 href="#justice"
@@ -560,16 +399,9 @@ export default function Home() {
                   className="relative z-10 min-h-0 w-full md:w-[200px] md:min-w-[200px] md:max-w-[220px] shrink-0 order-2 md:order-1 border-t md:border-t-0 md:border-r border-[#3d2828]"
                 >
                   <InChatPane
-                    activeMode={activeMode}
                     toolInvocations={allToolInvocations}
                     isStreaming={isLoading}
-                    chatSessionId={chatSessionId}
                     onSuggestedQuery={handlePickExample}
-                    extraAgents={extraAgents}
-                    onAddAgents={handleAddAgents}
-                    organizationDirectory={ORG_DIRECTORY}
-                    peopleDirectory={PEOPLE_DIRECTORY}
-                    signalContacts={SIGNAL_CONTACTS}
                   />
                 </aside>
 
@@ -587,6 +419,8 @@ export default function Home() {
                       messages={messages}
                       input={input}
                       isLoading={isLoading}
+                      hasError={Boolean(error) && error !== clearedError}
+                      onRetry={() => reload()}
                       questionCount={questionCount}
                       onInputChange={setInput}
                       onSubmit={(e) => {
@@ -623,7 +457,8 @@ export default function Home() {
               </div>
             </div>
             <p className="mx-auto mt-6 max-w-md text-center text-[11px] leading-relaxed text-stone-500 md:mt-8">
-              Encrypted and private
+              A prototype by Public AI, not an official service. Questions are answered by a Claude
+              model through Anthropic&apos;s API.
             </p>
           </div>
         </section>
@@ -635,12 +470,12 @@ export default function Home() {
             Public AI for the UK
           </p>
           <h1 className="font-serif text-4xl md:text-5xl font-semibold leading-tight text-stone-900 mb-6 max-w-3xl">
-            Public AI that works with the institutions you already trust.
+            Public AI built on public sources you can check.
           </h1>
           <p className="text-xl text-stone-600 leading-relaxed max-w-2xl mb-8">
-            A working prototype of what public AI infrastructure could look like in the UK —
-            deployed alongside the BBC, the courts and local councils, grounded in real public
-            data feeds.
+            A working prototype by Public AI of what public AI infrastructure could look like in
+            the UK. It looks things up in public data from BBC News, GOV.UK and legislation.gov.uk,
+            which does not imply their endorsement.
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <a
@@ -654,7 +489,7 @@ export default function Home() {
               onClick={() => openStep("trust")}
               className="inline-flex items-center rounded-full border border-stone-300 px-6 py-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
             >
-              How your content is protected
+              How answers are sourced
             </button>
           </div>
         </section>
@@ -663,26 +498,26 @@ export default function Home() {
           <div className="grid gap-6 md:grid-cols-3">
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">
-                BBC News &amp; programmes
+                News
               </p>
               <h3 className="mt-3 font-serif text-xl font-semibold text-stone-900">
-                A companion to public service media
+                A companion for following the news
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
-                Ground answers in BBC news, archives and iPlayer metadata — with clear attribution
-                and respect for rights, not opaque scraping.
+                Look up headlines and summaries in BBC News&apos;s public feed, with links back to
+                the original articles.
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">
-                Justice &amp; health
+                Justice
               </p>
               <h3 className="mt-3 font-serif text-xl font-semibold text-stone-900">
                 Clearer paths through complex systems
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
-                Help people understand hearings, forms and timelines using official guidance and
-                trusted NHS information — always with appropriate disclaimers.
+                Help people understand hearings, forms and timelines using GOV.UK guidance and
+                legislation.gov.uk, always with appropriate disclaimers.
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -693,8 +528,8 @@ export default function Home() {
                 Local decisions, explained
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
-                Turn planning applications and local consultations into plain-language explanations
-                residents can actually use.
+                Explain how applications, objections and permitted development work in plain
+                language, using GOV.UK guidance.
               </p>
             </div>
           </div>
@@ -704,20 +539,20 @@ export default function Home() {
           <div className="max-w-5xl mx-auto px-6 py-16 md:py-24 grid gap-10 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] items-start">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500 mb-3">
-                BBC companion
+                News companion
               </p>
               <h2 className="font-serif text-3xl md:text-4xl font-semibold text-stone-900 mb-4">
-                News, archives and programmes — with provenance you can see.
+                The news, with provenance you can see.
               </h2>
               <p className="text-lg text-stone-600 leading-relaxed mb-4">
-                Public AI can sit alongside BBC services to help audiences explore stories in depth:
-                pulling in articles, explainers and programme metadata through structured tool calls,
-                not generic web scraping.
+                The prototype helps people explore stories in the news. It reads BBC News&apos;s
+                public feed through a structured tool call, not generic web scraping, and points back
+                to the original articles.
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
-                The goal is a companion that feels unmistakably{" "}
-                <span className="font-semibold text-stone-800">of the BBC</span>: trusted, careful
-                with rights and transparent about where answers come from.
+                It is made by Public AI and is{" "}
+                <span className="font-semibold text-stone-800">not a BBC service</span>. The goal is
+                a companion that is careful with rights and transparent about where answers come from.
               </p>
               <button
                 type="button"
@@ -738,8 +573,8 @@ export default function Home() {
                 </p>
                 <p>
                   <span className="font-semibold text-stone-900">Public AI:</span> Here is a concise
-                  summary based on recent BBC reporting and official statements, with links back to
-                  the original articles and corporate press notices…
+                  summary based on recent BBC News reporting, with links back to the original
+                  articles…
                 </p>
               </div>
               <p className="mt-4 text-xs text-stone-500">
@@ -805,9 +640,9 @@ export default function Home() {
                 happens next.
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
-                A bounded planning assistant can summarise applications, surface key impacts and
-                point to official consultation routes — always anchored in local and national
-                policy documents.
+                This prototype explains how the process works and how to respond, using GOV.UK
+                guidance. It cannot look up a specific application or your council&apos;s own
+                policies.
               </p>
               <button
                 type="button"
@@ -822,9 +657,9 @@ export default function Home() {
                 Example questions
               </p>
               <ul className="space-y-2 text-sm text-stone-700">
-                <li>• &ldquo;What is actually being built on this plot?&rdquo;</li>
-                <li>• &ldquo;How could this affect daylight, parking and traffic?&rdquo;</li>
-                <li>• &ldquo;How do I object or support this application formally?&rdquo;</li>
+                <li>• &ldquo;How do I object to or support an application formally?&rdquo;</li>
+                <li>• &ldquo;What does permitted development mean for my loft?&rdquo;</li>
+                <li>• &ldquo;How long does a decision usually take?&rdquo;</li>
               </ul>
             </div>
           </div>
@@ -841,11 +676,11 @@ export default function Home() {
             <p className="text-lg text-stone-600 leading-relaxed max-w-3xl mb-4">
               Public AI has to earn trust in how it uses data about people, institutions and places.
               That means visible provenance, explicit tool calls and governance designed for
-              regulators and partners — not a black box tuned only for clicks.
+              regulators and institutions, not a black box tuned only for clicks.
             </p>
             <p className="text-lg text-stone-600 leading-relaxed max-w-3xl mb-6">
-              The demo on this site is a deliberately narrow slice: enough to show how answers are
-              assembled, which sources are consulted and where human oversight still matters.
+              The demo on this site is a deliberately narrow slice: enough to show which public
+              sources are checked for an answer. It does not have that governance in place.
             </p>
             <button
               type="button"
@@ -868,14 +703,13 @@ export default function Home() {
               </h2>
               <p className="text-lg text-stone-600 leading-relaxed mb-4">
                 Public AI is not defined by any one model, but today&apos;s prototypes lean on large
-                language models with strong reasoning capabilities. In this demo, responses are
-                shaped by a model stack that includes a large language model supplied in partnership
-                with Google DeepMind.
+                language models with strong reasoning capabilities. In this prototype, answers are
+                written by a Claude model, called through Anthropic&apos;s API.
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
-                The important part is what sits around that model: UK-specific tooling, institutional
-                connectors, evaluation harnesses and governance so that outputs are appropriate for
-                public service use.
+                The important part is what sits around that model. Here, that is a small set of tools
+                that look things up in public UK sources. A real public service would also need
+                evaluation and governance.
               </p>
               <button
                 type="button"
@@ -887,15 +721,15 @@ export default function Home() {
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500 mb-3">
-                Model partnership (illustrative)
+                What this prototype uses
               </p>
               <p className="text-sm text-stone-700 leading-relaxed">
-                Frontier language models can act as a flexible reasoning layer, while Public AI
-                focuses on tools, data contracts and safety constraints that match UK institutions.
+                A Claude model writes the answers. The tools around it look things up in BBC
+                News&apos;s public feed, GOV.UK and legislation.gov.uk.
               </p>
               <p className="mt-3 text-xs text-stone-500">
-                Relationship details here are for demonstration and do not constitute an announcement
-                of a particular commercial agreement.
+                Using Anthropic&apos;s API does not imply a partnership with Anthropic or its
+                endorsement of this prototype.
               </p>
             </div>
           </div>
@@ -904,8 +738,8 @@ export default function Home() {
         <footer className="border-t border-stone-200 bg-white">
           <div className="max-w-5xl mx-auto px-6 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <p className="text-sm text-stone-600">
-              © {new Date().getFullYear()} Public AI. Research prototype — not an official government
-              or BBC service.
+              © {new Date().getFullYear()} Public AI. Research prototype by Public AI, not an official
+              government or BBC service.
             </p>
             <button
               type="button"
