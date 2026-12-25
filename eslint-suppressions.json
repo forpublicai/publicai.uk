@@ -4,19 +4,6 @@
       "count": 2
     }
   },
-  "src/app/sign-in/page.tsx": {
-    "@next/next/no-html-link-for-pages": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/subscribe/page.tsx": {
-    "@next/next/no-html-link-for-pages": {
-      "count": 2
-    }
-  },
   "src/components/DemoConsentGate.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

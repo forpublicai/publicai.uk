@@ -619,7 +619,7 @@ export function InChatPane({
                   ? "Imported from Signal"
                   : extra.kind === "person"
                     ? "Direct contact"
-                    : "Available to message"
+                    : "Example only"
                 : statusSubtitle(invokedIds.has(agent.id), transient, isStreaming);
               const phoneHref = AGENT_PHONE[agent.id] ?? extra?.phone;
               return (
@@ -680,6 +680,9 @@ export function InChatPane({
           </ul>
         )}
       </div>
+      <p className="border-t border-[#3d2828] px-3 py-2 text-[11px] leading-snug text-[#a89898]">
+        Examples only. These organisations and people are not taking part.
+      </p>
       {profilePopover}
     </div>
   );

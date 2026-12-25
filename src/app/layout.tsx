@@ -14,13 +14,13 @@ const sourceSans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "Public AI | A working prototype for BBC, justice and planning",
+  title: "Public AI | A working prototype for news, justice and planning",
   description:
-    "A working prototype of a UK public AI service — a sovereign AI layer that works alongside the BBC, courts and local councils, powered by structured tool calls to real public data feeds.",
+    "A working prototype by Public AI of a UK public AI service, with answers on news, justice and planning drawn from public data feeds through structured tool calls. Not an official service.",
   openGraph: {
-    title: "Public AI — working prototype",
+    title: "Public AI: a working prototype",
     description:
-      "What AI could look like as UK public infrastructure: a BBC companion, justice guide and planning assistant, each grounded in real public data feeds with a live tool-call trace.",
+      "What AI could look like as UK public infrastructure: a news companion, justice guide and planning assistant, each grounded in real public data feeds with a live tool-call trace.",
   },
 };
 
