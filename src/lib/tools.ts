@@ -445,11 +445,24 @@ function readBbcFeed({ path }: BbcSection): Promise<BbcItem[]> {
   return items;
 }
 
+/** Logs how each feed answered. Never add the question here: it may be personal. */
+function logFeeds(sections: BbcSection[], reads: PromiseSettledResult<{ items: BbcItem[] }>[]) {
+  const answers = reads.map((read, i) => {
+    const name = sections[i].path.replace("/", "") || "front page";
+    if (read.status === "fulfilled") return `${name} ${read.value.items.length}`;
+    return `${name} FAILED (${read.reason instanceof Error ? read.reason.message : "Unknown error"})`;
+  });
+  const answered = reads.filter((read) => read.status === "fulfilled").length;
+  const line = `[bbc-feeds] ${answered} of ${reads.length} answered, stories in each: ${answers.join(", ")}`;
+  if (answered < reads.length) console.warn(line);
+  else console.log(line);
+}
+
 /** Every story in the feeds, once each. */
 async function readBbcStories(sections: BbcSection[]): Promise<{ stories: Story[]; failure: unknown }> {
-  const { values, failure } = await readAll(
-    sections.map(async (section) => ({ section, items: await readBbcFeed(section) }))
-  );
+  const reads = sections.map(async (section) => ({ section, items: await readBbcFeed(section) }));
+  logFeeds(sections, await Promise.allSettled(reads));
+  const { values, failure } = await readAll(reads);
   const byLink = new Map<string, Story>();
   for (const { section, items } of values) {
     for (const item of items) {
