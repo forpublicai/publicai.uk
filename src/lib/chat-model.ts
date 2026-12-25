@@ -48,3 +48,41 @@ export function chatModelFromEnv(): ChatModel {
       return notConfigured("CHAT_PROVIDER must be anthropic or openai-compatible.");
   }
 }
+
+/** What the pages say about the model. It is sent to the browser, so it never holds an address or a key. */
+export interface AnsweringModel {
+  /** Fits in the middle of a sentence, such as "a Claude model" */
+  name: string;
+  /** Who runs it. Null when the settings don't say. */
+  runBy: string | null;
+}
+
+/** A setting that is safe to show, or null if it is empty or holds the address or a key. */
+function showable(value: string | undefined): string | null {
+  const text = value?.trim();
+  if (!text || text.includes("://")) return null;
+  const baseURL = process.env.CHAT_BASE_URL?.trim();
+  if (baseURL && isWebAddress(baseURL) && text.includes(new URL(baseURL).hostname)) return null;
+  for (const key of [process.env.ANTHROPIC_API_KEY?.trim(), process.env.CHAT_API_KEY?.trim()]) {
+    // A server that checks no key can have any text here, even a word from the model's name.
+    if (key && (text === key || (key.length >= 12 && text.includes(key)))) return null;
+  }
+  return text;
+}
+
+/** Names the model that chatModelFromEnv() picks, whether or not its key is set. */
+export function answeringModelFromEnv(): AnsweringModel {
+  const provider = process.env.CHAT_PROVIDER?.trim() || "anthropic";
+  const baseURL = process.env.CHAT_BASE_URL?.trim();
+  const model = process.env.CHAT_MODEL?.trim();
+  const isAnthropic = provider === "anthropic";
+  const isClaude = isAnthropic && (!model || model.startsWith("claude-"));
+
+  return {
+    name:
+      showable(process.env.CHAT_MODEL_NAME) ??
+      // Many servers name a model "owner/model". Only the last part is its name.
+      (isClaude ? "a Claude model" : showable(model)?.split("/").pop() || "an AI model"),
+    runBy: showable(process.env.CHAT_RUN_BY) ?? (isAnthropic && !baseURL ? "Anthropic" : null),
+  };
+}

@@ -35,12 +35,64 @@ test("only whole words count", () => {
   expect(predictMode("NEWS!")).toBe("bbc");
 });
 
+test("planning is a place question or a verb, depending on the words around it", () => {
+  for (const question of [
+    "Is there planning on my street?",
+    "Any planning on our road?",
+    "Who decides planning on the green?",
+    "What is the council planning on my street?",
+    "Is planning on my street public?",
+    "Who approved planning on Mill Road?",
+    "Has there been any planning on Reading Road in Leeds?",
+    "Tell me about planning on farmland",
+  ]) {
+    for (const current of [null, "bbc", "justice"] as const) {
+      expect(predictMode(question, current), `${question} (from ${current})`).toBe("planning");
+    }
+  }
+  for (const question of [
+    "I'm planning on moving",
+    "I am planning on a move",
+    "Planning on moving soon, any tips?",
+    "Are you planning on it?",
+    "We're not planning on that",
+    "They have been planning a trip",
+    "I'm planning on this road trip",
+    "What is Labour planning on the NHS?",
+    "What is France planning on the road network?",
+  ]) {
+    for (const current of [null, "bbc", "justice"] as const) {
+      expect(predictMode(question, current), `${question} (from ${current})`).toBeNull();
+    }
+  }
+  // These name the government, which is a news word
+  for (const question of [
+    "What is the government planning on immigration?",
+    "What are ministers planning on tax?",
+  ]) {
+    expect(predictMode(question), question).toBe("bbc");
+    expect(predictMode(question, "bbc"), question).toBeNull();
+    expect(predictMode(question, "justice"), question).toBeNull();
+  }
+  expect(predictMode("My landlord is planning on evicting me")).toBe("justice");
+});
+
 test("a chat changes mode only for a question that clearly belongs elsewhere", () => {
   const cases: [string, ModeId, ModeId | null][] = [
     ["What does a planning notice mean?", "bbc", "planning"],
     ["And if I get a county court judgment?", "planning", "justice"],
     ["Is that in the news today?", "justice", "bbc"],
     ["How do I appeal a planning refusal?", "bbc", "planning"],
+    // Two planning hints together are enough to leave the news, but not a justice chat
+    ["How do I object to an application on my street?", "bbc", "planning"],
+    ["There's an application next door. Can I object?", "bbc", "planning"],
+    ["Do I need permission for an extension?", "bbc", "planning"],
+    ["Do I need permission to build an extension?", "bbc", "planning"],
+    ["How do I object to an application?", "justice", null],
+    ["Do I need permission for an extension?", "justice", null],
+    ["Do I need permission for an extension of time?", "bbc", null],
+    ["Why do people object to the application of AI?", "bbc", null],
+    ["How do I object to a court application?", "bbc", "justice"],
     // Unclear, so the chat stays where it is
     ["What about in Wales?", "justice", null],
     ["How do I object?", "justice", null],
@@ -122,7 +174,7 @@ test("an edited suggestion keeps its mode, and a cleared one doesn't", async ({ 
   await input(page).fill("How long does it take?");
   await expect(modeLabel(page)).toHaveText("Answering: News Companion");
 
-  await page.locator("#demo-in-chat").getByText("GOV.UK", { exact: true }).hover();
+  await page.locator("#demo-in-chat").getByText("GOV.UK", { exact: true }).click();
   await page.getByRole("button", { name: "Benefits" }).click();
   await input(page).fill("How long does it take?");
   await send(page);

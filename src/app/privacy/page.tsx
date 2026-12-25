@@ -1,0 +1,182 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+
+// Every statement here describes what the code does. If you change the chat route, the tools, the
+// model, the cookie or what gets logged, check this page in the same change.
+
+export const metadata: Metadata = {
+  title: "What happens to your question | Public AI prototype",
+  description:
+    "Where a question typed into the Public AI prototype goes, what is kept, and what not to type.",
+};
+
+const FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]";
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-2xl font-semibold leading-tight text-stone-900">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Item({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <li>
+      <strong className="font-semibold text-stone-900">{title}</strong> {children}
+    </li>
+  );
+}
+
+function OutsideLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      className={`rounded-sm font-semibold text-stone-900 underline underline-offset-4 hover:text-stone-600 ${FOCUS}`}
+    >
+      {children}
+    </a>
+  );
+}
+
+export default function PrivacyPage() {
+  return (
+    <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
+      <header className="border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">
+        <div className="max-w-5xl mx-auto px-6 py-3 flex items-center gap-3">
+          <Link href="/" className={`flex items-center gap-3 rounded-sm ${FOCUS}`}>
+            <div className="relative h-8 w-32 overflow-hidden rounded-sm">
+              <Image
+                src="/public-AI-logo.png"
+                alt="Public AI"
+                fill
+                sizes="128px"
+                className="object-contain"
+                priority
+              />
+            </div>
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-6 py-12">
+        <div className="rounded-2xl border border-stone-200 bg-white shadow-sm p-6 md:p-8 space-y-10 text-stone-600 leading-relaxed">
+          <div className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#f0442c]">
+              Prototype
+            </p>
+            <h1 className="font-serif text-3xl font-semibold leading-tight text-stone-900">
+              What happens to your question
+            </h1>
+            <p>
+              Your question goes to the company that hosts this site and to the company that runs the
+              AI model. Some of its words may also go to public websites as a search.
+            </p>
+            <p>This page describes how a prototype works. It is not a legal privacy notice.</p>
+          </div>
+
+          <div className="rounded-2xl border border-stone-200 bg-stone-50 p-5 space-y-2">
+            <h2 className="font-serif text-lg font-semibold text-stone-900">
+              Please leave out names and case details
+            </h2>
+            <p>
+              Do not type names, addresses, case or reference numbers, or anything about your health,
+              money or family that you want to keep private. Ask in general terms. For example, ask
+              &ldquo;What does a county court judgment mean?&rdquo; and do not paste in the letter.
+            </p>
+          </div>
+
+          <Section title="Where it goes">
+            <p>Your question is not sent while you type. When you press send:</p>
+            <ul className="list-disc space-y-3 pl-5">
+              <Item title="Vercel">
+                hosts this site. It receives your question and the conversation so far.
+              </Item>
+              <Item title="Anthropic">
+                runs the Claude model that writes the answer. The site passes your question and the
+                conversation so far to it. In a very long conversation, the oldest part is left out.
+              </Item>
+              <Item title="GOV.UK and legislation.gov.uk">
+                receive search words when the model looks something up there. The model chooses the
+                words, and they can include words from your question. The request comes from this
+                site, not from your browser.
+              </Item>
+              <Item title="BBC News">
+                is not sent your search words. The site downloads whole sections of its public
+                headlines, such as politics or health, and looks through them itself.
+              </Item>
+            </ul>
+          </Section>
+
+          <Section title="What is kept">
+            <p>
+              This site has no accounts and no database. Your browser holds the conversation while
+              the page is open, and closing or reloading the page clears it, unless you opened it from
+              a shared link. Parts of it can also be kept in two other ways:
+            </p>
+            <ul className="list-disc space-y-3 pl-5">
+              <Item title="Searches.">
+                Results from GOV.UK and legislation.gov.uk can be stored at Vercel with their search
+                words, to be used again if the same search comes up. The site treats them as out of
+                date after five minutes for GOV.UK and an hour for legislation.gov.uk, but they may
+                not be deleted straight away.
+              </Item>
+              <Item title="Shared links.">
+                This site can open a link that has a conversation inside it. The conversation is then
+                part of the web address, so it goes to Vercel, comes back when you reload, and can
+                stay in your browser history.
+              </Item>
+            </ul>
+            <p>
+              <strong className="font-semibold text-stone-900">Errors.</strong> If the model refuses
+              a request, cannot be reached or stops partway through an answer, the site writes a
+              short note to its log at Vercel. The note says what kind of error it was, and leaves
+              out your question, the conversation and the answer. The people who run this site can
+              read the log.
+            </p>
+            <p>
+              Anthropic has its own rules on how long it keeps what it is sent. Read{" "}
+              <OutsideLink href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">
+                Anthropic&apos;s page on how long it stores data
+              </OutsideLink>
+              .
+            </p>
+            <p>
+              Vercel also collects details about visits, such as your internet address and the rough
+              location it suggests.{" "}
+              <OutsideLink href="https://vercel.com/legal/privacy-notice">
+                Vercel&apos;s privacy notice
+              </OutsideLink>{" "}
+              covers those details. It does not cover your question, which Vercel handles on behalf
+              of this site.
+            </p>
+          </Section>
+
+          <Section title="Cookies and your browser">
+            <p>
+              The site sets one cookie, when you press Continue on the notice about this being a
+              research demo. It records only that you have seen the notice, so that it does not
+              appear on every visit. It lasts up to a year. Some browsers clear it sooner, and you
+              can clear it yourself at any time.
+            </p>
+            <p>
+              If you open the emoji picker, your browser loads the pictures from another service,
+              jsDelivr, which can see your internet address but is not sent your question. If you
+              pick an emoji, your browser remembers it to suggest it again.
+            </p>
+          </Section>
+
+          <Link
+            href="/"
+            className={`inline-flex min-h-11 items-center justify-center rounded-full bg-[#f0442c] px-6 py-3 text-sm font-semibold text-white hover:bg-[#d33a24] ${FOCUS}`}
+          >
+            Go to the demo
+          </Link>
+        </div>
+      </main>
+    </div>
+  );
+}
