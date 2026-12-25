@@ -60,6 +60,12 @@ test.describe("the name from the settings", () => {
       null,
     ],
     [
+      "the address in capitals in place of the names",
+      { ...OPEN_MODEL, CHAT_MODEL_NAME: "Models.Example.org", CHAT_RUN_BY: "MODELS.EXAMPLE.ORG" },
+      "example-70b",
+      null,
+    ],
+    [
       "a key in place of the names",
       { ...OPEN_MODEL, CHAT_MODEL: "not-a-real-key", CHAT_RUN_BY: "key not-a-real-key" },
       "an AI model",
@@ -174,5 +180,42 @@ test.describe("an open model", () => {
     await openTechnologyStep(page);
     await expect(page.getByText("written by example-70b using what the tools find")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(/claude|anthropic/i);
+  });
+
+  test("is named on the privacy page, with nothing that is true only of Anthropic", async ({ page }) => {
+    const url = await startSite({ CHAT_MODEL_NAME: "Example 70B", CHAT_RUN_BY: "Example Host" });
+    const response = await page.goto(`${url}privacy`);
+    const html = (await response!.text()) + (await page.content());
+    for (const secret of ["not-a-real-key", "models.example.org"]) expect(html).not.toContain(secret);
+    expect(html).not.toMatch(/claude|anthropic/i);
+
+    const main = page.getByRole("main");
+    await expect(main).toContainText("to whoever runs the AI model.");
+    await expect(main.getByRole("listitem").filter({ hasText: "Example Host" })).toContainText(
+      "Example Host runs Example 70B, the model that writes the answer."
+    );
+    await expect(main).toContainText(
+      "Example Host may have its own rules on how long it keeps what it is sent. This page does not know what they are"
+    );
+  });
+
+  test("leaves the privacy page saying so when the settings don't name a host", async ({ page }) => {
+    const response = await page.goto(`${await startSite({})}privacy`);
+    expect((await response!.text()) + (await page.content())).not.toMatch(/claude|anthropic/i);
+
+    const main = page.getByRole("main");
+    await expect(main.getByRole("listitem").filter({ hasText: "cannot name" })).toContainText(
+      "A service this page cannot name runs example-70b, the model that writes the answer."
+    );
+    await expect(main).toContainText(
+      "This site's settings do not say who runs the model. This page cannot tell you how long your question is kept there"
+    );
+  });
+
+  test("run by Anthropic keeps Anthropic's own page, however its name is typed", async ({ page }) => {
+    await page.goto(`${await startSite({ CHAT_RUN_BY: "anthropic" })}privacy`);
+    await expect(
+      page.getByRole("link", { name: "Anthropic's page on how long it stores data" })
+    ).toBeVisible();
   });
 });

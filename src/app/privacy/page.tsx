@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { answeringModelFromEnv } from "@/lib/chat-model";
 
 // Every statement here describes what the code does. If you change the chat route, the tools, the
 // model, the cookie or what gets logged, check this page in the same change.
+//
+// Still missing, and not to be guessed: a contact address, the name of the data controller, any
+// special data terms agreed with whoever runs the model, and a legal read of the whole page.
+
+// Read the settings on each visit, as the chat route does, so the page can't name an old host.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "What happens to your question | Public AI prototype",
@@ -43,6 +50,11 @@ function OutsideLink({ href, children }: { href: string; children: React.ReactNo
 }
 
 export default function PrivacyPage() {
+  const { name, runBy } = answeringModelFromEnv();
+  const isAnthropic = runBy?.toLowerCase() === "anthropic";
+  // Followed by "that writes the answer": "the Claude model", or "Example 70B, the model"
+  const model = /^an? /i.test(name) ? name.replace(/^an? /i, "the ") : `${name}, the model`;
+
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
       <header className="border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">
@@ -72,8 +84,9 @@ export default function PrivacyPage() {
               What happens to your question
             </h1>
             <p>
-              Your question goes to the company that hosts this site and to the company that runs the
-              AI model. Some of its words may also go to public websites as a search.
+              Your question goes to the company that hosts this site and to{" "}
+              {isAnthropic ? "the company that" : "whoever"} runs the AI model. Some of
+              its words may also go to public websites as a search.
             </p>
             <p>This page describes how a prototype works. It is not a legal privacy notice.</p>
           </div>
@@ -95,8 +108,8 @@ export default function PrivacyPage() {
               <Item title="Vercel">
                 hosts this site. It receives your question and the conversation so far.
               </Item>
-              <Item title="Anthropic">
-                runs the Claude model that writes the answer. The site passes your question and the
+              <Item title={runBy ?? "A service this page cannot name"}>
+                runs {model} that writes the answer. The site passes your question and the
                 conversation so far to it. In a very long conversation, the oldest part is left out.
               </Item>
               <Item title="GOV.UK and legislation.gov.uk">
@@ -137,13 +150,25 @@ export default function PrivacyPage() {
               out your question, the conversation and the answer. The people who run this site can
               read the log.
             </p>
-            <p>
-              Anthropic has its own rules on how long it keeps what it is sent. Read{" "}
-              <OutsideLink href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">
-                Anthropic&apos;s page on how long it stores data
-              </OutsideLink>
-              .
-            </p>
+            {isAnthropic ? (
+              <p>
+                Anthropic has its own rules on how long it keeps what it is sent. Read{" "}
+                <OutsideLink href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">
+                  Anthropic&apos;s page on how long it stores data
+                </OutsideLink>
+                .
+              </p>
+            ) : runBy ? (
+              <p>
+                {runBy} may have its own rules on how long it keeps what it is sent. This page does
+                not know what they are, so do not assume that your question is deleted.
+              </p>
+            ) : (
+              <p>
+                This site&apos;s settings do not say who runs the model. This page cannot tell you
+                how long your question is kept there, so do not assume that it is deleted.
+              </p>
+            )}
             <p>
               Vercel also collects details about visits, such as your internet address and the rough
               location it suggests.{" "}

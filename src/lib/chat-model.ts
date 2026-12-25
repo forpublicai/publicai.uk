@@ -100,7 +100,10 @@ function showable(value: string | undefined): string | null {
   const text = value?.trim();
   if (!text || text.includes("://")) return null;
   const baseURL = process.env.CHAT_BASE_URL?.trim();
-  if (baseURL && isWebAddress(baseURL) && text.includes(new URL(baseURL).hostname)) return null;
+  // URL gives the host name in lower case.
+  if (baseURL && isWebAddress(baseURL) && text.toLowerCase().includes(new URL(baseURL).hostname)) {
+    return null;
+  }
   for (const key of [process.env.ANTHROPIC_API_KEY?.trim(), process.env.CHAT_API_KEY?.trim()]) {
     // A server that checks no key can have any text here, even a word from the model's name.
     if (key && (text === key || (key.length >= 12 && text.includes(key)))) return null;
