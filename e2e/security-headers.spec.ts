@@ -14,7 +14,7 @@ function expectSecurityHeaders(response: APIResponse) {
   expect(headers["x-powered-by"]).toBeUndefined();
 }
 
-for (const path of ["/", "/demo", "/sign-in", "/subscribe", "/no-such-page"]) {
+for (const path of ["/", "/demo", "/sign-in", "/subscribe", "/privacy", "/opengraph-image.png", "/no-such-page"]) {
   test(`${path} sends the security headers`, async ({ request }) => {
     expectSecurityHeaders(await request.get(path, { maxRedirects: 0 }));
   });

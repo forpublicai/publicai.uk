@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-// Next.js puts its page data in inline scripts, and these pages are built ahead of time, so
-// there is no per-request nonce to allow them by. Scripts from other sites and eval stay blocked.
+// Next.js puts its page data in inline scripts, and most pages are built ahead of time,
+// so there is no per-request nonce to allow them by. Scripts from other sites and eval stay blocked.
 const scriptSources = ["'self'", "'unsafe-inline'"];
 if (process.env.NODE_ENV === "development") scriptSources.push("'unsafe-eval'"); // React's dev tools
 if (process.env.VERCEL_ENV === "preview") scriptSources.push("https://vercel.live"); // Vercel's preview toolbar
