@@ -88,18 +88,10 @@ export function HomePage({ model }: { model: AnsweringModel }) {
     () => null
   );
   if (address === null) return null;
-  return <ChatInAddress address={new URL(address)} model={model} />;
-}
-
-/** Starts again with what the address holds each time it opens another conversation, or none. */
-function ChatInAddress({ address, model }: { address: URL; model: AnsweringModel }) {
-  const packed = packedInAddress(address);
-  const [opened, setOpened] = useState(packed);
-  // A link to a part of this page, such as #trust, leaves the chat as it is
-  const isPartOfPage = !packed && address.hash !== "";
-  const current = isPartOfPage ? opened : packed;
-  if (current !== opened) setOpened(current);
-  return <HomeContent key={current} packed={current} model={model} />;
+  // Starts again each time the address opens another conversation, or none. Going to a part of the
+  // page, such as #trust, is neither.
+  const packed = packedInAddress(new URL(address));
+  return <HomeContent key={packed} packed={packed} model={model} />;
 }
 
 /**

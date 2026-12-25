@@ -403,6 +403,20 @@ test("a new link pasted over an open chat replaces it, and back and forward foll
   await expectChat(page, tribunal, "Justice Guide");
 });
 
+test("going back to a part of the page from a shared chat shows the empty chat", async ({ page }) => {
+  await page.goto("/");
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("link", { name: "Trust", exact: true }).click();
+  await expect(page).toHaveURL("/#trust");
+  await changeHash(page, newKind(sharedLink("justice", tribunal)));
+  await expectChat(page, tribunal, "Justice Guide");
+  await page.goBack();
+  await expect(page).toHaveURL("/#trust");
+  await expect(welcome(page)).toBeVisible();
+  await expect(page.getByText(SHARED)).toHaveCount(0);
+});
+
 test("moving around the page keeps the chat, and reloading keeps a shared one", async ({ page }) => {
   await fakeChat(page, "Within 21 days.");
   const moveTo = async (part: string) => {
@@ -462,7 +476,11 @@ async function recordingSite(target: string) {
   };
 }
 
-test("opening a new link sends the host none of the conversation", async ({ page, baseURL }) => {
+test("opening a new link sends the host none of the conversation", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
   const site = await recordingSite(baseURL!);
   try {
     const old = sharedLink("justice", tribunal);
@@ -494,10 +512,13 @@ test("opening a new link sends the host none of the conversation", async ({ page
     expect(site.received.length).toBeGreaterThan(3);
     expect(leaks()).toEqual([]);
 
-    // The older kind does send it, as the privacy page says, which also shows that this test can tell
-    await page.goto(site.origin + old);
-    await expectChat(page, tribunal, "Justice Guide");
-    await page.waitForLoadState("networkidle");
+    // The older kind does send it, as the privacy page says, which also shows that this test can tell.
+    // In a new browser, because a file it already has is not asked for again.
+    const fresh = await browser.newContext();
+    const other = await fresh.newPage();
+    await other.goto(site.origin + old);
+    await expectChat(other, tribunal, "Justice Guide");
+    await fresh.close();
     const sent = leaks();
     expect(sent.some((request) => request.startsWith("GET /?c="))).toBe(true);
     expect(sent.some((request) => !request.startsWith("GET /?c="))).toBe(true);
