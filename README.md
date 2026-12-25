@@ -30,8 +30,6 @@ npm run build && npm test
 
 The tests fake the chat stream, so they need no API key.
 
-`eslint-suppressions.json` lists the lint errors that were already here when checks began. New ones fail. After fixing an old one, run `npx eslint --prune-suppressions`.
-
 ## Branches
 
 Work lands on `next`. Merging `next` into `main` puts it on the live site, and a person does that.
