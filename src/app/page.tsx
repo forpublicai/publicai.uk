@@ -8,6 +8,7 @@ import { inflate } from "pako";
 import { ChatPanel } from "@/components/demo/ChatPanel";
 import { InChatPane } from "@/components/demo/InChatPane";
 import { modes, type ModeId } from "@/lib/modes";
+import { predictMode } from "@/lib/predict-mode";
 
 type TourStepId = "hero" | "bbc" | "justice" | "planning" | "trust" | "technology";
 
@@ -52,6 +53,9 @@ const tourSteps: { id: TourStepId; title: string; body: string }[] = [
 
 const SESSION_LIMIT = 10;
 
+/** Answers a first question whose words don't point to any mode */
+const DEFAULT_MODE: ModeId = "bbc";
+
 function decodeConversation(encoded: string): {
   messages: Array<{ role: string; content: string }>;
   mode: ModeId;
@@ -66,71 +70,6 @@ function decodeConversation(encoded: string): {
   } catch {
     return null;
   }
-}
-
-function predictModeFromText(text: string): ModeId | null {
-  const t = text.toLowerCase();
-  if (!t.trim()) return null;
-
-  const bbc = [
-    "bbc",
-    "iplayer",
-    "tv licence",
-    "licence fee",
-    "licence",
-    "news",
-    "today",
-    "current affairs",
-  ];
-  const justice = [
-    "court",
-    "hearing",
-    "judgment",
-    "judgement",
-    "legal aid",
-    "solicitor",
-    "rights",
-    "appeal",
-    "small claims",
-    "county court",
-    "benefits",
-    "landlord",
-  ];
-  const planning = [
-    "planning",
-    "application",
-    "object",
-    "objection",
-    "permitted development",
-    "section 106",
-    "loft",
-    "parking",
-    "light",
-    "traffic",
-    "council",
-    "developer",
-  ];
-
-  let bbcScore = 0;
-  let justiceScore = 0;
-  let planningScore = 0;
-
-  for (const kw of bbc) if (t.includes(kw)) bbcScore += 2;
-  for (const kw of justice) if (t.includes(kw)) justiceScore += 2;
-  for (const kw of planning) if (t.includes(kw)) planningScore += 2;
-
-  // Additional weak signals
-  if (/\bwhat\b|\bwhy\b|\bhow\b/.test(t)) {
-    bbcScore += 1;
-    justiceScore += 1;
-    planningScore += 1;
-  }
-
-  const max = Math.max(bbcScore, justiceScore, planningScore);
-  if (max < 2) return null;
-  if (bbcScore === max) return "bbc";
-  if (justiceScore === max) return "justice";
-  return "planning";
 }
 
 const representativePrompts: Record<ModeId, string> = {
@@ -187,7 +126,10 @@ function HomePage({ search }: { search: string }) {
   };
 
   // ─── Demo chat state (moved from /demo into the homepage) ────────────────
-  const [activeMode, setActiveMode] = useState<ModeId>(shared?.mode ?? "bbc");
+  /** The mode of the last question sent, or of the shared chat. Null in a new chat. */
+  const [activeMode, setActiveMode] = useState<ModeId | null>(shared?.mode ?? null);
+  /** A suggested question put in the box but not sent yet */
+  const [suggestion, setSuggestion] = useState<{ mode: ModeId; text: string } | null>(null);
   const [questionCount, setQuestionCount] = useState(
     () => sharedMessages.filter((m) => m.role === "user").length
   );
@@ -206,7 +148,8 @@ function HomePage({ search }: { search: string }) {
     stop,
   } = useChat({
     api: "/api/chat",
-    body: { mode: activeMode },
+    // "Try again" sends this, so it stays with the question that failed
+    body: { mode: activeMode ?? DEFAULT_MODE },
     initialMessages: sharedMessages,
     // Without this a failed question disappears from the chat
     keepLastMessageOnError: true,
@@ -223,11 +166,26 @@ function HomePage({ search }: { search: string }) {
 
   const hasAsked = useMemo(() => messages.some((m) => m.role === "user"), [messages]);
 
+  /** Where the question in the box will go. A suggestion says so itself, until it is edited. */
+  const currentMode = suggestion?.mode ?? activeMode;
+  const nextMode =
+    input === suggestion?.text
+      ? suggestion.mode
+      : (predictMode(input, currentMode) ?? currentMode ?? DEFAULT_MODE);
+  /** Before the first question, the label follows what is being typed */
+  const shownMode = hasAsked ? activeMode : input.trim() ? nextMode : null;
+
   const handleInputChange = (text: string) => {
     setInput(text);
-    // Until the first question is asked, the mode follows what is being typed
-    const predictedMode = hasAsked ? null : predictModeFromText(text);
-    if (predictedMode) setActiveMode(predictedMode);
+    if (!text.trim()) setSuggestion(null);
+  };
+
+  const sendQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (questionCount >= SESSION_LIMIT || !input.trim() || isLoading) return;
+    setActiveMode(nextMode);
+    setSuggestion(null);
+    handleSubmit(e, { body: { mode: nextMode } });
   };
 
   const handleNewChat = () => {
@@ -235,11 +193,13 @@ function HomePage({ search }: { search: string }) {
     setMessages([]);
     setInput("");
     setQuestionCount(0);
+    setActiveMode(null);
+    setSuggestion(null);
     setClearedError(error);
   };
 
   const handlePickExample = (mode: ModeId, text: string) => {
-    setActiveMode(mode);
+    setSuggestion({ mode, text });
     setInput(text);
     setTimeout(() => {
       document
@@ -396,11 +356,7 @@ function HomePage({ search }: { search: string }) {
                   <form
                     id="chat-form"
                     className="flex h-full min-h-0 w-full flex-1 flex-col"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (questionCount >= SESSION_LIMIT || !input.trim() || isLoading) return;
-                      handleSubmit(e);
-                    }}
+                    onSubmit={sendQuestion}
                   >
                     <ChatPanel
                       messages={messages}
@@ -410,11 +366,7 @@ function HomePage({ search }: { search: string }) {
                       onRetry={() => reload()}
                       questionCount={questionCount}
                       onInputChange={handleInputChange}
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (questionCount >= SESSION_LIMIT || !input.trim() || isLoading) return;
-                        handleSubmit(e as React.FormEvent<HTMLFormElement>);
-                      }}
+                      onSubmit={sendQuestion}
                       allToolInvocations={allToolInvocations}
                       examplePrompts={[
                         {
@@ -439,6 +391,21 @@ function HomePage({ search }: { search: string }) {
                       onPickExample={handlePickExample}
                       onNewChat={handleNewChat}
                     />
+                    <p
+                      role="status"
+                      className="shrink-0 border-t border-[#3d2828] bg-[#1a1212] px-3 py-2 text-xs leading-snug text-[#a89898]"
+                    >
+                      {shownMode ? (
+                        <>
+                          Answering:{" "}
+                          <span className="font-semibold text-[#e9edef]">
+                            {modes[shownMode].label}
+                          </span>
+                        </>
+                      ) : (
+                        "News, justice or planning: your question decides which one answers."
+                      )}
+                    </p>
                   </form>
                 </div>
               </div>
