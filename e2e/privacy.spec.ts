@@ -24,12 +24,19 @@ test("the privacy page says where a question goes and what not to type", async (
   const places = page.getByRole("main").getByRole("listitem");
   for (const place of [
     "Vercel hosts this site",
-    "Anthropic runs the Claude model",
+    "Anthropic runs the Claude model that writes the answer.",
     "GOV.UK and legislation.gov.uk receive search words",
     "BBC News is not sent your search words",
   ]) {
     await expect(places.filter({ hasText: place })).toBeVisible();
   }
+
+  const main = page.getByRole("main");
+  await expect(main).toContainText("and to the company that runs the AI model.");
+  await expect(main).toContainText("Anthropic has its own rules on how long it keeps what it is sent.");
+  await expect(
+    main.getByRole("link", { name: "Anthropic's page on how long it stores data" })
+  ).toHaveAttribute("href", /^https:\/\/privacy\.claude\.com\//);
 
   await page.getByRole("link", { name: "Go to the demo" }).click();
   await expect(page).toHaveURL("/");

@@ -34,7 +34,7 @@ Environment variables choose the model that answers questions. With none of the 
 | `CHAT_API_KEY` | Not used | Required. Any text if the server doesn't check keys |
 | `CHAT_SEARCH_FIRST` | Optional. The modes that search before asking the model, such as `bbc` or `bbc,justice`. None if left out | The same |
 
-The home page names the model from these settings, and never shows the address or a key. When you change the model, change `CHAT_MODEL_NAME` and `CHAT_RUN_BY` with it.
+The home page and the privacy page name the model from these settings, and never show the address or a key. When you change the model, change `CHAT_MODEL_NAME` and `CHAT_RUN_BY` with it. The privacy page links to Anthropic's page on how long it keeps data only when `CHAT_RUN_BY` is `Anthropic` or that is the default.
 
 `openai-compatible` works with a server that streams OpenAI's chat completions format. The model has to support tool calls, except in modes that search first.
 
