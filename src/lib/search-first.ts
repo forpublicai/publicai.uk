@@ -1,6 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
+import { isShortFor, lawReference, type LawReference } from "./passages";
 import { isStopWord } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
@@ -66,21 +67,59 @@ function isFollowUp(question: string): boolean {
   return !ASKS_FOR_NEWS.test(question) && topicWords(question).length < needed;
 }
 
-/**
- * The latest question, last, after what it carries on from: the question that set the topic, and
- * the one just before.
- */
-function questionsToSearch(messages: readonly ChatMessage[]): string[] {
-  const questions = messages.filter((m) => m.role === "user").map((m) => m.content);
-  const last = questions.length - 1;
-  let topic = last;
-  while (topic > 0 && isFollowUp(questions[topic])) topic--;
-  return questions.filter((_, i) => i === topic || (i > topic && i >= last - 1));
+/** Turns to another part of the same law: "what about deposits?", but not "what about in Wales?" */
+const TURNS_TO = /^\s*((and|but|or|so|then|also)\s+)?(what|how) about (?!(in|if|when|for|it|this|that|they|them)\b)/i;
+/** "A section 106 agreement" is a thing with a name of its own, whatever law came before. */
+const IS_A_KIND = /\ban?\s+(section|s\.?|article|regulation|rule)\s*\d/i;
+
+const lawIn = (question: string) => lawReference(question, (word) => (isStopWord(word) ? [] : [word]));
+
+interface Asked {
+  /**
+   * The latest question, last, after what it carries on from: the question that set the topic, the
+   * one that named the law, and the one just before.
+   */
+  questions: string[];
+  /** The law and section they are about, such as "Housing Act 1988 section 21". Empty if no law was named. */
+  law: string;
+}
+
+function whatIsAsked(messages: readonly ChatMessage[]): Asked {
+  const all = messages.filter((m) => m.role === "user").map((m) => m.content);
+  const last = all.length - 1;
+  let topic = 0;
+  let lawAt = 0;
+  let current = { law: "", section: "" };
+
+  all.forEach((question, i) => {
+    const own: LawReference = lawIn(question);
+    const isShort = own.law !== "" && current.law !== "" && isShortFor(own.law, current.law);
+    const isOfSameLaw =
+      isShort || (current.law && own.section && !own.law && !IS_A_KIND.test(question));
+    if (!isFollowUp(question) && !isOfSameLaw) {
+      topic = i;
+      current = { law: "", section: "" };
+    }
+    if (own.law && !isShort) {
+      lawAt = i;
+      current = { law: own.law, section: own.section };
+    } else if (current.law) {
+      // "Does the Housing Act cover lodgers?" is about the whole Act, not the section before.
+      const isElsewhere = isShort || (TURNS_TO.test(question) && topicWords(own.rest).length > 0);
+      current.section = own.section || (isElsewhere ? "" : current.section);
+    }
+  });
+
+  return {
+    questions: all.filter((_, i) => i === topic || (i > topic && (i >= last - 1 || (current.law && i === lawAt)))),
+    law: [current.law, current.section].filter(Boolean).join(" "),
+  };
 }
 
 /**
  * How many key words to send to each search. legislation.gov.uk needs every word to appear, so it
- * gets few. The news search is left out: it takes whole questions and picks out the topic itself.
+ * gets few. The name of a law, its year and a section come before these and don't count. The news
+ * search is left out: it takes whole questions and picks out the topic itself.
  */
 const MOST_KEY_WORDS: Record<string, number> = {
   gov_guidance_search: 8,
@@ -88,18 +127,21 @@ const MOST_KEY_WORDS: Record<string, number> = {
   legislation_search: 3,
 };
 
-function queryFor(toolName: string, questions: string[]): string {
+function queryFor(toolName: string, { questions, law }: Asked): string {
   const most = MOST_KEY_WORDS[toolName];
   const whole = questions.join(" ");
   if (!most) return whole;
 
+  const inLaw = new Set(keyWords(law).map((word) => word.toLowerCase()));
+  const wordsIn = (question: string) =>
+    law ? keyWords(lawIn(question).rest).filter((word) => !inLaw.has(word.toLowerCase())) : keyWords(question);
   const isNew = (word: string, i: number, all: string[]) =>
     all.findIndex((other) => other.toLowerCase() === word.toLowerCase()) === i;
-  const earlier = keyWords(questions.slice(0, -1).join(" ")).filter(isNew);
+  const earlier = questions.slice(0, -1).flatMap(wordsIn).filter(isNew);
   // The earlier questions hold the topic, so they get the larger share.
   const topic = earlier.slice(0, Math.ceil(most * 0.6));
-  const words = [...topic, ...keyWords(questions[questions.length - 1])].filter(isNew);
-  return words.slice(0, most).join(" ") || whole;
+  const words = [...topic, ...wordsIn(questions[questions.length - 1])].filter(isNew);
+  return [law, ...words.slice(0, most)].filter(Boolean).join(" ") || whole;
 }
 
 // ─── What the model is told ──────────────────────────────────────────────────
@@ -482,13 +524,14 @@ async function* answerParts(
   mode: Mode,
   messages: readonly ChatMessage[]
 ): AsyncGenerator<string> {
-  const questions = questionsToSearch(messages);
+  const asked = whatIsAsked(messages);
+  const { questions } = asked;
   const searches = Object.entries(mode.tools as Record<string, Search>).map(([toolName, tool]) => ({
     tool,
     call: {
       toolCallId: `search_${crypto.randomUUID()}`,
       toolName,
-      args: { query: queryFor(toolName, questions) },
+      args: { query: queryFor(toolName, asked) },
     },
   }));
 
