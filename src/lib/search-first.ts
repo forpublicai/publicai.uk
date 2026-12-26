@@ -77,6 +77,8 @@ const lawIn = (question: string, said: { isRentingTalk?: boolean; isPlanning?: b
   lawReference(question, (word) => (isStopWord(word) ? [] : [word]), said);
 
 interface Asked {
+  /** Every question so far */
+  all: string[];
   /**
    * The latest question, last, after what it carries on from: the question that set the topic, the
    * one that named the law, and the one just before.
@@ -179,6 +181,7 @@ function whatIsAsked(messages: readonly ChatMessage[], isPlanning: boolean): Ask
   const isArticle = /^a/i.test(current.section);
   const section = [current.section, isArticle && current.place].filter(Boolean).join(" ");
   return {
+    all,
     questions: all.filter((_, i) => i === topic || (i > topic && (i >= last - 1 || (current.law && i === lawAt)))),
     law: [law, section].filter(Boolean).join(" "),
     isArticle,
@@ -646,7 +649,7 @@ async function* answerParts(
   for (const { call } of searches) yield formatStreamPart("tool_call", call);
   const answers = await Promise.all(
     searches.map(({ tool, call }) =>
-      tool.execute(call.args, { toolCallId: call.toolCallId, messages: [], isSettled: true })
+      tool.execute(call.args, { toolCallId: call.toolCallId, messages: [], isSettled: true, questions: asked.all })
     )
   );
   for (const [i, { call }] of searches.entries()) {
