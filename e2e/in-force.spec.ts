@@ -322,6 +322,22 @@ test.describe("a change that is waiting", () => {
     test(`says nothing for one ${what}`, () => expect(changeMark(page({ metadata: change(given) }), ADDRESS)).toBe(""));
   }
 
+  for (const [what, changed, detail] of [
+    ["with gaps", ["2", "6", "11"], "paragraph 2, paragraph 6 and paragraph 11"],
+    ["with a run and a gap", ["1", "3", "4", "8", "9", "9A", "10"], "paragraph 1, paragraph 3, paragraph 4 and paragraph 8 to paragraph 10"],
+    ["in one run", ["3", "2", "4"], "paragraph 2 to paragraph 4"],
+  ] as [string, string[], string][]) {
+    test(`to paragraphs of a schedule ${what}`, () => {
+      const at = ADDRESS.replace("section/5", "schedule/3");
+      const paragraphs = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "9A", "10", "11", "12"].map(
+        (n) => `<P1group><P1 id="schedule-3-paragraph-${n}" DocumentURI="${at}/paragraph/${n}"><Pnumber>${n}</Pnumber><Text>Words.</Text></P1></P1group>`
+      );
+      const listed = changed.map((n) => change({ to: `Sch. 3 para. ${n}`, refs: ["schedule-3", `schedule-3-paragraph-${n}`] }));
+      const schedule = `<Schedule id="schedule-3" DocumentURI="${at}">${paragraphs.join("")}</Schedule><ukm:Listed>${listed.join("")}</ukm:Listed>`;
+      expect(changeMark(schedule, at)).toBe(`A change to this schedule is due on 1 January 2027, by the Example Act 2025, affecting ${detail}${NOT_SHOWN}`);
+    });
+  }
+
   test("a start of one paragraph is not one of the whole schedule", () => {
     const both = (paragraph: string) =>
       `<ukm:UnappliedEffect Type="coming into force" AffectedProvisions="Sch. 3 para. ${paragraph}"><ukm:AffectedProvisions><ukm:Section Ref="schedule-3">Sch. 3</ukm:Section><ukm:Section Ref="schedule-3-paragraph-${paragraph}">para. ${paragraph}</ukm:Section></ukm:AffectedProvisions><ukm:InForceDates><ukm:InForce Date="2027-01-01" Qualification="wholly in force"/></ukm:InForceDates></ukm:UnappliedEffect>`;

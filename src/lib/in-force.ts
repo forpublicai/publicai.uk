@@ -749,7 +749,7 @@ function changesTo(part: Part, sections: Part[], page: string): Change[] {
 }
 
 /** The day, place, law and subsections of changes on one day, or on some days that have all passed. */
-function describe(changes: Change[], part: Part, hasDetail: boolean): string {
+function describe(changes: Change[], part: Part, sections: Part[], hasDetail: boolean): string {
   const dates = [...new Set(changes.map((c) => c.date))].sort().map(inWords);
   const places = changes.every((c) => c.places.length > 0) ? Object.keys(PLACES).filter((p) => changes.some((c) => c.places.includes(p))) : [];
   const limits = changes.every((c) => c.limits === changes[0].limits) ? changes[0].limits : "";
@@ -765,7 +765,7 @@ function describe(changes: Change[], part: Part, hasDetail: boolean): string {
   const removed = all(changes.flatMap((c) => c.removed));
   const added = all(changes.flatMap((c) => c.added)).sort((a, b) => (isUpTo(a, b) ? -1 : 1));
   const affected = all(changes.flatMap((c) => c.affected)).filter((name) => !removed.includes(name));
-  const shown = part.isSection ? all(part.paths.map((path) => path[0])) : [];
+  const shown = all(part.isSection ? part.paths.map((path) => path[0]) : sections.map(nameOf));
   const order = all([...shown, ...removed, ...affected]);
   // The first subsection has no number of its own on some pages.
   if (order.length > shown.length) order.sort((a, b) => (isUpTo(a, b) ? -1 : 1));
@@ -815,9 +815,9 @@ export function changeMark(page: string, address = ""): string {
   const later = [...new Set(coming.map((c) => c.date))].slice(1).map(inWords);
   const said = (hasDetail: boolean) =>
     [
-      passed.length > 0 && `A change to this ${kindOf(part)} was due ${describe(passed, part, hasDetail)}. The text here may not show it yet`,
+      passed.length > 0 && `A change to this ${kindOf(part)} was due ${describe(passed, part, sections, hasDetail)}. The text here may not show it yet`,
       next.length > 0 &&
-        `${passed.length > 0 ? "Another change" : `A change to this ${kindOf(part)}`} is due ${describe(next, part, hasDetail)}${
+        `${passed.length > 0 ? "Another change" : `A change to this ${kindOf(part)}`} is due ${describe(next, part, sections, hasDetail)}${
           later.length > 0 ? `, with more due ${later.length > 1 ? `from ${later[0]} to ${later.at(-1)}` : `on ${later[0]}`}` : ""
         }${passed.length > 0 ? "" : ". The text here doesn't show it yet"}`,
     ].filter(Boolean).join(". ") + ": ";
