@@ -81,12 +81,32 @@ test.describe("in force, so nothing is said", () => {
     "in one note with its history": {
       notes: ["S. 5 wholly in force at 1.1.2005; s. 5 not in force at Royal Assent see s. 87(3); s. 5(1) in force for certain purposes at 30.11.2002 by S.I. 2002/2812, art. 2(d)(e)"],
     },
+    "for certain purposes, and at a later date otherwise": {
+      notes: ["S. 5(1)(2)(a)(3) in force at 7.2.2005 and s. 5(2)(b) in force for certain purposes at 7.2.2005 and at 24.11.2005 otherwise by S.I. 2004/2360, art. 2, Sch.; S.I. 2005/3056, art. 2"],
+    },
+    "with a remark among its subsections": {
+      notes: ["S. 5 not in force at Royal Assent; s. 5(1)(2)(a) (in so far as it relates to s. 111(1)) (b)(3) in force at 1.4.1991 by S.I. 1991/1042, art. 2"],
+    },
     "in one note without a mark between two starts": {
       law: "ukpga/1990/43",
       notes: ["S. 5 partly in force; s. 5 not in force at Royal Assent see s. 164(2); s. 5(1)(2) in force (E.W) 13.2.1991 by S.I. 1991/96, art. 3 S. 5(3) in force at 1.4.1991; s. 5(1)(2) in force (S.) 1.4.1991 see s. 164(3)"],
     },
     "in both of its countries": {
       notes: [NOT_AT_FIRST, "S. 5 in force at 6.4.2006 for E. by S.I. 2006/1060, art. 2", "S. 5 in force at 16.6.2006 for W. by S.I. 2006/1535, art. 2"],
+    },
+    "in all but one of its countries, then there": {
+      notes: ["S. 5 in force at 1.6.2004 except in relation to W. by S.I. 2004/1318, art. 2", "S. 5 in force at 1.9.2006 for W. by S.I. 2006/879, art. 2"],
+    },
+    "for some purposes, then the rest outside one of its countries, then there": {
+      notes: [
+        "S. 5 in force at 1.10.2002 for specified purposes except in relation to W. by S.I. 2002/2439, art. 3",
+        "S. 5 in force at 1.9.2003 in so far as not already in force except in relation to W. by S.I. 2003/1667, art. 4",
+        "S. 5 in force at 1.9.2004 for W. by S.I. 2004/1728, art. 4",
+      ],
+    },
+    "put in, in one of its countries and otherwise later": { insertions: ["S. 5 inserted (1.4.2003 in relation to E. and otherwise 1.9.2003) by 2002 c. 32, s. 1"] },
+    "put in, for some purposes in one of its countries and then otherwise": {
+      insertions: ["S. 5 inserted (7.12.2004 for E. for certain purposes and 30.12.2005 otherwise) by Adoption and Children Act 2002 (c. 38), ss. 8(3)(a), 148"],
     },
     "put in, and then the rest": { insertions: ["S. 5 inserted (1.9.2002 for specified purposes, 6.4.2003 in so far as not already in force) by 2002 c. 22, s. 1"] },
     "put in, otherwise later": { insertions: ["Ss. 4-6 inserted (2.7.1998 for specified purposes and otherwise 2.7.1999) by 1998 c. 23, s. 1"] },
@@ -126,6 +146,27 @@ for (const [what, given, mark] of [
   ["put in for some purposes", { insertions: ["Pt. 1 inserted (6.4.2010 for certain purposes and otherwise prosp.) by 2009 c. 22, ss. 40(2), 269(4)"] }, "In force only in part or for some cases. This page doesn't say which: "],
   ["at several dates for some purposes", { notes: [NOT_AT_FIRST, "S. 5 in force for certain further purposes at 1.1.2021, 1.2.2021 and 1.3.2021 by S.I. 2021/1"] }, "In force only in part or for some cases. This page doesn't say which: "],
   ["partly, long ago", { law: "ukpga/2010/15", notes: ["S. 5 partly in force; s. 5 not in force at Royal Assent see s. 216; s. 5(3) in force for certain purposes at 4.8.2010 by S.I. 2010/1966, art. 2; s. 5(1)(2) wholly in force and s. 5(3) in force for certain further purposes at 1.10.2010 by S.I. 2010/2317"] }, `(3) ${mayBe(2010)}: `],
+  [
+    "partly, with no start for some subsections",
+    { law: "ukpga/2010/15", notes: ["S. 5 partly in force; s. 5 not in force at Royal Assent see s. 216; s. 5(1)(2)(b) in force at 1.10.2010 by S.I. 2010/2317, art. 2(4)(b)"] },
+    `Not all in force: (2) ${SOME}; (3) not shown as in force yet, with no start date given. This page doesn't say which: `,
+  ],
+  [
+    "partly, with no start for one of its countries",
+    { law: "ukpga/2000/37", notes: ["S. 5 partly in force; s. 5 not in force at Royal Assent see s. 103(3); s. 5 in force for E. at 21.11.2002 by S.I. 2002/2833, art. 2"] },
+    "In force in England, not shown as in force in Wales: ",
+  ],
+  [
+    "for certain purposes, and at a later date otherwise, for one of its countries",
+    { notes: ["S. 5 not in force at Royal Assent see s. 67(2); s. 5 in force at 1.3.2005 for certain purposes for E. and at 1.10.2005 otherwise for E. by S.I. 2005/394, art. 2"] },
+    "In force in England, not shown as in force in Wales: ",
+  ],
+  ["in all but one of its countries", { notes: ["S. 5 in force at 1.6.2004 except in relation to W. by S.I. 2004/1318, art. 2"] }, "In force in England, not shown as in force in Wales: "],
+  [
+    "for some purposes, in all but one of its countries",
+    { notes: ["S. 5 in force at 1.10.2023 for specified purposes except in relation to W. by S.I. 2023/1, art. 3", "S. 5 in force at 1.9.2024 for W. by S.I. 2024/1, art. 4"] },
+    `In force in Wales, ${SOME} in England. This page doesn't say which: `,
+  ],
   ["partly, at Royal Assent long ago", { law: "ukpga/1998/39", notes: ["S. 5 partly in force; s. 5(1) in force for certain purposes at Royal Assent see s. 56(2)"] }, `M${mayBe(1998).slice(1)}: `],
   [
     "for some purposes, the last long ago",
@@ -173,14 +214,12 @@ for (const [what, given, mark] of [
 
 // A note on other sections is often at the number of a section too.
 test.describe("a note on what was put in counts for the sections that it names", () => {
-  const PART_2A =
-    "Pt. 2A (ss. 78A-78YC) inserted (in force at 21.9.1995 for certain purposes only, at 1.4.2000 for E. in so far as not already in force, at 14.7.2000 for S. for certain purposes and otherwise 14.7.2000) by 1995 c. 25, s. 57";
   const SOME_LATER = "inserted (20.11.2023 for certain purposes and otherwise prosp.) by 2003 c. 43, s. 116(1)";
   const isMarked = (number: string, note: string) =>
     startMark(page({ insertions: [note] }).replace(/(section[-/])5/g, `$1${number}`).replace(">5<", `>${number}<`)) !== "";
 
   for (const [note, inside, outside] of [
-    [PART_2A, ["78A", "78F", "78X", "78YA", "78YC"], ["78", "79", "80", "82", "87", "89", "78YD"]],
+    [`Pt. 2A (ss. 78A-78YC) ${SOME_LATER}`, ["78A", "78F", "78X", "78YA", "78YC"], ["78", "79", "80", "82", "87", "89", "78YD"]],
     [`Ss. 25A, 25B and cross-heading ${SOME_LATER}`, ["25A", "25B"], ["25", "25C", "26", "26ZA"]],
     [`S. 23ZA and cross-heading ${SOME_LATER}`, ["23ZA"], ["23ZB", "23"]],
     [`Ss. 5(2A)-(2C), 7 ${SOME_LATER}`, ["5", "7"], ["6"]],

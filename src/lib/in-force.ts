@@ -163,7 +163,9 @@ const DATE = /\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/;
 const SOURCE = /,?\s*(?:\b(?:by|see)\b|\(with\b)[\s\S]*$/;
 const ALL_THE_REST = /\bnot already\b|\bremaining\b|\ball other\b/;
 const SOME = /\bpurposes?\b|\bso far as\b|\bextent\b|\bexcept\b|\btemp\b|\bareas?\b|\bpart(?:ly|ially)?\b|\bfor the\b/;
-const FOR_PLACES = /\bfor ((?:(?:N\.\s?I|[EWS])\.(?:,?\s(?:and\s)?)?)+)/g;
+/** "1.6.2004 except in relation to W." is in full for all other places */
+const EXCEPT_PLACES = /\bexcept (?=(?:for|in relation to) (?:N\.\s?I|[EWS])\.)((?:for|in relation to) (?:(?:N\.\s?I|[EWS])\.(?:,?\s(?:and\s)?)?)+)/;
+const FOR_PLACES = /\b(?:for|in relation to) ((?:(?:N\.\s?I|[EWS])\.(?:,?\s(?:and\s)?)?)+)/g;
 
 const placesIn = (text: string) =>
   [...text.matchAll(FOR_PLACES)].flatMap(([, places]) => places.match(/N\.\s?I\.|[EWS](?=\.)/g) ?? []).map((p) => (p.startsWith("N") ? "N.I." : p));
@@ -175,21 +177,23 @@ const placesIn = (text: string) =>
 function startsIn(text: string): Start[] {
   const pieces = text
     .replace(/\bnot already in force\b/g, "not already")
-    .split(/[,;]?\s+(?:and\s+)?(?:in force\s+)?(?=otherwise\b)|[,;]\s*(?:and\s+)?(?:at\s+)?(?=\d)|\s+(?=and\s+\d)/);
+    .split(/(?<!\d{4})[,;]?\s+(?:and\s+)?(?:in force\s+)?(?=otherwise\b)|[,;]\s*(?:and\s+)?(?:at\s+)?(?=\d)|\s+(?=and\s+(?:at\s+)?\d)/);
   const starts: (Start & { isBare: boolean; isLimitFirst: boolean; joinsNext: boolean })[] = [];
-  for (const [i, piece] of pieces.entries()) {
+  for (const [i, whole] of pieces.entries()) {
+    const outside = placesIn(EXCEPT_PLACES.exec(whole)?.[1] ?? "");
+    const piece = whole.replace(EXCEPT_PLACES, "");
     const [found, day, month, year] = DATE.exec(piece) ?? [];
     if (!found && /\bprosp/.test(piece)) continue;
     const endOf = /\bend of (\d{4})\b/.exec(piece)?.[1];
     const date = found ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : endOf ? `${endOf}-12-31` : "";
-    const places = placesIn(piece);
-    const isOther = /^otherwise\b/.test(piece);
+    const places = outside.length > 0 ? Object.keys(PLACES).filter((p) => !outside.includes(p)) : placesIn(piece);
+    const isOther = /\botherwise\b/.test(piece);
     const last = starts.at(-1);
     const isBare = !isOther && !ALL_THE_REST.test(piece) && !SOME.test(piece) && places.length === 0;
     const start = {
       date,
       isSome: !isOther && !ALL_THE_REST.test(piece) && SOME.test(piece),
-      places: isOther && places.length === 0 ? (last?.places ?? []) : places,
+      places,
       isBare,
       isLimitFirst: found !== undefined && /\bfor\b|\bso far\b/.test(piece.slice(0, piece.indexOf(found))),
       joinsNext: pieces[i + 1]?.startsWith("and ") ?? false,
@@ -297,7 +301,8 @@ function pathsIn(brackets: string, all: Path[]): Path[] {
 
 /** The scope of words such as "S. 18(2)-(4), (10)(11)" or "S. 117 (except s. 117(4)(a))", for a section. */
 function scopeIn(text: string, { number, paths }: Part): Scope {
-  const [said, excepted = ""] = text.split(/\bexcept\b/);
+  // "S. 118(1)(a)(m) (in so far as it relates to s. 111) (n)(2)-(10)"
+  const [said, excepted = ""] = text.replace(/\s*\(in so far as (?:[^()]|\([^()]*\))*\)/g, "").split(/\bexcept\b/);
   const ofOwn = (words: string) => {
     const own = [
       ...words.matchAll(new RegExp(String.raw`(?<![\w./(])${number}(?![\w./])((?:\s*(?:-|–|,|and|to)?\s*\(\w+\))*)`, "gi")),
@@ -323,7 +328,7 @@ const IN_FORCE = new RegExp(
 
 /** The facts in a note such as "S. 5(1)(2) in force at 6.1.2026 for specified purposes by S.I. 2026/3" */
 function factsIn(note: string, part: Part): Fact[] {
-  const facts: Fact[] = [];
+  const facts: (Fact & { isHeading: boolean })[] = [];
   const text = note
     .replace(/\bnot already in force\b/g, "not already")
     .replace(/:\s+(?=Act\b)/g, "; ")
@@ -339,9 +344,13 @@ function factsIn(note: string, part: Part): Fact[] {
     if (isPartly && !isSame && before.search(SECTIONS) < 0) continue;
     const starts = isNot ? [] : startsIn(after.replace(SOURCE, ""));
     // Without a start only when it says so, not when its date was a slip.
-    if (isNot || starts.length > 0) facts.push({ scope, starts: starts.map((s) => ({ ...s, isSome: s.isSome || isPartly })) });
+    const isHeading = isPartly && starts.every((s) => !s.date) && !/\bRoyal Assent\b/.test(after);
+    if (isNot || starts.length > 0) facts.push({ scope, isHeading, starts: starts.map((s) => ({ ...s, isSome: s.isSome || isPartly })) });
   }
-  return facts;
+  // "S. 36 partly in force; s. 36(1)(2) in force at 1.10.2010" has no start for (3). When it goes no further
+  // than Royal Assent, it was not kept up, and tells nothing of what came after.
+  const isKeptUp = facts.some((f) => f.starts.some((s) => s.date));
+  return facts.map(({ scope, starts, isHeading }) => ({ scope, starts: isHeading && isKeptUp ? [] : starts }));
 }
 
 /** The starts in a note on a section put in later, as in "S. 4A inserted (1.5.2026 for specified purposes) by …" */
@@ -452,7 +461,8 @@ function stateOf(path: Path, facts: Fact[], part: Part, now: string): string {
   const itMayBe = `${MAY_BE}${full.length + maybe.length === places.length && full.length === 0 ? "" : inPlaces(maybe)}, as the site's notes list starts for some cases only, the last${lastYear ? ` in ${lastYear}` : " long ago"}`;
   if (maybe.length === places.length) return itMayBe;
   const next = later[0];
-  const when = next ? `${next.isSome ? " for some cases or in part" : ""}${inPlaces(next.places)} on ${inWords(next.date)}` : "";
+  const placesOfNext = next?.places.filter((p) => part.extent.length === 0 || part.extent.includes(p)) ?? [];
+  const when = next ? `${next.isSome ? " for some cases or in part" : ""}${inPlaces(placesOfNext)} on ${inWords(next.date)}` : "";
   if (none.length === places.length) {
     return next ? `${NOT_YET}, due to start${when}` : `${part.isMarked ? NOT_YET : NOT_SHOWN}, with no start date given`;
   }
@@ -478,6 +488,9 @@ function inOneYear<T extends { state: string }>(states: T[]): T[] {
   return states.map((s) => ({ ...s, state: s.state.replace(YEAR, last) }));
 }
 
+/** "Ss. 25A, 25B and cross-heading inserted", and not "S. 25A(3) inserted" or "S. 25A heading substituted" */
+const isOnWhole = (note: string) => /^(?:Ss?|Paras?|Arts?|Regs?)\. [\w\s,-]*\b(?:inserted|substituted|added)\b/.test(note) && !/^\w+\. \w+ (?:cross-?)?(?:heading|title)/.test(note);
+
 /** What to say of each subsection of a section, or of the section as a whole */
 function statesOf(part: Part, page: string, notes: Map<string, Note>, now: string): { label: string; state: string }[] {
   const read = (ids: string[]) => [...new Set(ids)].flatMap((id) => notes.get(id) ?? []);
@@ -490,7 +503,9 @@ function statesOf(part: Part, page: string, notes: Map<string, Note>, now: strin
   };
   const noted = (ids: string[]) => read(ids).filter((n) => n.type === "I").flatMap((n) => factsIn(n.text, part));
 
-  const facts = [inserted(part.insertions), noted(part.notes), noted(part.above.flatMap((p) => p.ownNotes))].find((f) => f.length > 0) ?? [];
+  // A second, fuller note on the same is sometimes at the title only.
+  const ofWhole = part.insertions.length === 0 ? [] : part.notes.filter((id) => isOnWhole(notes.get(id)?.text ?? ""));
+  const facts = [inserted([...part.insertions, ...ofWhole]), noted(part.notes), noted(part.above.flatMap((p) => p.ownNotes))].find((f) => f.length > 0) ?? [];
   const listed = listedFacts(page, part);
   if (part.startDate > now && part.startDate < yearsFromNow(FAR_AHEAD)) listed.push({ scope: EVERYTHING, starts: [{ date: part.startDate, isSome: false, places: [] }] });
 
