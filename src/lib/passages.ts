@@ -1,5 +1,5 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
-import { START_ELEMENTS, isAboutStart, startMark } from "./in-force";
+import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -67,7 +67,7 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
       throw new Error(`The page returned ${res.status}`);
     }
     const isLaw = url.hostname === "www.legislation.gov.uk";
-    const text = await (isLaw ? readLaw(res) : readBodyText(res, PAGE_BYTES));
+    const text = await (isLaw ? readLaw(res, url.pathname) : readBodyText(res, PAGE_BYTES));
     if (text === null) throw new Error("The page is too large");
     return text;
   }
@@ -77,26 +77,26 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
 const CHANGES_START = "<ukm:Metadata";
 const CHANGES_END = "</ukm:Metadata>";
 
-/** Those parts of the list of changes that say when the law starts, and what may be the first half of one. */
-function startsFrom(list: string): { starts: string; rest: string } {
+/** Those parts of the list of changes that the page at this path needs, and what may be the first half of one. */
+function neededFrom(list: string, path: string): { needed: string; rest: string } {
   let from = 0;
-  let starts = "";
-  for (const found of list.matchAll(STARTS)) {
-    if (isAboutStart(found[0])) starts += found[0];
+  let needed = "";
+  for (const found of list.matchAll(LISTED)) {
+    if (isNeededFor(found[0], path)) needed += found[0];
     from = found.index + found[0].length;
   }
-  const half = Math.max(...START_ELEMENTS.map((name) => list.lastIndexOf(`<${name}`)));
-  return { starts, rest: list.slice(Math.max(from, half >= from ? half : list.length - LONGEST_MARK)) };
+  const half = Math.max(...LISTED_ELEMENTS.map((name) => list.lastIndexOf(`<${name}`)));
+  return { needed, rest: list.slice(Math.max(from, half >= from ? half : list.length - LONGEST_MARK)) };
 }
-const LONGEST_MARK = Math.max(...START_ELEMENTS.map((name) => name.length + 1), CHANGES_END.length);
-const STARTS = new RegExp(String.raw`<(${START_ELEMENTS.join("|")})\b(?:[^<>]*/>|[^<>]*>[\s\S]*?</\1>)`, "g");
+const LONGEST_MARK = Math.max(...LISTED_ELEMENTS.map((name) => name.length + 1), CHANGES_END.length);
+const LISTED = new RegExp(String.raw`<(${LISTED_ELEMENTS.join("|")})\b(?:[^<>]*/>|[^<>]*>[\s\S]*?</\1>)`, "g");
 
 /**
  * A law's data without the list of changes at its start, of which no more than one chunk and one change
- * are held at a time. What the list says on when the law starts is put at the end. Null as soon as the
- * whole passes `LAW_BYTES`, or what is kept of it `PAGE_BYTES`.
+ * are held at a time. What the list says on when the law starts, and on when the part of it at this path
+ * changes, is put at the end. Null as soon as the whole passes `LAW_BYTES`, or what is kept of it `PAGE_BYTES`.
  */
-async function readLaw({ body }: Response): Promise<string | null> {
+async function readLaw({ body }: Response, path: string): Promise<string | null> {
   if (!body) return "";
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -105,10 +105,10 @@ async function readLaw({ body }: Response): Promise<string | null> {
   /** Where the list starts in the text. After its end, nothing more is looked for. */
   let start = -1;
   let isOver = false;
-  let starts = "";
+  let listed = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode() + (starts && `<ukm:Starts>${starts}</ukm:Starts>`);
+    if (done) return text + decoder.decode() + (listed && `<ukm:Listed>${listed}</ukm:Listed>`);
     bytes += value.byteLength;
     // Either mark can be split between two chunks.
     const from = Math.max(0, text.length - CHANGES_START.length);
@@ -118,12 +118,12 @@ async function readLaw({ body }: Response): Promise<string | null> {
       const end = start < 0 ? -1 : text.indexOf(CHANGES_END, start);
       isOver = end >= 0;
       if (start >= 0) {
-        const list = startsFrom(text.slice(start, isOver ? end : undefined));
-        starts += list.starts;
+        const list = neededFrom(text.slice(start, isOver ? end : undefined), path);
+        listed += list.needed;
         text = text.slice(0, start) + (isOver ? text.slice(end + CHANGES_END.length) : list.rest);
       }
     }
-    if (bytes > LAW_BYTES || text.length + starts.length > PAGE_BYTES) {
+    if (bytes > LAW_BYTES || text.length + listed.length > PAGE_BYTES) {
       // Not awaited, for the same reason as in readBodyText.
       void reader.cancel().catch(() => {});
       return null;
@@ -211,7 +211,7 @@ function htmlSections(html: string, title: string): Section[] {
 }
 
 /** The text of a law's data, without the notes and other versions that come after it. */
-const lawText = (xml: string) => xml.replace(/<(Commentaries|Versions|Resources|ukm:Starts)\b[\s\S]*$/, "");
+const lawText = (xml: string) => xml.replace(/<(Commentaries|Versions|Resources|ukm:Listed)\b[\s\S]*$/, "");
 
 const REPEALED = "Repealed for at least some cases, and may still apply to others: ";
 const PARTLY_REPEALED = "Parts shown as [repealed: …] may still apply to some cases: ";
@@ -1696,7 +1696,7 @@ function sectionOn(text: string): { number: string; title: string } | null {
 }
 
 interface ReadSection {
-  /** Whether it is in force, when it may not be */
+  /** Whether it is in force, when it may not be, and when it is due to change */
   mark: string;
   heading: string;
   lines: Line[];
@@ -1704,7 +1704,7 @@ interface ReadSection {
   isGone: boolean;
 }
 
-/** What a section says, with its repealed words marked, and what of it is not in force yet. */
+/** What a section says, with its repealed words marked, what of it is not in force yet, and when it is due to change. */
 function readSection(
   page: string,
   { number, title, address }: { number: string; title: string; address?: string },
@@ -1717,7 +1717,7 @@ function readSection(
   const mark = isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : "";
   const where = article ? ` (${article.place})${article.note ? `. ${article.note}` : ""}` : "";
   const heading = mark + [number, title].filter(Boolean).join(". ") + where;
-  return { mark: isGone ? "" : startMark(page, address), heading, lines, isGone };
+  return { mark: isGone ? "" : startMark(page, address) + decode(changeMark(page, address)), heading, lines, isGone };
 }
 
 /** Where the first line that isn't repealed as a whole is */
