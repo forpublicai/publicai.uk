@@ -29,13 +29,17 @@ const MORE = String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUB
 const IN_WORDS = String.raw`(?:(?<!\b(?:in|the|my|a|any|this|that)\s+\w+\s+)|(?=\w+\s*(?:$|[,.;:?!)]|(?:of|to|in|under)\b)))(?:[ivxl]+|${CARDINALS.join("|")})\b`;
 
 /** Classes have letters, as in "Class A", "Class MA" and "Class C3". Not as in "class of" or "which class a shed is in". */
-const CLASS = String.raw`(?!(?:a[mnst]|b[ey]|do|go|he|i[fnst]|m[ey]|no|o[fnr]|so|to|u[ps]|we)\b)[a-z]{1,2}\d{0,2}`;
+const NOT_A_WORD = String.raw`(?!(?:a[mnst]|b[ey]|do|go|he|i[fnst]|m[ey]|no|o[fnr]|so|to|u[ps]|we)\b)`;
+const CLASS = String.raw`${NOT_A_WORD}[a-z]{1,2}\d{0,2}`;
+/** The paragraphs of a class: "A", "A.1" and "MA.2A". Not as in "a paragraph a landlord wrote". */
+const IN_CLASS = String.raw`[a-z]{1,2}\.\d{1,3}[a-z]{0,2}\b`;
+const LETTER = String.raw`${NOT_A_WORD}(?!a\s+(?!(?:of|in|to|under)\b)[a-z])[a-z]{1,2}\b(?!['’])`;
 
 const PIECES = {
   // The paragraphs of a group are called items.
-  paragraph: String.raw`\b(?:para(?:graph)?|item)s?\b\.?\s*(${NUMBER})${SUBS}${MORE}`,
+  paragraph: String.raw`\b(?:(?:para(?:graph)?|item)s?\b\.?|class(?=\s+${IN_CLASS}))\s*(${NUMBER}|${IN_CLASS}|${LETTER})${SUBS}${MORE}`,
   entry:
-    String.raw`\b(?:(?:ground|case|group)s?\b\s*(?:(?:no\b\.?|number)\s*)?(?!class\b)|(?<!\bwhich\s+)class(?:es)?\s+(?=${CLASS}\b(?!['’])))` +
+    String.raw`\b(?:(?:ground|case|group)s?\b\s*(?:(?:no\b\.?|number)\s*)?(?!class\b)|(?<!\bwhich\s+)class(?:es)?\s+(?=${CLASS}\b(?!['’]|\.\d)))` +
     String.raw`(${NUMBER}|${IN_WORDS}|(?<=\bclass(?:es)?\s+)${CLASS}\b)${MORE}`,
   part: String.raw`\b(?:part\s+|pt\b\.?\s*)(${NUMERAL})`,
 };
@@ -87,7 +91,8 @@ export const swapSchedules = (text: string, swap: (written: string) => string): 
 
 const pieceIn = (kind: keyof typeof PIECES, text: string) => {
   const number = new RegExp(PIECES[kind], "i").exec(text)?.[1];
-  return number && numeral(number);
+  // Paragraph I is a letter beside paragraph H.
+  return kind === "paragraph" ? number?.toLowerCase() : number && numeral(number);
 };
 
 const entryIn = (text: string): ScheduleAsked["entry"] => {

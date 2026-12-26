@@ -1790,6 +1790,9 @@ test.describe("passages", () => {
           [`${GPDO} Schedule 2 Class A of Part 1`, CLASS_A],
           [`${GPDO} Schedule 2 Part 1 Class B`, CLASS_B],
           [`${GPDO} Schedule 2 Pt 1 class b`, CLASS_B],
+          ...["Schedule 2 Part 1 paragraph B.1", "Schedule 2 Pt 1 para b.1", "Schedule 2 Part 1 Class B paragraph B.1", "Schedule 2 Part 1 Class B.1", "Schedule 2 paragraph B.1 of Part 1"].map((asked) => [`${GPDO} ${asked}`, `This law is for England, as its title says. Schedule 2, paragraph B.1: `]),
+          [`paragraph A.1(b) of Part 1 of Schedule 2 to the ${GPDO}`, "This law is for England, as its title says. Schedule 2, paragraph A.1: "],
+          [`${GPDO} Schedule 2 Part 1 paragraph B`, "This law is for England, as its title says. Schedule 2, paragraph B: "],
           [`${GPDO} Schedule 2 Part 1 porch square metres`, "This law is for England, as its title says. Schedule 2, paragraph D.1: "],
         ]) {
           test(`"${query}" gives what is asked of that part`, async () => {
@@ -1802,6 +1805,9 @@ test.describe("passages", () => {
           [`${GPDO} Schedule 2 Part 1 Class Z`, "Schedule 2 of this law has no Class Z in Part 1."],
           [`${GPDO} Schedule 2 Part 1 Class I`, "Schedule 2 of this law has no Class I in Part 1."],
           [`${GPDO} Schedule 2 Part 99`, "Schedule 2 of this law has no Part 99."],
+          [`${GPDO} Schedule 2 Part 1 paragraph B.9`, "Schedule 2 of this law has no paragraph B.9 in Part 1."],
+          [`${GPDO} Schedule 2 Part 1 paragraph I`, "Schedule 2 of this law has no paragraph I in Part 1."],
+          [`${GPDO} Schedule 2 Part 1 Class A paragraph B.1`, "Schedule 2 of this law has no paragraph B.1 in Class A."],
           [`${GPDO} Schedule 2 Part 1 paragraph 7`, "Schedule 2 of this law has no paragraph 7 in Part 1."],
         ]) {
           test(`nothing for "${query}"`, async () => {
@@ -1813,7 +1819,7 @@ test.describe("passages", () => {
         }
 
         // "Extensions" is only in the title of Part 7, which is not on homes.
-        for (const words of ["", " loft conversion", " house extensions", " extensions", " local authorities and health service bodies", " Class A"]) {
+        for (const words of ["", " loft conversion", " house extensions", " extensions", " local authorities and health service bodies", " Class A", " paragraph B.1"]) {
           test(`"Schedule 2${words}" with no part gives nothing, and asks for one`, async () => {
             answerWith(order);
             const { passage, noPassage } = await first(`${GPDO} Schedule 2${words}`);

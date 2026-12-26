@@ -779,6 +779,7 @@ test.describe("what is searched for", () => {
     [`${BUILDING_ORDER} Schedule 2 Part 1 Class A`, "What does GPDO 2015 Sch 2 Pt 1 Class A say?"],
     // Follow-ups
     [`${BUILDING_ORDER} Schedule 2 Part 1 Class B`, "What does Schedule 2 Part 1 Class A of the General Permitted Development Order 2015 say?", "And Class B?"],
+    [`${BUILDING_ORDER} Schedule 2 Part 1 paragraph B.2`, "What does Schedule 2 Part 1 paragraph B.1 of the General Permitted Development Order 2015 say?", "And paragraph B.2?"],
     [`${BUILDING_ORDER} Schedule 2 Part 2`, "What does Schedule 2 Part 1 of the General Permitted Development Order 2015 say?", "What about Pt 2?"],
     [`${PLANNING_ACT} section 106`, "What does section 171B of the Town and Country Planning Act 1990 say?", "And section 106?"],
     [`${PLANNING_ACT} section 73 agreement`, "What is a section 106 agreement?", "And section 73?"],
@@ -863,7 +864,7 @@ test.describe("what is searched for", () => {
     });
   }
 
-  for (const run of ["TCPA ", "section 106 TCPA ", "section 106 agreement under ", "section 106 of the town ", "general permitted development ", "general permitted development order 2015 ", "GPDO 2015 schedule 2 ", "schedule 2 class a of ", "class a of part 1 of ", "pt 1 ", "class "]) {
+  for (const run of ["TCPA ", "section 106 TCPA ", "section 106 agreement under ", "section 106 of the town ", "general permitted development ", "general permitted development order 2015 ", "GPDO 2015 schedule 2 ", "schedule 2 class a of ", "class a of part 1 of ", "paragraph a.1 ", "schedule 2 paragraph a ", "pt 1 ", "class "]) {
     test(`in planning, a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();
