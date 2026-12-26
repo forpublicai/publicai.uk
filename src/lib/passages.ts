@@ -1,6 +1,7 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
 import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
 import { CARDINALS, ORDINALS, numeral } from "./numerals";
+import { goneLine, isAmongGone, isDead, lawLine, readStanding, repealedLine, withoutRepeal, type Standing } from "./repealed";
 import { entryName, entryNumber, partNumber, readSchedule, scheduleIn, scheduleName, swapSchedules, withNumber, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
@@ -60,7 +61,7 @@ function allowedAddress(address: string, base?: string): URL | null {
 class TooLarge extends Error {}
 
 /** Follows redirects itself, so that none can lead to another site. */
-async function readPage(address: string, signal: AbortSignal): Promise<string> {
+async function openPage(address: string, signal: AbortSignal): Promise<{ res: Response; url: URL }> {
   let url = allowedAddress(address);
   for (let hop = 0; url && hop <= MAX_REDIRECTS; hop++) {
     const res: Response = await fetch(url.href, {
@@ -80,12 +81,17 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
       void res.body?.cancel().catch(() => {});
       throw new Error(`The page returned ${res.status}`);
     }
-    const isLaw = url.hostname === "www.legislation.gov.uk";
-    const text = await (isLaw ? readLaw(res, url.pathname) : readBodyText(res, PAGE_BYTES));
-    if (text === null) throw new TooLarge("The page is too large");
-    return text;
+    return { res, url };
   }
   throw new Error("The page is not on a site that may be read");
+}
+
+async function readPage(address: string, signal: AbortSignal): Promise<string> {
+  const { res, url } = await openPage(address, signal);
+  const isLaw = url.hostname === "www.legislation.gov.uk";
+  const text = await (isLaw ? readLaw(res, url.pathname) : readBodyText(res, PAGE_BYTES));
+  if (text === null) throw new TooLarge("The page is too large");
+  return text;
 }
 
 const CHANGES_START = "<ukm:Metadata";
@@ -628,8 +634,8 @@ const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+
 /** Of the laws found, those whose full name is in the search, year included. */
 export function lawsNamed(query: string, titles: string[]): Set<string> {
   const asked = letters(tidyNames(query));
-  const nameIn = (title: string) => letters(title.replace(/^the\s+/i, ""));
-  const named = titles.filter((t) => /\d{4}\s*$/.test(t) && asked.includes(nameIn(t)));
+  const nameIn = (title: string) => letters(withoutRepeal(title).replace(/^the\s+/i, ""));
+  const named = titles.filter((t) => /\d{4}\s*$/.test(withoutRepeal(t)) && asked.includes(nameIn(t)));
   // "Planning and Energy Act 2008" also holds the name of the Energy Act 2008.
   const isPartOf = (title: string, other: string) =>
     nameIn(other).length > nameIn(title).length && nameIn(other).includes(nameIn(title));
@@ -1477,15 +1483,37 @@ function mayStand({ title, url }: { title: string; url: string }): boolean {
 
 export const isAskedOfElsewhere = (questions: string[]) => isLastPlaceIn(questions, SCOTLAND_OR_NI);
 
+/** The Acts found for a name without its year that have that whole name */
+function actsOfName<T extends { title: string }>(name: string, acts: T[]): T[] {
+  const wholeName = (title: string) => bareName(withoutYear(title.replace(SAYS_REPEALED, "")).replace(/^the\s+/i, "").replace(/\betc\b\.?/gi, " "));
+  return acts.filter(({ title }) => wholeName(title) === wholeName(name));
+}
+
+/** Of more Acts of one name than this, the pages aren't opened to see which still stand. */
+const MOST_OPENED = 4;
+
+/**
+ * Of the Acts found for a name without its year, those that the site's list has as standing though their
+ * own pages mark them as repealed. They are only opened when the list leaves more than one to choose from.
+ */
+export async function deadActs<T extends { title: string; url: string }>(name: string, acts: T[], signal: AbortSignal): Promise<Set<T>> {
+  const open = actsOfName(name, acts).filter(mayStand);
+  if (open.length < 2 || open.length > MOST_OPENED) return new Set();
+  const read = await Promise.all(open.map(({ url }) => standingOf(url, signal)));
+  return new Set(open.filter((_, i) => read[i] !== null && isDead(read[i])));
+}
+
 /**
  * Of the Acts found for a name without its year, the one it means: the only one of that whole name
- * that may still stand. Undefined when there are several, or the questions may mean another.
+ * that may still stand. When all are repealed, it is the only one that the site has more of than its first
+ * text. Undefined when there are several, or the questions may mean another. `dead` has those whose own
+ * pages say that they are repealed.
  */
-export function actMeant<T extends { title: string; url: string }>(name: string, acts: T[], questions: string[], wordsOf: WordsOf): T | undefined {
-  const wholeName = (title: string) => bareName(withoutYear(title.replace(SAYS_REPEALED, "")).replace(/^the\s+/i, "").replace(/\betc\b\.?/gi, " "));
-  const own = acts.filter(({ title }) => wholeName(title) === wholeName(name));
-  const [act, ...others] = own.filter(mayStand);
-  if (!act || others.length > 0 || !/ \d{4}$/.test(act.title)) return undefined;
+export function actMeant<T extends { title: string; url: string }>(name: string, acts: T[], questions: string[], wordsOf: WordsOf, dead = new Set<T>()): T | undefined {
+  const own = actsOfName(name, acts);
+  const standing = own.filter((a) => mayStand(a) && !dead.has(a));
+  const [act, ...others] = standing.length > 0 ? standing : own.filter(({ url }) => !/\/enacted$/.test(url));
+  if (!act || others.length > 0 || !/ \d{4}$/.test(withoutRepeal(act.title))) return undefined;
   const isOldOrNew = (question: string) => {
     const { law, isOldOrNew } = lawReference(question, wordsOf);
     return law ? isOldOrNew && isLaw(law, name) : NEW_ACT.test(question);
@@ -1498,7 +1526,8 @@ export function actMeant<T extends { title: string; url: string }>(name: string,
 /** A search with the name of the Act it is for written in full, year included. */
 export function withActTitle(query: string, name: string, title: string, wordsOf: WordsOf): string {
   const { text } = withYears(query, wordsOf);
-  return text.includes(name) ? text.replace(name, () => title) : `${title} ${text}`;
+  const named = withoutRepeal(title);
+  return text.includes(name) ? text.replace(name, () => named) : `${named} ${text}`;
 }
 
 /** Whether a law is the one the planning mode's sections known by number are in. */
@@ -1894,11 +1923,11 @@ async function lawPassage(
   if (number && !isNamed && beyondName.length === 0) return NO_MATCH;
 
   const schedule = scheduleNamed(query);
-  const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
+  const law = lawAddress(page);
   const contents = readPage(`${law}/contents/data.xml`, signal);
   const pageAt = (address: string) => readPage(`${address}/data.xml`, signal);
   if (scheduleAsked) return passageOfSchedule(law, title, scheduleAsked, beyondName, wordsOf, contents, pageAt);
-  if (!number) return passageAbout(provisionsIn(contentsEntries(await contents)), query, terms, new Set(inTitle), isNamed, wordsOf, signal);
+  if (!number) return passageAbout(provisionsIn(contentsEntries(await contents)), query, terms, title, isNamed, wordsOf, signal);
 
   // A section has its number in its address, so its page is asked for at once.
   const ownPath = `/section/${number.toUpperCase()}`;
@@ -1916,7 +1945,11 @@ async function lawPassage(
       article = articles.find((a) => a.isWhole);
     }
     const chosen = inBody ?? article;
-    if (!chosen) return NO_MATCH;
+    if (!chosen) {
+      // Old Acts list repealed sections as one: "25—35".
+      const isGone = isNamed && schedule === null && provisions.some((p) => isOfKind(p, kind) && isAmongGone(number, p));
+      return isGone ? { noPassage: repealedLine(provisionName(number, kind, title)) } : NO_MATCH;
+    }
 
     const page = await (ownPage && chosen.address.endsWith(ownPath) ? ownPage : pageAt(chosen.address));
     if (article && !isOnlyArticle(lawText(page), number)) return NO_MATCH;
@@ -1928,7 +1961,7 @@ async function lawPassage(
     // All of an article is about its title, so those words don't say which part of it to give.
     const titleWords = article ? wordsOf(article.title) : [];
     const passage = sectionPassage(section, beyondName.filter((w) => !titleWords.includes(w)), wordsOf);
-    return passage ? { passage } : NO_MATCH;
+    return passage ? { passage } : goneIn(page, chosen, title);
   };
   if (!ownPage) return fromContents();
 
@@ -1936,9 +1969,12 @@ async function lawPassage(
   const fromNumber = async (): Promise<Passage> => {
     const page = await ownPage;
     const own = sectionOn(lawText(page));
-    const passage = own?.number.toLowerCase() === number && sectionPassage(readSection(page, own), beyondName, wordsOf);
-    if (!passage) throw new Error("The page doesn't show that it is the section");
-    return { passage };
+    if (own?.number.toLowerCase() === number) {
+      const passage = sectionPassage(readSection(page, own), beyondName, wordsOf);
+      const found = passage ? { passage } : goneIn(page, own, title);
+      if (found !== NO_MATCH) return found;
+    }
+    throw new Error("The page doesn't show that it is the section");
   };
   return Promise.any([fromNumber(), fromContents()]);
 }
@@ -1954,6 +1990,18 @@ function sectionOn(text: string): { number: string; title: string } | null {
   const numbers = [...group.matchAll(/<P1\b[^>]*>\s*<Pnumber\b[^>]*>([\s\S]*?)<\/Pnumber>/g)].map((m) => plain(m[1]));
   const title = plain(heading);
   return title && !heading.includes("<Repeal") && numbers.length === 1 ? { number: numbers[0], title } : null;
+}
+
+const kindName = (kind: string) => (/^s/i.test(kind) ? "Section" : /^a/i.test(kind) ? "Article" : /^rule/i.test(kind) ? "Rule" : /^p/i.test(kind) ? "Paragraph" : "Regulation");
+const provisionName = (number: string, kind: string, law: string) => `${kindName(kind)} ${number.toUpperCase()} of this ${/\bact\b/i.test(law) ? "Act" : "law"}`;
+
+/** For a section with no words left, that it is repealed, if the page says so. `isNew` is for one the search didn't ask for by its number. */
+function goneIn(page: string, { number, title, address = "" }: { number: string; title: string; address?: string }, law: string, isNew = false): Passage {
+  const [, kind = "section"] = /\/(section|regulation|article|rule|paragraph)\/[^/]*$/.exec(address) ?? [];
+  const named = /^\d/.test(number) ? provisionName(number, kind, law) : `${number || "This part"} of this ${/\bact\b/i.test(law) ? "Act" : "law"}`;
+  const what = isNew && /\p{L}/u.test(title) ? ` (“${title.replace(/\.$/, "")}”)` : "";
+  const line = goneLine(page, named + what);
+  return line ? { noPassage: cut(line, 500) } : NO_MATCH;
 }
 
 interface ReadSection {
@@ -2253,25 +2301,31 @@ async function passageOfSchedule(
   return Promise.any([fromNumber(), fromPartNumber(), fromContents()]);
 }
 
-const after = <T>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(resolve, ms, value));
+const after = <T>(ms: number, value: T, signal?: AbortSignal) =>
+  new Promise<T>((resolve) => {
+    const timer = setTimeout(resolve, ms, value);
+    signal?.addEventListener("abort", () => clearTimeout(timer));
+  });
 
 /** The passage of a law on what is asked. Of the sections that fit about as well, one that still stands comes first. */
 async function passageAbout(
   provisions: Provision[],
   query: string,
   terms: Term[],
-  lawTitle: Set<string>,
+  law: string,
   isNamed: boolean,
   wordsOf: WordsOf,
   signal: AbortSignal
 ): Promise<Passage> {
+  const lawTitle = new Set(wordsOf(law));
   const asksNameOrStart = ASKS_NAME_OR_START.test(query);
   const about = provisionsAbout(asksNameOrStart ? provisions : provisions.filter((p) => !givesNameOrStart(p.title)), terms, lawTitle, isNamed, wordsOf);
   if (about.length === 0 && asksNameOrStart) about.push(...provisions.filter((p) => givesNameOrStart(p.title)).slice(0, 1));
 
   const strong = terms.filter((t) => !t.isWeak);
   const read = async (provision: Provision) => {
-    const section = readSection(await readPage(`${provision.address}/data.xml`, signal), provision);
+    const page = await readPage(`${provision.address}/data.xml`, signal);
+    const section = readSection(page, provision);
     const titles = [lawTitle, ...[provision.title, ...provision.headings.map((h) => h.title)].map((t) => new Set(wordsOf(t)))];
     const lines = section.lines.map((l) => new Set(wordsOf(l.text)));
     // What its titles have, all of it is about. The rest says which part to give, or else it is read from the top.
@@ -2285,7 +2339,7 @@ async function passageAbout(
       section.lines.length === 1 && ONLY_A_POINTER.test(section.lines[0].text) && !strong.every((t) => nameIn(t, title));
     const passage = isOnlyPointer ? null : sectionPassage(section, [...new Set(words)], wordsOf);
     const isUseful = !section.isGone && !ONLY_A_POWER.test(section.lines[0]?.text ?? "");
-    return { passage, isUseful };
+    return { passage, isUseful, noPassage: passage || isOnlyPointer ? NO_MATCH : goneIn(page, provision, law, true) };
   };
   const [best, next, ...later] = about;
   if (!best) return NO_MATCH;
@@ -2294,12 +2348,46 @@ async function passageAbout(
   const others = [next, elsewhere].filter((p) => p !== undefined);
   const first = await read(best);
   if (first.passage && first.isUseful) return { passage: first.passage };
-  const rest = await Promise.all(others.map((p) => read(p).catch(() => ({ passage: null, isUseful: false }))));
+  const rest = await Promise.all(others.map((p) => read(p).catch(() => ({ passage: null, isUseful: false, noPassage: NO_MATCH }))));
   const chosen = rest.find((r) => r.passage && r.isUseful) ?? [first, ...rest].find((r) => r.passage);
-  return chosen?.passage ? { passage: chosen.passage } : NO_MATCH;
+  return chosen?.passage ? { passage: chosen.passage } : first.noPassage;
+}
+
+// ─── Laws that are no longer the law ─────────────────────────────────────────
+
+/** An address in a law's data without a date or a version */
+const lawAddress = (page: string) =>
+  page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
+
+/** Those whose text the site keeps up to date, and so marks as repealed */
+const IS_PRIMARY = /\/(?:id\/)?(?:ukpga|apgb|aep|aosp|asp|nia|apni|mnia|anaw|asc|mwa)\//;
+
+/** How much of a law still stands. Null when the site gives only its first text, or can't be read. */
+async function standingOf(url: string, signal: AbortSignal): Promise<Standing | null> {
+  if (!IS_PRIMARY.test(url) || /\/enacted$/.test(url)) return null;
+  try {
+    // The whole of it: the list of contents gives the titles of repealed sections as if they stood.
+    const { res } = await openPage(`${lawAddress(url)}/data.xml`, signal);
+    return await readStanding(res);
+  } catch {
+    return null;
+  }
+}
+
+const STILL_STANDS = " The part given here is not marked as repealed.";
+
+/** A passage, or why there is none, after what is to be said of its whole law. */
+function afterLine(line: string, found: Passage): Passage {
+  if (!line) return found;
+  if (!("passage" in found)) return { noPassage: isOnlyAboutOurSearch(found.noPassage) ? line : `${line} ${found.noPassage}` };
+  const isStanding = line.startsWith("Most of ") && !found.passage.includes("epealed");
+  return { passage: cut(`${line}${isStanding ? STILL_STANDS : ""}\n${found.passage}`, CHAT_LIMITS.passageChars) };
 }
 
 // ─── For a whole search ──────────────────────────────────────────────────────
+
+/** How long a passage waits for what is to be said of its whole law */
+const STANDING_TIME_MS = 2500;
 
 /**
  * Adds to each result the passage that best fits the search, or a line on why there is none. Never
@@ -2321,21 +2409,25 @@ export async function addPassages<T extends { title: string; url: string }>(
   });
 
   const named = lawsNamed(query, results.map((r) => r.title));
-  const find = async ({ title, url }: T): Promise<Passage> => {
+  const isLaw = (url: string) => allowedAddress(url)?.hostname === "www.legislation.gov.uk";
+  /** What is to be said of each law, as far as it is known yet. The whole law is only read when it was named. */
+  const lines = results.map(({ title, url }) => (isLaw(url) ? lawLine(title, url, null) : ""));
+  const tooLong = after(STANDING_TIME_MS, undefined, stop.signal);
+  const find = async ({ title, url }: T, i: number): Promise<Passage> => {
     const page = allowedAddress(url);
     if (!page) return NOT_OPENED;
     if (wordsOf(query).length === 0) return NO_MATCH;
-    try {
-      return page.hostname === "www.gov.uk"
-        ? await govUkPassage(page.href, query, wordsOf, stop.signal)
-        : await lawPassage(page.href, title, named.has(title), query, wordsOf, stop.signal);
-    } catch {
-      return NOT_READ;
-    }
+    if (page.hostname === "www.gov.uk") return govUkPassage(page.href, query, wordsOf, stop.signal).catch(() => NOT_READ);
+    const standing = named.has(title)
+      ? standingOf(page.href, stop.signal).then((read) => void (lines[i] = lawLine(title, url, read)))
+      : undefined;
+    const passage = await lawPassage(page.href, withoutRepeal(title), named.has(title), query, wordsOf, stop.signal).catch(() => NOT_READ);
+    await Promise.race([standing, tooLong]);
+    return passage;
   };
 
   try {
-    const finding = results.map((result, i) => (i < CHAT_LIMITS.passagesPerSearch ? find(result) : NOT_OPENED));
+    const finding = results.map((result, i) => (i < CHAT_LIMITS.passagesPerSearch ? find(result, i) : NOT_OPENED));
     // Beside the law that was named, a passage of another, such as the Scottish one, only misleads.
     const answered = new Promise<Passage>((resolve) => {
       results.forEach(async ({ title }, i) => {
@@ -2348,7 +2440,7 @@ export async function addPassages<T extends { title: string; url: string }>(
     const isAnswered = results.some(({ title }, i) => named.has(title) && "passage" in passages[i]);
     return results.map((result, i) => ({
       ...result,
-      ...(isAnswered && !named.has(result.title) && "passage" in passages[i] ? FITS_LESS : passages[i]),
+      ...(isAnswered && !named.has(result.title) && "passage" in passages[i] ? FITS_LESS : afterLine(lines[i], passages[i])),
     }));
   } finally {
     clearTimeout(timer);

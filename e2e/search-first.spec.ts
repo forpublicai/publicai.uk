@@ -290,6 +290,24 @@ test.describe("a page with no text", () => {
     );
   });
 
+  test("the model is told that a law is mostly repealed, and the section asked for too", async () => {
+    const OLD = `${LAW}ukpga/1988/34`;
+    sources = {
+      [`${OLD}/contents`]: `<Contents><ContentsItem DocumentURI="${OLD}/section/15"><ContentsNumber>15</ContentsNumber><ContentsTitle>Availability of civil legal aid.</ContentsTitle></ContentsItem></Contents>`,
+      [`${OLD}/section/15/`]: sample("legislation-gone-section.xml"),
+      [`${OLD}/data.xml`]: sample("legislation-gone-law.xml"),
+      [LAW]: feed(["Legal Aid Act 1988", OLD]),
+      [GOV]: NO_GUIDANCE,
+    };
+    for (const question of ["What does section 15 of the Legal Aid Act 1988 say?", "What does section 15 of the Legal Aid Act say?"]) {
+      received = [];
+      await ask("justice", question);
+      expect(prompt()).toContain(
+        noted("Most of this Act has been repealed: 47 of its 50 sections. Only sections 33, 44 and 47 are left. Section 15 of this Act has been repealed, and its words are no longer given.")
+      );
+    }
+  });
+
   test("the model is told that a page was too slow", async () => {
     sources = { [`${ACT}/`]: () => new Promise(() => {}), ...housing() };
     await ask("justice", SCHEDULE_1);
