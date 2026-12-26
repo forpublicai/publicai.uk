@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata">
+<ukm:Metadata></ukm:Metadata><Primary><Schedules><Title> SCHEDULES</Title><Schedule DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1"><Number>SCHEDULE 1</Number><TitleBlock><Title> The Articles</Title></TitleBlock><ScheduleBody>
+<Part DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1/part/I"><Number>PART I </Number><Title>The Convention</Title><Title> Rights and Freedoms</Title>
+<Chapter DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1/part/I/chapter/7"><Number><Emphasis>Article 8</Emphasis></Number><Title><Emphasis>Right to respect for private and family life</Emphasis></Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1/part/I/chapter/7/paragraph/1"><Pnumber>1</Pnumber><P1para><Text>Everyone has the right to respect for his private and family life, his home and his correspondence.</Text></P1para></P1>
+<P1 DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1/part/I/chapter/7/paragraph/2"><Pnumber>2</Pnumber><P1para><Text>There shall be no interference by a public authority with the exercise of this right except such as is in accordance with the law and is necessary in a democratic society in the interests of national security, public safety or the economic well-being of the country, for the prevention of disorder or crime, for the protection of health or morals, or for the protection of the rights and freedoms of others.</Text></P1para></P1></Chapter></Part></ScheduleBody></Schedule></Schedules></Primary>
+</Legislation>

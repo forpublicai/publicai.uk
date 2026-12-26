@@ -473,6 +473,10 @@ test.describe("what is searched for", () => {
     ["section 8 order", "Is a section 8 order needed for my child?"],
     ["police section 8", "Can police use section 8 of PACE to search my rented flat?"],
     ["8 stop landlord", "Can article 8 stop my landlord evicting me?"],
+    // Numbers with a point, and articles
+    ["Civil Procedure Rules 1998 rule 3.4", "What does rule 3.4 of the Civil Procedure Rules 1998 say?"],
+    ["Civil Procedure Rules 1998 rule 3.5", "What does rule 3.4 of the Civil Procedure Rules 1998 say?", "And rule 3.5?"],
+    ["Human Rights Act 1998 article 8", "What does article 8 of the Human Rights Act say?"],
     // Not follow-ups
     ["section 106 agreement", HOUSING, "What is a section 106 agreement?"],
     ["small claims court", HOUSING, "What is the small claims court and how do I use it?"],
@@ -497,7 +501,7 @@ test.describe("what is searched for", () => {
     });
   });
 
-  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the "]) {
+  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 "]) {
     test(`a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();
