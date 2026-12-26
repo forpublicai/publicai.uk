@@ -166,11 +166,14 @@ const MOST_KEY_WORDS: Record<string, number> = {
   legislation_search: 3,
 };
 
+const MOST_BESIDE_ARTICLE = 20;
+
 function queryFor(toolName: string, { questions, law: lawNamed, isArticle, guidanceLaw, otherSection }: Asked): string {
-  const most = MOST_KEY_WORDS[toolName];
+  const isLaw = toolName === "legislation_search";
+  // The Human Rights Act has two article 2s, and one word can tell which is meant. Its name finds it.
+  const most = isLaw && isArticle ? MOST_BESIDE_ARTICLE : MOST_KEY_WORDS[toolName];
   const whole = questions.join(" ");
   if (!most) return whole;
-  const isLaw = toolName === "legislation_search";
   const law = lawNamed || (isLaw && lawKnownFor(whole, stemsOf)) || "";
 
   const inLaw = new Set(keyWords(law).map((word) => word.toLowerCase()));
@@ -178,7 +181,8 @@ function queryFor(toolName: string, { questions, law: lawNamed, isArticle, guida
   const inItsWords = (text: string) => (isLaw ? inLawWords(text) : text);
   // Without a section, "how long" helps to choose one. The key words leave it out.
   const withPeriod = (text: string) => (isLaw && /\d{4}$/.test(law) ? text.replace(/\bhow long\b/gi, "period") : text);
-  const restOf = (question: string) => (isArticle ? withoutPlaces(lawIn(question).rest) : lawIn(question).rest);
+  // "Part 7 of the Housing Act 1996" would look like the place of an article of this law.
+  const restOf = (question: string) => (isLaw && isArticle ? withoutPlaces(lawIn(question).rest) : lawIn(question).rest);
   const wordsIn = (question: string) =>
     law
       ? keyWords(inItsWords(withPeriod(restOf(question)))).filter((word) => !inLaw.has(word.toLowerCase()))

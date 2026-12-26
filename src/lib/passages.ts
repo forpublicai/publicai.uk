@@ -624,17 +624,17 @@ interface Place {
   schedule?: string;
 }
 
-/** The protocol, part and schedule that a text names, the first of each. */
-function placeIn(text: string): Place {
-  const place: Place = {};
-  for (const [, nth, number, unnumbered, part, nthSchedule, schedule] of text.matchAll(A_PLACE)) {
-    const protocol = nth ?? number;
-    if (protocol || unnumbered) place.protocol ??= protocol ? numeral(protocol) : "";
-    else if (part) place.part ??= numeral(part);
-    else place.schedule ??= numeral(nthSchedule ?? schedule);
-  }
-  return place;
+/** The place that a match of A_PLACE names, from its groups */
+function placeFrom([nth, number, unnumbered, part, nthSchedule, schedule]: (string | undefined)[]): Place {
+  const protocol = nth ?? number;
+  if (protocol || unnumbered) return { protocol: protocol ? numeral(protocol) : "" };
+  return part ? { part: numeral(part) } : { schedule: numeral(nthSchedule ?? schedule ?? "") };
 }
+
+/** Several places as one, with the first protocol, part and schedule of them */
+const together = (places: Place[]): Place => Object.assign({}, ...places.toReversed());
+
+const placeIn = (text: string) => together([...text.matchAll(A_PLACE)].map((match) => placeFrom(match.slice(1, 7))));
 
 const partIn = (text: string) => placeIn(text).part;
 
@@ -648,20 +648,25 @@ const placeName = ({ protocol, part, schedule }: Place): string =>
     .filter(Boolean)
     .join(" ");
 
-/** The text without the places in it, so that "article 3 of the First Protocol to the Act" is "article 3 of the Act". */
-export function withoutPlaces(text: string): string {
-  const AT = "\uf8f2";
-  const joins = "(?:of|in|to|under|from)";
-  return text
-    .replace(/\uf8f2/g, " ")
-    .replace(A_PLACE, AT)
-    .replace(new RegExp(`${AT}(?:[\\s,(]+(?:(?:${joins}|and)\\s+)?(?:the\\s+)?${AT})+`, "gi"), AT)
-    .replace(new RegExp(`\\b(${joins}\\s+)(?:the\\s+)?${AT}\\s+${joins}\\s+`, "gi"), "$1")
-    .replace(new RegExp(`${AT}\\s+${joins}\\s+`, "gi"), "of ")
-    .replace(new RegExp(`(?:[\\s,(]+\\b${joins}\\s+(?:the\\s+)?|^${joins}\\s+(?:the\\s+)?)${AT}[),]*`, "gi"), " ")
-    .replace(new RegExp(`\\s*[(,]?\\s*${AT}\\)?`, "g"), " ")
+// In a question, each place is swapped for one character, as sections and laws are.
+const FIRST_PLACE = 0xf000;
+const PLACE = "[\uf000-\uf3ff]";
+const JOINS = "(?:of|in|to|under|from)";
+/** Places that are said together, as in "Part II of Schedule 1" */
+const PLACES = `${PLACE}(?:[\\s,(]+(?:(?:${JOINS}|and)\\s+)?(?:the\\s+)?${PLACE})*`;
+
+/** A text without the places marked in it, so that "article 3 of the First Protocol to the Act" is "article 3 of the Act". */
+const dropPlaces = (text: string) =>
+  text
+    .replace(new RegExp(`\\b(${JOINS}\\s+)(?:the\\s+)?${PLACES}\\s+${JOINS}\\s+`, "gi"), "$1")
+    .replace(new RegExp(`${PLACES}\\s+${JOINS}\\s+`, "gi"), "of ")
+    .replace(new RegExp(`(?:[\\s,(]+\\b|^)${JOINS}\\s+(?:the\\s+)?${PLACES}[),]*`, "gi"), " ")
+    .replace(new RegExp(`\\s*[(,]?\\s*${PLACES}\\)?`, "gi"), " ")
     .trim();
-}
+
+/** The same for a text with nothing marked. */
+export const withoutPlaces = (text: string) =>
+  dropPlaces(text.replace(/[\uf000-\uf3ff]/g, " ").replace(A_PLACE, String.fromCharCode(FIRST_PLACE)));
 
 // ─── Laws named loosely ──────────────────────────────────────────────────────
 
@@ -869,29 +874,71 @@ function sectionByNumber(
 }
 
 /**
+ * Where an article is, and the question without that and without its laws and sections. Only a place
+ * joined to the article or its law counts: "article 8 of the Human Rights Act" isn't in "Part 7 of the
+ * Housing Act 1996", nor in "Part 36" of anything.
+ */
+function placeAndRest(
+  marked: string,
+  places: { written: string; place: Place }[],
+  law: string | undefined,
+  article: string | undefined,
+  lawAt: (mark?: string) => string | undefined,
+  sectionAt: (mark?: string) => string | undefined
+): { place: string; rest: string } {
+  const placeAt = (mark: string) => places[mark.charCodeAt(0) - FIRST_PLACE];
+  const own: Place[] = [];
+  const rest = marked.replace(new RegExp(PLACES, "gi"), (run, at: number) => {
+    const before = marked.slice(0, at);
+    const after = marked.slice(at + run.length);
+    const inRun = (run.match(new RegExp(PLACE, "g")) ?? []).map((mark) => placeAt(mark).place);
+    const [, sectionBefore] = new RegExp(`${SECTION}[\\s,(:-]*(?:${JOINS}\\s+)?(?:the\\s+)?$`, "i").exec(before) ?? [];
+    const [, lawAfter] = new RegExp(`^\\)?,?\\s*(?:${JOINS}\\s+)?(?:the\\s+)?${LAW}`, "i").exec(after) ?? [];
+    const [, sectionAfter] = new RegExp(`^[\\s,:)-]*(?:the\\s+)?${SECTION}`, "i").exec(after) ?? [];
+    const [, lawBefore] = new RegExp(`${LAW}[\\s,(]*$`).exec(before) ?? [];
+    const isOwn = () => {
+      if (sectionBefore && sectionAt(sectionBefore) !== article) return false;
+      if (lawAfter) return lawAt(lawAfter) === law;
+      if (sectionBefore) return true;
+      if (sectionAfter) return sectionAt(sectionAfter) === article;
+      // Hardly any other law has numbered protocols.
+      if (inRun.some((place) => place.protocol)) return true;
+      return lawBefore !== undefined && lawAt(lawBefore) === law && /^\)?\s*(?:$|[.,;:?!)])/.test(after);
+    };
+    if (!isOwn()) return run.replace(new RegExp(PLACE, "g"), (mark) => placeAt(mark).written);
+    own.push(...inRun);
+    return " ";
+  });
+  return { place: placeName(together(own)), rest: oneSpace(rest.replace(/[\ue000-\uefff]/g, " ")) };
+}
+
+/**
  * The law a question names, and the section of it. A search can only be for one, so the first that go
  * together. `isRentingTalk` says that the questions before it were about renting.
  */
 export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk = false): LawReference {
   const sections: string[] = [];
   const laws: string[] = [];
-  const { text: named, assumed } = withYears(question.replace(/[\ue000-\uefff]/g, " "), wordsOf);
-  const place = placeName(placeIn(named));
+  const { text: named, assumed } = withYears(question.replace(/[\ue000-\uf3ff]/g, " "), wordsOf);
   const hasArticle = [...named.matchAll(ANY_NUMBERED)].some(([section]) => isArticle(section));
-  let text = (hasArticle && place ? withoutPlaces(named) : named).replace(ANY_NUMBERED, (section) =>
+  const places: { written: string; place: Place }[] = [];
+  const markPlace = (written: string, ...groups: (string | undefined)[]) =>
+    String.fromCharCode(FIRST_PLACE + places.push({ written, place: placeFrom(groups) }) - 1);
+  let marked = (hasArticle ? named.replace(A_PLACE, markPlace) : named).replace(ANY_NUMBERED, (section) =>
     String.fromCharCode(FIRST_SECTION + sections.push(section) - 1)
   );
   for (const ending of [LAW_NAME, ACT_WITHOUT_YEAR]) {
-    for (let name = lawNameIn(text, wordsOf, ending); name; name = lawNameIn(text, wordsOf, ending)) {
+    for (let name = lawNameIn(marked, wordsOf, ending); name; name = lawNameIn(marked, wordsOf, ending)) {
       // "The Act 1988" has no name to search for.
       const isNamed = name.includes(" ") && !/^\w+ \d{4}$/.test(name);
       const mark = isNamed ? String.fromCharCode(FIRST_LAW + laws.length) : "";
-      const without = oneSpace(text.replace(name, () => ` ${mark} `));
-      if (without === text) break; // As in "Housing/Act 1988", which lawNameIn puts a space in.
+      const without = oneSpace(marked.replace(name, () => ` ${mark} `));
+      if (without === marked) break; // As in "Housing/Act 1988", which lawNameIn puts a space in.
       if (isNamed) laws.push(name);
-      text = without;
+      marked = without;
     }
   }
+  const text = dropPlaces(marked);
 
   const [firstSection = ""] = sections;
   const lawAt = (mark = "") => laws[mark.charCodeAt(0) - FIRST_LAW];
@@ -903,9 +950,11 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     isYearAssumed: assumed.has(laws[0]),
     lawBeside: "",
     isThing: false,
-    place,
-    rest: oneSpace(text.replace(/[\ue000-\uefff]/g, " ")),
+    ...placeAndRest(marked, places, laws[0], sections.find(isArticle), lawAt, sectionAt),
   };
+  // Without an article, only a protocol says enough: "and in the First Protocol?"
+  const { protocol } = placeIn(named);
+  if (!hasArticle && protocol) found.place = placeName({ protocol });
 
   const joined = JOINED.flatMap(({ pattern, isLawFirst, isForArticles }) => {
     const match = pattern.exec(text);
@@ -924,7 +973,8 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     if (law === "Housing Act" && isRentingSection(section)) {
       return { ...found, law: RENTING_ACT, section, isYearAssumed: true };
     }
-    return { ...found, law, section, isYearAssumed: assumed.has(law) };
+    const where = placeAndRest(marked, places, law, section, lawAt, sectionAt);
+    return { ...found, ...(isArticle(section) && where), law, section, isYearAssumed: assumed.has(law) };
   }
 
   const known = sectionByNumber(text, sections, laws, isRentingTalk);
@@ -953,9 +1003,10 @@ export function withLawYear(query: string, wordsOf: WordsOf): string {
   if (LAW_NAME.test(tidyNames(query))) return query;
   const { law, section, otherSection, byNumber, place, rest } = lawReference(query, wordsOf);
   if (byNumber || !LAW_NAME.test(law)) return query;
-  // Beside an article, it isn't in the rest.
-  const placeOf = isArticle(section || otherSection) ? place : "";
-  return [law, section, placeOf, ...rest.split(" ").filter((word) => wordsOf(word).length > 0)].filter(Boolean).join(" ");
+  // A place of another law, left beside the article, would look like its own.
+  const isOfArticle = isArticle(section || otherSection);
+  const words = isOfArticle ? withoutPlaces(rest) : rest;
+  return [law, section, isOfArticle && place, ...words.split(" ").filter((word) => wordsOf(word).length > 0)].filter(Boolean).join(" ");
 }
 
 /** Whether a law named without its year, such as "the Housing Act", can be this one. */
@@ -1258,7 +1309,8 @@ function articlesMeant(
   words: string[],
   wordsOf: WordsOf
 ): ScheduleArticle[] {
-  const asked = placeIn(query);
+  // "The Protocol" is only read as a place beside an article.
+  const asked = placeIn(`article 1 ${lawReference(query, wordsOf).place}`);
   const hasParts = articles.some((a) => a.part !== undefined);
   // An article 4 of Protocol 7 is not the article 4 of the agreement itself.
   const inPlace = articles.filter(

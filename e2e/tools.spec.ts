@@ -859,6 +859,10 @@ test.describe("passages", () => {
         ["article 3 of Schedule 1 to the Human Rights Act 1998", TORTURE],
         ["Human Rights Act 1998 article 3 deported", TORTURE],
         ["Human Rights Act 1998 article 2 hospital safety protocol", LIFE],
+        // A place of another law isn't the article's
+        ["Human Rights Act 1998 article 2 homeless Part 7", LIFE],
+        ["Human Rights Act 1998 article 3 Part 7 Housing Act 1996", TORTURE],
+        ["article 3 Human Rights Act 1998 Schedule 2 Housing Act 1988", TORTURE],
         // Schedule 3 has a heading "Article 5(1)(f) of the Convention"
         ["Human Rights Act 1998 article 5", LIBERTY],
         // One word of a title
