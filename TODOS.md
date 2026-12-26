@@ -2,10 +2,6 @@
 
 ## P2 — Ship soon
 
-### E2E tests for the Justice and Planning modes
-**What:** `e2e/demo.spec.ts` covers a BBC question end to end with a fake stream. Add the same for Justice and Planning, and assert that a tool call shows in the trace.
-**Effort:** S
-
 ### Live usage counter
 **What:** A counter showing "X questions answered today" on the /demo page, backed by Vercel KV or Upstash Redis. Increment on each successful /api/chat response.
 **Why:** Social proof — when the AI Minister's chief of staff shares the link, the counter tells each new visitor "other people are looking at this."

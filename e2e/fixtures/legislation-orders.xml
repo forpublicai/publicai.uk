@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata">
+  <title>Search Results</title>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/uksi/1988/2155</id>
+    <title>The Landlord’s Repairing Obligations (Specified Rent) (Scotland) (No. 2) Order 1988</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/uksi/1988/2155"/>
+    <link href="http://www.legislation.gov.uk/uksi/1988/2155/made"/>
+    <updated>2023-11-22T19:05:49Z</updated>
+    <published>1988-12-09T00:00:00Z</published>
+    <summary>Paragraph 1 of Schedule 10 to the Housing (Scotland) Act 1987 as amended by paragraph 9 of Schedule 8 to the Housing (Scotland) Act 1988 provides that in any contract to which the paragraph applies there shall, notwithstanding any stipulations to the contrary, be implied a condition that the house is at the commencement of the tenancy and an undertaking that the house will be kept by the landlord during the tenancy in all respects reasonably fit for human habitation.</summary>
+  </entry>
+</feed>

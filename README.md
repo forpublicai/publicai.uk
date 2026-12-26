@@ -19,6 +19,53 @@ If build fails with Turbopack/SWC errors on Apple Silicon, try `next build --web
 - Tailwind CSS 4
 - TypeScript
 
+## Demo mode
+
+With nothing set, the site is a demo. Visitors play conversations made up in advance, from `src/lib/samples.ts`. No model is called, nothing is looked up, and what a visitor types stays in their browser. It needs no key, and ignores one that is set.
+
+Everything in the samples is made up and marked so on the page. Keep it that way: the rules are at the top of the file.
+
+To have a model answer instead, set `CHAT_LIVE=on` with the settings below, and redeploy. Any other value, or none, keeps the demo.
+
+## Model
+
+These environment variables choose the model that answers questions when `CHAT_LIVE=on`. With none of the others set, the site uses Anthropic's `claude-sonnet-4-6`.
+
+| Variable | With `anthropic` | With `openai-compatible` |
+| --- | --- | --- |
+| `CHAT_PROVIDER` | `anthropic`, or leave it out | `openai-compatible` |
+| `CHAT_BASE_URL` | Optional. Anthropic's own address if left out | Required. The address up to the version, such as `https://models.example.org/v1` |
+| `CHAT_MODEL` | Optional. `claude-sonnet-4-6` if left out | Required. The model's name on that server |
+| `CHAT_MODEL_NAME` | Optional. The name visitors see. "a Claude model" if left out | Recommended. The name visitors see, such as `Example 70B`. The last part of `CHAT_MODEL` if left out |
+| `CHAT_RUN_BY` | Optional. Who visitors are told runs the model. `Anthropic` if left out, or nobody if `CHAT_BASE_URL` is set | Recommended. Who visitors are told runs the model. Nobody is named if left out |
+| `ANTHROPIC_API_KEY` | Required | Not used |
+| `CHAT_API_KEY` | Not used | Required. Any text if the server doesn't check keys |
+| `CHAT_SEARCH_FIRST` | Optional. The modes that search before asking the model, such as `bbc` or `bbc,justice`. None if left out | The same |
+
+The home page and the privacy page name the model from these settings, and never show the address or a key. When you change the model, change `CHAT_MODEL_NAME` and `CHAT_RUN_BY` with it. The privacy page links to Anthropic's page on how long it keeps data only when `CHAT_RUN_BY` is `Anthropic` or that is the default.
+
+`openai-compatible` works with a server that streams OpenAI's chat completions format. The model has to support tool calls, except in modes that search first.
+
+### Search first
+
+Normally the model decides what to search for. Some open models often skip the search and answer from memory. In a mode named in `CHAT_SEARCH_FIRST`, the site runs all of that mode's searches itself and gives the model the results, with no tools to call. The planning mode searches legislation.gov.uk only when a question names a law, or a section known by its number, such as a section 106 agreement. An Act named without its year is looked up there, and used if only one of that name still stands. If a page gives no text for a reason that helps the visitor, such as a law with no Schedule 99, the model is told the reason. If the searches find nothing or fail, the visitor is told so and the model isn't asked. The modes are `bbc` (news), `justice` and `planning`.
+
+Start with the news mode alone: `CHAT_SEARCH_FIRST=bbc`. In tests with sources handed to it, Apertus 1.5 70B gave wrong time limits in the justice and planning modes when a result was only close to the question. This setting doesn't hide those modes, and a mode it doesn't name still lets the model choose. So don't offer justice or planning to the public with that model until they have been tested again.
+
+For local work, put them in `.env.local`, which git ignores:
+
+```bash
+CHAT_LIVE=on
+CHAT_PROVIDER=openai-compatible
+CHAT_BASE_URL=https://models.example.org/v1
+CHAT_MODEL=example-model
+CHAT_MODEL_NAME="Example 70B"
+CHAT_RUN_BY="Example Host"
+CHAT_API_KEY=your-key
+```
+
+On Vercel, set them in the project's environment variables. A change takes effect at the next deploy, and redeploying the same commit is enough. To go back, remove the `CHAT_` variables and redeploy. Never commit a key.
+
 ## Checks
 
 Every pull request runs lint, a production build and the browser tests in `e2e/`. To run them here:
@@ -28,9 +75,7 @@ npx playwright install chromium
 npm run build && npm test
 ```
 
-The tests fake the chat stream, so they need no API key.
-
-`eslint-suppressions.json` lists the lint errors that were already here when checks began. New ones fail. After fixing an old one, run `npx eslint --prune-suppressions`.
+The tests fake the model, so they need no API key.
 
 ## Branches
 

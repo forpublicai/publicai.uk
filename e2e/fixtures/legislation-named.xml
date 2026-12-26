@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata">
+  <title>Search Results</title>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/1988/50</id>
+    <title>Housing Act 1988</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/1988/50"/>
+    <link href="http://www.legislation.gov.uk/ukpga/1988/50/2026-10-26"/>
+    <updated>2026-10-27T12:46:03Z</updated>
+    <published>1988-11-15T00:00:00Z</published>
+    <summary>An Act to make further provision with respect to dwelling-houses let on tenancies or occupied under licences; to amend the Rent Act 1977 and the Rent (Agriculture) Act 1976; to establish a body, Housing for Wales, having functions relating to housing associations; to amend the Housing Associations Act 1985 and to repeal and re-enact with amendments certain provisions of Part II of that Act; to make provision for the establishment of housing action trusts for areas designated by the Secretary of State; to confer on persons approved for the purpose the right to acquire from public sector landlords certain dwelling-houses occupied by secure tenants; to make further provision about rent officers, the administration of housing benefit and rent allowance subsidy, the right to buy, repair notices and certain disposals of land and the application of capital money arising thereon; to make provision consequential upon the Housing (Scotland) Act 1988; and for connected purposes.</summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/1988/43</id>
+    <title>Housing (Scotland) Act 1988</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/1988/43"/>
+    <link href="http://www.legislation.gov.uk/ukpga/1988/43/2026-05-01"/>
+    <updated>2026-05-12T11:47:01Z</updated>
+    <published>1988-11-02T00:00:00Z</published>
+    <summary>An Act to establish a body having functions relating to housing; and, as respects Scotland, to make further provision with respect to houses let on tenancies; to confer on that body and on persons approved for the purpose the right to acquire from public sector landlords certain houses occupied by secure tenants; to make new provision as to the limit on discount on the price of houses purchased by secure tenants; to provide for the making of local authority grants to assist local authority tenants to obtain accommodation otherwise than as such tenants; to abolish, and make interim provision for the capitalisation of, certain subsidies and contributions relating to housing; to make further provision about rent officers and the administration of housing benefit and rent allowance subsidy; to make provision for the disposal of housing land by development corporations; and for connected purposes.</summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/uksi/2026/321</id>
+    <title>The Housing Act 1988 (Assured Tenancies) (Definition of Legal Representative) (England) Regulations 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/uksi/2026/321"/>
+    <link href="http://www.legislation.gov.uk/uksi/2026/321/made"/>
+    <updated>2026-04-30T23:10:00Z</updated>
+    <published>2026-03-20T14:36:54.27646Z</published>
+    <summary>These Regulations apply in England and provide descriptions of persons to be included in the definition of “legal representative” in section 16M of the Housing Act 1988 (c. 50), which was inserted by the Renters’ Rights Act 2025 (c. 26). The Housing Act 1988 is amended by the Renters’ Rights Act 2025 to include a range of new duties, and corresponding offences, for landlords and others (described as a “relevant person”). The definition of a relevant person excludes a legal representative and these Regulations are intended to ensure that the full range of legal representatives, including those from other jurisdictions, are not caught by the new duties, and corresponding offences.</summary>
+  </entry>
+</feed>

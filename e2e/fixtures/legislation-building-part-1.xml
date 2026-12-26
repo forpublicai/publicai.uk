@@ -1,0 +1,215 @@
+<Legislation>
+<Schedule DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2">
+<Number>SCHEDULE 2</Number>
+<TitleBlock>
+<Title>Permitted development rights</Title>
+</TitleBlock>
+<ScheduleBody>
+<Part DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1">
+<Number>
+<Strong>PART 1</Strong>
+</Number>
+<Title>Development within the curtilage of a dwellinghouse</Title>
+<Pblock DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-a-enlargement-improvement-or-other-alteration-of-a-dwellinghouse">
+<Title>
+<Emphasis>Class A – enlargement, improvement or other alteration of a dwellinghouse</Emphasis>
+</Title>
+<P1group>
+<Title>Permitted Development</Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-a-enlargement-improvement-or-other-alteration-of-a-dwellinghouse/paragraph/A">
+<Pnumber>A</Pnumber>
+<P1para>
+<Text>The enlargement, improvement or other alteration of a dwellinghouse.</Text>
+</P1para>
+</P1>
+</P1group>
+<P1group>
+<Title>Development not permitted</Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-a-enlargement-improvement-or-other-alteration-of-a-dwellinghouse/paragraph/A.1">
+<Pnumber PuncAfter=".1">A</Pnumber>
+<P1para>
+<Text>Development is not permitted by Class A if—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>permission to use the dwellinghouse as a dwellinghouse has been granted only by virtue of Class G,  M, MA,  N, P , PA or Q of Part 3 of this Schedule (changes of use);</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>as a result of the works, the total area of ground covered by buildings within the curtilage of the dwellinghouse (other than the original dwellinghouse) would exceed 50% of the total area of the curtilage (excluding the ground area of the original dwellinghouse);</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>the height of the part of the dwellinghouse enlarged, improved or altered would exceed the height of the highest part of the roof of the existing dwellinghouse;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>the height of the eaves of the part of the dwellinghouse enlarged, improved or altered would exceed the height of the eaves of the existing dwellinghouse;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>e</Pnumber>
+<P3para>
+<Text>the enlarged part of the dwellinghouse would extend beyond a wall which—</Text>
+<P4>
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>forms the principal elevation of the original dwellinghouse; or</Text>
+</P4para>
+</P4>
+<P4>
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>fronts a highway and forms a side elevation of the original dwellinghouse;</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+</P1para>
+</P1>
+</P1group>
+</Pblock>
+<Pblock DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-b-additions-etc-to-the-roof-of-a-dwellinghouse">
+<Title>
+<Emphasis>Class B – additions etc to the roof of a dwellinghouse</Emphasis>
+</Title>
+<P1group>
+<Title>Permitted development</Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-b-additions-etc-to-the-roof-of-a-dwellinghouse/paragraph/B">
+<Pnumber>B</Pnumber>
+<P1para>
+<Text>The enlargement of a dwellinghouse consisting of an addition or alteration to its roof.</Text>
+</P1para>
+</P1>
+</P1group>
+<P1group>
+<Title>Development not permitted</Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-b-additions-etc-to-the-roof-of-a-dwellinghouse/paragraph/B.1">
+<Pnumber PuncAfter=".1">B</Pnumber>
+<P1para>
+<Text>Development is not permitted by Class B if—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>permission to use the dwellinghouse as a dwellinghouse has been granted only by virtue of Class G,  M, MA,  N, P , PA or Q of Part 3 of this Schedule (changes of use);</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>any part of the dwellinghouse would, as a result of the works, exceed the height of the highest part of the existing roof;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>any part of the dwellinghouse would, as a result of the works, extend beyond the plane of any existing roof slope which forms the principal elevation of the dwellinghouse and fronts a highway;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>the cubic content of the resulting roof space would exceed the cubic content of the original roof space by more than—</Text>
+<P4>
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>40 cubic metres in the case of a terrace house, or</Text>
+</P4para>
+</P4>
+<P4>
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>50 cubic metres in any other case;</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+<P3>
+<Pnumber>e</Pnumber>
+<P3para>
+<Text>it would consist of or include—</Text>
+<P4>
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>the construction or provision of a verandah, balcony or raised platform, or</Text>
+</P4para>
+</P4>
+<P4>
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>the installation, alteration or replacement of a chimney, flue or soil and vent pipe; ...</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+</P1para>
+</P1>
+</P1group>
+</Pblock>
+<Pblock DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-d-porches">
+<Title>
+<Emphasis>Class D – porches</Emphasis>
+</Title>
+<P1group>
+<Title>Permitted development</Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-d-porches/paragraph/D">
+<Pnumber>D</Pnumber>
+<P1para>
+<Text>
+<Strong>
+<Emphasis>The erection or construction of a porch outside any external door of a dwellinghouse.</Emphasis>
+</Strong>
+</Text>
+</P1para>
+</P1>
+</P1group>
+<P1group>
+<Title>Development not permitted</Title>
+<P1 DocumentURI="http://www.legislation.gov.uk/uksi/2015/596/schedule/2/part/1/crossheading/class-d-porches/paragraph/D.1">
+<Pnumber PuncAfter=".1">D</Pnumber>
+<P1para>
+<Text>Development is not permitted by Class D if—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>permission to use the dwellinghouse as a dwellinghouse has been granted only by virtue of Class G,  M, MA,  N, P , PA or Q of Part 3 of this Schedule (changes of use);</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the ground area (measured externally) of the structure would exceed 3 square metres;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>any part of the structure would be more than 3 metres above ground level; ...</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>any part of the structure would be within 2 metres of any boundary of the curtilage of the dwellinghouse with a highway ; or </Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>e</Pnumber>
+<P3para>
+<Text>the dwellinghouse is built under Part 20 of this Schedule (construction of new dwellinghouses).</Text>
+</P3para>
+</P3>
+</P1para>
+</P1>
+</P1group>
+</Pblock>
+</Part>
+</ScheduleBody>
+</Schedule>
+</Legislation>

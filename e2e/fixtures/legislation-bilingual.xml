@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made-up laws, with their titles marked up the way titles of laws made in two languages can be. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>http://www.legislation.gov.uk/id/wsi</id>
+  <title>Search Results</title>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/wsi/2022/1</id>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><span xml:lang="cy">Rheoliadau Tai (Enghraifft) (Cymru) 2022</span> / <span xml:lang="en">The Housing (Example) (Wales) Regulations 2022</span></div></title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/wsi/2022/1"/>
+    <link href="http://www.legislation.gov.uk/wsi/2022/1/made"/>
+    <updated>2024-02-17T15:21:22Z</updated>
+    <published>2022-03-01T00:00:00Z</published>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>These Regulations are an example.</p><p>They cover rented homes.</p></div></summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/wsi/2022/2</id>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><span>The Tenancy (Example) (Wales) Order 2022</span><br/><span>Gorchymyn Tenantiaeth (Enghraifft) (Cymru) 2022</span></div></title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/wsi/2022/2"/>
+    <link href="http://www.legislation.gov.uk/wsi/2022/2/made"/>
+    <updated>2024-02-17T15:21:22Z</updated>
+    <published>2022-03-01T00:00:00Z</published>
+    <summary/>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/wsi/2022/3</id>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><span>The Repairs (Example) (Wales) Rules 2022</span></div></title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/wsi/2022/3"/>
+    <link href="http://www.legislation.gov.uk/wsi/2022/3/made"/>
+    <updated>2024-02-17T15:21:22Z</updated>
+    <published>2022-03-01T00:00:00Z</published>
+    <summary/>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/wsi/2022/4</id>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><span xml:lang="cy">Rheolau Atgyweirio (Enghraifft) (Cymru) 2022</span></div></title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/wsi/2022/4"/>
+    <link href="http://www.legislation.gov.uk/wsi/2022/4/made"/>
+    <updated>2024-02-17T15:21:22Z</updated>
+    <published>2022-03-01T00:00:00Z</published>
+    <summary/>
+  </entry>
+</feed>

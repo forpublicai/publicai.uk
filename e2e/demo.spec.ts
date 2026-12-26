@@ -40,3 +40,22 @@ test("the chat route refuses bad requests", async ({ request }) => {
   expect((await ask({ mode: "bbc", messages: [] })).status()).toBe(400);
   expect((await ask({ mode: "bbc", messages: user("x".repeat(501)) })).status()).toBe(400);
 });
+
+test("no page claims a partner, sign-in or subscription that isn't real", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("A prototype by Public AI, not an official service.")).toBeVisible();
+  await expect(page.getByText(/DeepMind/i)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /sign in|subscribe/i })).toHaveCount(0);
+
+  for (const [path, heading] of [
+    ["/sign-in", "There is no sign-in"],
+    ["/subscribe", "There is nothing to subscribe to"],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByText("This site is a prototype by Public AI.")).toBeVisible();
+    await expect(page.locator("main")).not.toContainText("BBC");
+    await expect(page.locator("main").getByRole("textbox")).toHaveCount(0);
+    await expect(page.locator('a[href*="bbc.co.uk"]')).toHaveCount(0);
+  }
+});

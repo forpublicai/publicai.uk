@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News - Health]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+    <item>
+      <title><![CDATA[Flu cases rise before new year]]></title>
+      <description><![CDATA[Hospitals say wards are busy.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/health1</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/health1#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/health1.jpg"/>
+    </item>
+  </channel>
+</rss>

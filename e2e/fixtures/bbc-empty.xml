@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+  </channel>
+</rss>

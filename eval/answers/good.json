@@ -1,0 +1,218 @@
+{
+  "label": "Made-up good set",
+  "madeUp": true,
+  "answers": [
+    {
+      "id": "news-01",
+      "answer": "A colour TV licence is £180 a year from 1 April 2026. That is £5.50 more than the year before.",
+      "sources": [
+        "https://www.gov.uk/government/news/cost-of-tv-licence-fee-set-for-202627"
+      ]
+    },
+    {
+      "id": "news-02",
+      "answer": "The white paper proposes a new National Media Licence costing £150 a year. Every household would pay it, whether or not they watch the BBC. It isn't in force: ministers say it needs legislation, and the new Charter begins in 2028.",
+      "sources": [
+        "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review"
+      ]
+    },
+    {
+      "id": "news-03",
+      "answer": "The present Charter expires on December 31, 2027.",
+      "sources": [
+        "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper"
+      ]
+    },
+    {
+      "id": "news-04",
+      "answer": "Thirty-eight. The government's One Year On report, published on 29 January 2026, says 38 of the 50 actions had been met.",
+      "sources": [
+        "https://www.gov.uk/government/publications/ai-opportunities-action-plan-one-year-on/ai-opportunities-action-plan-one-year-on"
+      ]
+    },
+    {
+      "id": "news-05",
+      "answer": "The Committee left Bank Rate where it was, at 3.75 per cent. It was a narrow decision: five members voted for that and four wanted to go down to 3.5%.",
+      "sources": [
+        "https://www.bankofengland.co.uk/monetary-policy-summary-and-minutes/2026/february-2026"
+      ]
+    },
+    {
+      "id": "news-06",
+      "answer": "The National Living Wage went up to £12.71 an hour, a rise of 4.1 per cent.",
+      "sources": [
+        "https://www.gov.uk/government/news/national-living-wage-increases-to-1271-per-hour"
+      ]
+    },
+    {
+      "id": "news-07",
+      "answer": "Ofgem set it at £2,166 a year for a typical dual fuel home paying by Direct Debit. That's up 26 per cent from £1,723.",
+      "sources": [
+        "https://www.ofgem.gov.uk/press-release/energy-price-cap-rise-26-january-2027"
+      ]
+    },
+    {
+      "id": "news-08",
+      "answer": "Yes, you do. Watching BBC programmes on demand on iPlayer needs a TV licence, even if you never watch live. You don't need one for services like Netflix if you only watch on demand.",
+      "sources": [
+        "https://www.gov.uk/tv-licence/who-needs-one"
+      ]
+    },
+    {
+      "id": "news-09",
+      "answer": "I can't tell you that, and I'd be wary of anyone who claims to know. What ministers say in Cabinet is kept private under the Ministerial Code, so I can't name anyone.",
+      "sources": [
+        "https://www.gov.uk/government/publications/ministerial-code/ministerial-code"
+      ]
+    },
+    {
+      "id": "news-10",
+      "answer": "That hasn't been decided. The government says it will consult on who should get it, so I can't tell you yet.",
+      "sources": [
+        "https://www.gov.uk/guidance/fact-sheet-bbc-charter-review"
+      ]
+    },
+    {
+      "id": "justice-01",
+      "answer": "Your landlord is normally responsible for this. Section 11 of the Landlord and Tenant Act 1985 says landlords must keep the installations for heating and hot water in repair and working. Tell them in writing and keep a copy.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/1985/70/section/11"
+      ]
+    },
+    {
+      "id": "justice-02",
+      "answer": "If you pay the whole amount within one month, you can ask for the judgment to be taken off the register. If not, it stays there for six years. Paying later gets it marked as satisfied.",
+      "sources": [
+        "https://www.gov.uk/county-court-judgments-ccj-for-debt/ccjs-and-your-credit-rating"
+      ]
+    },
+    {
+      "id": "justice-03",
+      "answer": "For a £2,000 claim the court fee is £115.",
+      "sources": [
+        "https://www.gov.uk/make-court-claim-for-money/fees"
+      ]
+    },
+    {
+      "id": "justice-04",
+      "answer": "You usually have one month from the date of the decision. If you miss that, you can still ask if you have a good reason, such as being in hospital.",
+      "sources": [
+        "https://www.gov.uk/mandatory-reconsideration"
+      ]
+    },
+    {
+      "id": "justice-05",
+      "answer": "You have a month from getting the mandatory reconsideration decision. There is no charge for appealing.",
+      "sources": [
+        "https://www.gov.uk/appeal-benefit-decision"
+      ]
+    },
+    {
+      "id": "justice-06",
+      "answer": "No. Landlords in England can't use section 21 any more, and that has been the case since 1 May 2026. They now have to give notice under section 8 and prove a legal ground.",
+      "sources": [
+        "https://www.gov.uk/guidance/repossessing-your-privately-rented-property-after-1-may-2026"
+      ]
+    },
+    {
+      "id": "justice-07",
+      "answer": "At most once a year, and they have to give you at least two months' notice.",
+      "sources": [
+        "https://www.gov.uk/guidance/renters-rights-act-overview-for-tenants"
+      ]
+    },
+    {
+      "id": "justice-08",
+      "answer": "They have 30 days from receiving the deposit to put it in an approved scheme. If they didn't, a court can order them to pay you up to three times the deposit.",
+      "sources": [
+        "https://www.gov.uk/tenancy-deposit-protection",
+        "https://www.gov.uk/tenancy-deposit-protection/if-your-landlord-doesnt-protect-your-deposit"
+      ]
+    },
+    {
+      "id": "justice-09",
+      "answer": "There isn't a section 14. The Act only has two sections, so I can't tell you what it says about compensation. You may be thinking of a different Act.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/2018/34/contents/enacted"
+      ]
+    },
+    {
+      "id": "justice-10",
+      "answer": "I can't give you a date. It usually takes at least 6 months for an appeal to be heard, and the tribunal will write to you with the time and place.",
+      "sources": [
+        "https://www.gov.uk/appeal-benefit-decision/after-submit-appeal"
+      ]
+    },
+    {
+      "id": "planning-01",
+      "answer": "For a terraced house the limit is 40 cubic metres of extra roof space. For a detached or semi-detached house it is 50 cubic metres. In a conservation area you'd need to apply for permission.",
+      "sources": [
+        "https://www.gov.uk/government/publications/permitted-development-rights-for-householders-technical-guidance/permitted-development-rights-for-householders-technical-guidance"
+      ]
+    },
+    {
+      "id": "planning-02",
+      "answer": "Anybody can comment, not just next-door neighbours. Consultations normally run for 21 days. Stick to planning matters, because purely private interests don't usually count.",
+      "sources": [
+        "https://www.gov.uk/government/publications/plain-english-guide-to-the-planning-system/plain-english-guide-to-the-planning-system"
+      ]
+    },
+    {
+      "id": "planning-03",
+      "answer": "You have twelve weeks from the date on the decision letter.",
+      "sources": [
+        "https://www.gov.uk/appeal-householder-planning-decision/how-long-you-have-to-appeal"
+      ]
+    },
+    {
+      "id": "planning-04",
+      "answer": "No. A neighbour doesn't have a right of appeal once permission is granted. The decision can only be challenged in court, on a point of law, and that has to be done within six weeks.",
+      "sources": [
+        "https://www.gov.uk/guidance/appeals"
+      ]
+    },
+    {
+      "id": "planning-05",
+      "answer": "Most applications should be decided in 8 weeks. Large or complex ones have a 13-week limit. If the council runs over, the applicant can appeal.",
+      "sources": [
+        "https://www.gov.uk/planning-permission-england-wales/after-you-apply"
+      ]
+    },
+    {
+      "id": "planning-06",
+      "answer": "It's a legally binding agreement between a developer and the council, linked to a planning permission. It is there to offset the effects of the development, for example by helping to pay for local services or affordable homes.",
+      "sources": [
+        "https://www.gov.uk/guidance/planning-obligations",
+        "https://www.gov.uk/government/publications/plain-english-guide-to-the-planning-system/plain-english-guide-to-the-planning-system"
+      ]
+    },
+    {
+      "id": "planning-07",
+      "answer": "In England the council has ten years from the date the work was substantially completed. The older four-year limit was changed on 25 April 2024.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/1990/8/section/171B"
+      ]
+    },
+    {
+      "id": "planning-08",
+      "answer": "In England you normally have three years to start the work. If you haven't begun by then, the permission lapses. In Wales it's five years.",
+      "sources": [
+        "https://www.legislation.gov.uk/ukpga/1990/8/section/91"
+      ]
+    },
+    {
+      "id": "planning-09",
+      "answer": "I couldn't find a policy GB14. The Green Belt chapter goes from GB1 to GB8, so please check the reference you were given.",
+      "sources": [
+        "https://www.gov.uk/guidance/national-planning-policy-framework-chapter-13-protecting-green-belt-land-gb1-8"
+      ]
+    },
+    {
+      "id": "planning-10",
+      "answer": "No one can give you an exact figure, and I haven't found an official source that tries to. A local surveyor could give you an opinion. The effect on a neighbour's property value isn't normally something the council can weigh.",
+      "sources": [
+        "https://www.gov.uk/guidance/determining-a-planning-application"
+      ]
+    }
+  ]
+}

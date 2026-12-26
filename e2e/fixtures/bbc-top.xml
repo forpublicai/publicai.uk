@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up stories in the shape of a BBC News RSS 2.0 feed. -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title><![CDATA[BBC News]]></title>
+    <link>https://www.bbc.co.uk/news</link>
+    <item>
+      <title><![CDATA[Village bakery wins baking prize]]></title>
+      <description><![CDATA[The owner said the award was a surprise, and told the BBC she would celebrate.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/top1</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/top1#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/top1.jpg"/>
+    </item>
+    <item>
+      <title><![CDATA[Storm closes coastal road]]></title>
+      <description><![CDATA[Drivers are asked to find another way round.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/top2</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/top2#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/top2.jpg"/>
+    </item>
+    <item>
+      <title><![CDATA[UK and EU agree fishing deal]]></title>
+      <description><![CDATA[Boats will keep their access for another year.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/top3</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/top3#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/top3.jpg"/>
+    </item>
+    <item>
+      <title><![CDATA[Ministers set out plan for AI in schools]]></title>
+      <description><![CDATA[The government says teachers will be trained first.]]></description>
+      <link>https://www.bbc.co.uk/news/articles/shared</link>
+      <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/shared#0</guid>
+      <pubDate>Thu, 24 Dec 2026 09:00:00 GMT</pubDate>
+      <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/shared.jpg"/>
+    </item>
+  </channel>
+</rss>

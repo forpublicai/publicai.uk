@@ -1,9 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 const CONSENT_COOKIE = "publicai_demo_consent_v1";
+
+// People can read what happens to their question before they accept the notice
+const PRIVACY_PATH = "/privacy";
 
 function readCookie(name: string): string | null {
   const parts = document.cookie ? document.cookie.split("; ") : [];
@@ -18,17 +23,25 @@ function setCookie(name: string, value: string, maxAgeSeconds: number) {
   document.cookie = `${name}=${value}; path=/; max-age=${maxAgeSeconds}; samesite=lax`;
 }
 
-export default function DemoConsentGate() {
-  const [hasConsent, setHasConsent] = useState<boolean | null>(null);
+const neverChanges = () => () => {};
+
+/** `isDemo` is true when the conversations are made up and no model answers. */
+export default function DemoConsentGate({ isDemo }: { isDemo: boolean }) {
+  // null on the server, which draws no notice because it hasn't read the cookie
+  const storedConsent = useSyncExternalStore(
+    neverChanges,
+    () => readCookie(CONSENT_COOKIE) === "1",
+    () => null
+  );
+  // Kept apart from the cookie so "Continue" also works when cookies are blocked
+  const [accepted, setAccepted] = useState(false);
+  const hasConsent = accepted || storedConsent;
   const [checked, setChecked] = useState(false);
+  const onPrivacyPage = usePathname() === PRIVACY_PATH;
+  const showNotice = hasConsent === false && !onPrivacyPage;
 
   useEffect(() => {
-    const v = readCookie(CONSENT_COOKIE);
-    setHasConsent(v === "1");
-  }, []);
-
-  useEffect(() => {
-    if (hasConsent === false) {
+    if (showNotice) {
       const prev = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       return () => {
@@ -36,9 +49,9 @@ export default function DemoConsentGate() {
       };
     }
     return;
-  }, [hasConsent]);
+  }, [showNotice]);
 
-  if (hasConsent === null || hasConsent === true) return null;
+  if (!showNotice) return null;
 
   return (
     <div className="fixed inset-0 z-[60]">
@@ -80,7 +93,11 @@ export default function DemoConsentGate() {
               <ul className="space-y-2 text-sm leading-relaxed text-stone-600">
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f0442c]" aria-hidden />
-                  <span>Answers are illustrative — not legal, medical, or professional advice.</span>
+                  <span>
+                    {isDemo
+                      ? "The conversations are made up, and no AI model is connected. Don't rely on them for news or for legal, planning or other advice."
+                      : "Answers are illustrative — not legal, medical, or professional advice."}
+                  </span>
                 </li>
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f0442c]" aria-hidden />
@@ -90,6 +107,12 @@ export default function DemoConsentGate() {
                   </span>
                 </li>
               </ul>
+              <Link
+                href={PRIVACY_PATH}
+                className="inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-stone-900 underline underline-offset-4 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]"
+              >
+                Read what happens to your question
+              </Link>
 
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
                 <label
@@ -111,7 +134,7 @@ export default function DemoConsentGate() {
                   disabled={!checked}
                   onClick={() => {
                     setCookie(CONSENT_COOKIE, "1", 365 * 24 * 60 * 60);
-                    setHasConsent(true);
+                    setAccepted(true);
                   }}
                   className="mt-4 w-full rounded-full bg-[#f0442c] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#d33a24] disabled:cursor-not-allowed disabled:opacity-40"
                 >

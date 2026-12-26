@@ -1,0 +1,454 @@
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20" NumberOfProvisions="1070" xsi:schemaLocation="http://www.legislation.gov.uk/namespaces/legislation http://www.legislation.gov.uk/schema/legislation.xsd" SchemaVersion="2.0" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-12-09"><ukm:Metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dct="http://purl.org/dc/terms/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata"><dc:title>Crime and Policing Act 2026</dc:title><ukm:UnappliedEffect AffectedYear="2026" Notes="This coming into force effect not applied to legislation.gov.uk. Amending provision revoked (21.10.2026) by The Crime and Policing Act 2026 (Commencement No. 3 and Saving Provisions) (Amendment) Regulations 2026 (S.I. 2026/1111), reg. 2(2)" AffectingProvisions="reg. 4(f)" AffectedURI="http://www.legislation.gov.uk/id/ukpga/2026/20" RequiresApplied="false" AffectingURI="http://www.legislation.gov.uk/id/uksi/2026/960" AffectedExtent="E+W" Row="51" EffectId="n1" AffectedClass="UnitedKingdomPublicGeneralAct" AffectingClass="UnitedKingdomStatutoryInstrument" AffectingNumber="960" Modified="2026-10-23T12:37:15Z" Type="coming into force" AffectingYear="2026" AffectedNumber="20" AffectedProvisions="s. 6" URI="http://www.legislation.gov.uk/id/effect/n1"><ukm:AffectedTitle>Crime and Policing Act 2026</ukm:AffectedTitle><ukm:AffectedProvisions><ukm:Section Ref="section-6" URI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6">s. 6</ukm:Section></ukm:AffectedProvisions><ukm:AffectingTitle>The Crime and Policing Act 2026 (Commencement No. 3 and Saving Provisions) Regulations 2026</ukm:AffectingTitle><ukm:AffectingProvisions><ukm:Section Ref="regulation-4-f" URI="http://www.legislation.gov.uk/id/uksi/2026/960/regulation/4/f">reg. 4(f)</ukm:Section></ukm:AffectingProvisions><ukm:InForceDates><ukm:InForce Date="2026-10-26" Qualification="wholly in force"/></ukm:InForceDates></ukm:UnappliedEffect></ukm:Metadata><Primary><Body DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/body" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/body" NumberOfProvisions="461" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-12-09"><Part DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/part/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/part/1" NumberOfProvisions="32" id="part-1" RestrictExtent="E+W+S" RestrictStartDate="2026-10-26"><Number>Part 1</Number><Title>Anti-social behaviour</Title><Chapter DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/part/1/chapter/2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/part/1/chapter/2" NumberOfProvisions="16" id="part-1-chapter-2" RestrictExtent="E+W+S" RestrictStartDate="2026-10-26"><Number>Chapter 2</Number><Title>Other provision about anti-social behaviour</Title><P1group RestrictExtent="E+W" Match="false" Status="Prospective"><Title>Reviews of responses to complaints about anti-social behaviour</Title><P1 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6" id="section-6">
+<Pnumber><CommentaryRef Ref="n2"/>6</Pnumber>
+<P1para>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/1" id="section-6-1">
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>The <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/contents" id="c00074" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="contents">Anti-social Behaviour, Crime and Policing Act 2014</Citation> is amended as follows.</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/2" id="section-6-2">
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>In <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/section/104" id="c00075" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="section-104">section 104</Citation> (review of response to complaints about anti-social behaviour), after <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/section/104" id="c00076" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="section-104">subsection (7)</Citation> insert—</Text>
+<BlockAmendment Context="main" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<P2>
+<Pnumber>7A</Pnumber>
+<P2para>
+<Text>Subsection (7) is subject to section 104A<InternalLink Ref="p02568">(7)</InternalLink> (requirement for recommendations to be confirmed by local policing body where LPB case review takes place).</Text>
+</P2para>
+</P2>
+</BlockAmendment>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/3" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/3" id="section-6-3">
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>After <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/section/104" id="c00077" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="section-104">section 104</Citation> insert—</Text>
+<BlockAmendment Context="main" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<P1group>
+<Title>Review by local policing body</Title>
+<P1 id="p02510">
+<Pnumber>104A</Pnumber>
+<P1para>
+<P2 id="p02512">
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>This section applies if a person has made a complaint about anti-social behaviour in a particular local government area and—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>a person has made an application for an ASB case review of the response to that behaviour, but the relevant bodies in that area have decided that the threshold for a review is not met, or</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the relevant bodies in that area have carried out an ASB case review of the response to that behaviour.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2 id="p02524">
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>The local policing body for the relevant police area must carry out a review of the response to the anti-social behaviour (an “LPB case review”) if—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>the applicant in relation to the ASB case review, or a person acting on behalf of the applicant with their consent, makes an application for an LPB case review, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the body considers that the threshold for carrying out an ASB case review in relation to the anti-social behaviour was met.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>If no application has been made for an LPB case review of the response to the anti-social behaviour, the local policing body for the relevant police area may carry out an LPB case review if the body considers that—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>it is appropriate to carry out the LPB case review, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the threshold for carrying out an ASB case review of the response to that behaviour was met.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>4</Pnumber>
+<P2para>
+<Text>Each local policing body must—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>make arrangements about the carrying out of LPB case reviews by that body (“LPB review procedures”), and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>ensure that the current LPB review procedures are published.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>5</Pnumber>
+<P2para>
+<Text>The LPB review procedures must include provision about the making of applications for LPB case reviews and, in particular, must specify the point of contact for making applications.</Text>
+</P2para>
+</P2>
+<P2 id="p02564">
+<Pnumber>6</Pnumber>
+<P2para>
+<Text>A local policing body which carries out an LPB case review may make recommendations to a person who exercises public functions in respect of any matters arising from the review; and the person must have regard to the recommendations in exercising public functions.</Text>
+</P2para>
+</P2>
+<P2 id="p02568">
+<Pnumber>7</Pnumber>
+<P2para>
+<Text>Where an LPB case review of the response to anti-social behaviour follows an ASB case review of the response to the same behaviour, a person is not required to have regard to the recommendations resulting from the ASB case review unless the recommendations are confirmed by the local policing body.</Text>
+</P2para>
+</P2>
+<P2 id="p02572">
+<Pnumber>8</Pnumber>
+<P2para>
+<Text>A local policing body who carries out an LPB case review must inform the relevant applicant of—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>the outcome of the review, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>any recommendations made in accordance with subsection <InternalLink Ref="p02564">(6)</InternalLink> or confirmed in accordance with subsection <InternalLink Ref="p02568">(7)</InternalLink>.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>9</Pnumber>
+<P2para>
+<Text>In subsection <InternalLink Ref="p02572">(8)</InternalLink> “<Term>the relevant applicant</Term>” means—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>where the local policing body carries out an LPB case review in response to an application, the person who made the application, or</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>in any other case, the person who applied for the ASB case review mentioned in subsection <InternalLink Ref="p02512">(1)</InternalLink>.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>10</Pnumber>
+<P2para>
+<Text>As soon as practicable after the end of a reporting period, each local policing body must publish information about the following matters which relates to that period—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>the number of applications for LPB case reviews made to the body;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the number of times that the body decided that an LPB case review should not be carried out in response to an application;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>the number of LPB case reviews the body has carried out in response to an application;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>the number of LPB case reviews the body has carried out otherwise than in response to an application;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>e</Pnumber>
+<P3para>
+<Text>the number of LPB case reviews carried out by the body that have resulted in recommendations being made by the body;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>f</Pnumber>
+<P3para>
+<Text>the number of LPB case reviews carried out by the body—</Text>
+<P4>
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>which were reviews of the response to anti-social behaviour following an ASB case review of the response to the same behaviour, and</Text>
+</P4para>
+</P4>
+<P4>
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>as a result of which the body has confirmed any of the recommendations resulting from the ASB case review;</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+<P3>
+<Pnumber>g</Pnumber>
+<P3para>
+<Text>the number of LPB case reviews carried out by the body—</Text>
+<P4>
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>which were reviews of the response to anti-social behaviour following an ASB case review of the response to the same behaviour, and</Text>
+</P4para>
+</P4>
+<P4>
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>as a result of which the body has declined to confirm any of the recommendations resulting from the ASB case review.</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>11</Pnumber>
+<P2para>
+<Text>Schedule 4A (LPB case reviews supplementary provision) has effect.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1>
+</P1group>
+</BlockAmendment>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4" id="section-6-4">
+<Pnumber>4</Pnumber>
+<P2para>
+<Text>In <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/section/105" id="c00078" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="section-105">section 105</Citation> (ASB case reviews: interpretation)—</Text>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/a" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/a" id="section-6-4-a">
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>in the heading, after “ASB case reviews” insert <InlineAmendment>“and LPB case reviews”</InlineAmendment>;</Text>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/b" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/b" id="section-6-4-b">
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/section/105" id="c00079" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="section-105">subsection (1)</Citation>—</Text>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/b/i" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/b/i" id="section-6-4-b-i">
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>for “section 104” substitute <InlineAmendment>“sections 104 and <InternalLink Ref="p02510">104A</InternalLink>”</InlineAmendment>;</Text>
+</P4para>
+</P4>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/b/ii" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/b/ii" id="section-6-4-b-ii">
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>for “Schedule 4” substitute <InlineAmendment>“Schedules 4 and 4A”</InlineAmendment>;</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/c" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/c" id="section-6-4-c">
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/section/105" id="c00080" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="section-105">subsection (4)</Citation>—</Text>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/c/i" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/c/i" id="section-6-4-c-i">
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>at the appropriate places insert—</Text>
+<BlockAmendment Context="main" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<UnorderedList Class="Definition" Decoration="none">
+<ListItem>
+<Para>
+<Text>“<Term>LPB case review</Term>” has the meaning given by section 104A<InternalLink Ref="p02524">(2)</InternalLink>;</Text>
+</Para>
+</ListItem>
+</UnorderedList>
+</BlockAmendment>
+<AppendText>;</AppendText>
+<BlockAmendment Context="main" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<UnorderedList Class="Definition" Decoration="none">
+<ListItem>
+<Para>
+<Text>“<Term>relevant police area</Term>”, in relation to a local government area, means the police area which consists of, or includes all or part of, the local government area;</Text>
+</Para>
+</ListItem>
+</UnorderedList>
+</BlockAmendment>
+<AppendText>;</AppendText>
+</P4para>
+</P4>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/4/c/ii" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/4/c/ii" id="section-6-4-c-ii">
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>for the definition of “reporting period” substitute—</Text>
+<BlockAmendment Context="main" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<UnorderedList Class="Definition" Decoration="none">
+<ListItem>
+<Para>
+<Text>“<Term>reporting period</Term>”—</Text>
+<OrderedList Type="alpha" Decoration="parens">
+<ListItem>
+<Para>
+<Text>in relation to the publication of information by the relevant bodies in a local government area, or the provision of information by such bodies to a local policing body, means a period, not exceeding 12 months, determined by those bodies for that purpose;</Text>
+</Para>
+</ListItem>
+<ListItem>
+<Para>
+<Text>in relation to the publication of information by a local policing body, means a period, not exceeding 12 months, determined by that body for that purpose.</Text>
+</Para>
+</ListItem>
+</OrderedList>
+</Para>
+</ListItem>
+</UnorderedList>
+</BlockAmendment>
+</P4para>
+</P4>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5" id="section-6-5">
+<Pnumber>5</Pnumber>
+<P2para>
+<Text>In <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4" id="c00081" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4">Schedule 4</Citation> (ASB case reviews: supplementary provision)—</Text>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/a" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/a" id="section-6-5-a">
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/1" id="c00082" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-1">paragraph 1</Citation>—</Text>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/a/i" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/a/i" id="section-6-5-a-i">
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/1" id="c00083" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-1">sub-paragraph (1)</Citation>, at the end insert <InlineAmendment>“or (as the case may be) each of the local policing bodies for the relevant police areas.”</InlineAmendment>;</Text>
+</P4para>
+</P4>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/a/ii" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/a/ii" id="section-6-5-a-ii">
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>omit <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/1" id="c00084" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-1">sub-paragraph (2)</Citation>;</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/b" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/b" id="section-6-5-b">
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/4" id="c00085" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-4">paragraph 4</Citation>, for the words from “about” to the end of the paragraph substitute </Text>
+<BlockAmendment Context="main" PartialRefs="p10001" Format="default" TargetClass="primary" TargetSubClass="unknown">
+<Text id="p10001">for the relevant bodies, on the applicant’s request and in such circumstances as may be specified in the procedures, to reconsider—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>a decision not to carry out an ASB case review,</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>a decision not to make recommendations under section 104(7) in respect of a matter arising from an ASB case review, or</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>a recommendation made under section 104(7) in respect of such a matter.</Text>
+</P3para>
+</P3>
+</BlockAmendment>
+<AppendText>;</AppendText>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/c" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/c" id="section-6-5-c">
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/8" id="c00086" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-8">paragraph 8</Citation><Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/8" id="c00087" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-8">(3)</Citation>—</Text>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/c/i" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/c/i" id="section-6-5-c-i">
+<Pnumber>i</Pnumber>
+<P4para>
+<Text>after “section 104,” insert <InlineAmendment>“section 104A,”</InlineAmendment>;</Text>
+</P4para>
+</P4>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/c/ii" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/c/ii" id="section-6-5-c-ii">
+<Pnumber>ii</Pnumber>
+<P4para>
+<Text>for “or this Schedule” substitute <InlineAmendment>“, this Schedule or Schedule 4A”</InlineAmendment>;</Text>
+</P4para>
+</P4>
+<P4 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/c/iii" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/c/iii" id="section-6-5-c-iii">
+<Pnumber>iii</Pnumber>
+<P4para>
+<Text>in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/8" id="c00088" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-8">paragraph (b)</Citation> omit “or the relevant police area”;</Text>
+</P4para>
+</P4>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/5/d" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/5/d" id="section-6-5-d">
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>after <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4/paragraph/9" id="c00089" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4-paragraph-9">paragraph 9</Citation> insert—</Text>
+<BlockAmendment Context="schedule" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<P1group>
+<Title>Duty of local policing body to promote awareness of ASB case reviews</Title>
+<P1>
+<Pnumber>10</Pnumber>
+<P1para>
+<Text>A local policing body must, in such manner as it thinks appropriate, promote awareness of—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>opportunities in the body’s police area to make applications for ASB case reviews, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the review procedures for such reviews.</Text>
+</P3para>
+</P3>
+</P1para>
+</P1>
+</P1group>
+<P1group>
+<Title>Guidance</Title>
+<P1>
+<Pnumber>11</Pnumber>
+<P1para>
+<Text>The relevant bodies in a local government area must have regard to guidance issued by the Secretary of State in exercising functions under section 104 or this Schedule.</Text>
+</P1para>
+</P1>
+</P1group>
+</BlockAmendment>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/20/section/6/6" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/6/6" id="section-6-6">
+<Pnumber>6</Pnumber>
+<P2para>
+<Text>After <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/4" id="c00090" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-4">Schedule 4</Citation> insert the Schedule set out in <Citation URI="https://www.legislation.gov.uk/ukpga/2014/12/schedule/3" id="c00091" Class="UnitedKingdomPublicGeneralAct" Year="2014" Number="12" SectionRef="schedule-3">Schedule 3</Citation> to this Act.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1></P1group></Chapter></Part></Body></Primary><Commentaries><Commentary Type="I" id="n2"><Para><Text>S. 6  not in force at Royal Assent, see <CitationSubRef id="n8c21c24b7e852093" SectionRef="section-255-1" URI="http://www.legislation.gov.uk/id/ukpga/2026/20/section/255/1" Operative="true">s. 255(1)</CitationSubRef></Text></Para></Commentary></Commentaries></Legislation>

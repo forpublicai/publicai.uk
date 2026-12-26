@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70" IdURI="http://www.legislation.gov.uk/ukpga/1985/70">
+  <ukm:Metadata xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Landlord and Tenant Act 1985</dc:title>
+    <ukm:UnappliedEffects>
+      <ukm:UnappliedEffect Type="words inserted" AffectedProvisions="s. 11"/>
+    </ukm:UnappliedEffects>
+  </ukm:Metadata>
+  <Primary>
+    <Body DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/body">
+      <Pblock id="crossheading-repairing-obligations">
+        <Title>Repairing obligations</Title>
+        <P1group>
+          <Title>Repairing obligations in short leases</Title>
+          <P1 DocumentURI="http://www.legislation.gov.uk/ukpga/1985/70/section/11" id="section-11">
+            <Pnumber><CommentaryRef Ref="c1"/>11</Pnumber>
+            <P1para>
+              <P2 id="section-11-1">
+                <Pnumber PuncBefore="(" PuncAfter=")">1</Pnumber>
+                <P2para>
+                  <Text>In a lease to which this section applies there is implied a covenant by the lessor&#8212;</Text>
+                  <P3 id="section-11-1-a"><Pnumber PuncBefore="(" PuncAfter=")">a</Pnumber><P3para><Text>to keep in repair the structure and exterior of the dwelling-house (including drains, gutters and external pipes),</Text></P3para></P3>
+                  <P3 id="section-11-1-b"><Pnumber PuncBefore="(" PuncAfter=")">b</Pnumber><P3para><Text>to keep in repair and proper working order the installations for the supply of water, gas and electricity<Addition ChangeId="k1" CommentaryRef="c1"> and for sanitation</Addition>, and</Text></P3para></P3>
+                </P2para>
+              </P2>
+              <P2 id="section-11-3">
+                <Pnumber PuncBefore="(" PuncAfter=")">3</Pnumber>
+                <P2para><Text>In determining the standard of repair, regard shall be had to the age, character and prospective life of the dwelling-house.</Text></P2para>
+              </P2>
+            </P1para>
+          </P1>
+        </P1group>
+      </Pblock>
+    </Body>
+  </Primary>
+  <Commentaries>
+    <Commentary id="c1" Type="F"><Para><Text>A note on a repair, not part of the law.</Text></Para></Commentary>
+  </Commentaries>
+</Legislation>

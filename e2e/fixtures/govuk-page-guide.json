@@ -1,0 +1,29 @@
+{
+  "base_path": "/make-court-claim-for-money",
+  "document_type": "guide",
+  "schema_name": "guide",
+  "title": "Make a court claim for money",
+  "description": "How to take legal action if someone owes you money (small claims court), how much it costs, what happens next.",
+  "details": {
+    "external_related_links": [],
+    "hide_chapter_navigation": false,
+    "parts": [
+      {
+        "title": "What a court claim is",
+        "slug": "overview",
+        "body": "<p>You can apply to a county court to claim money you&rsquo;re owed by a person or business. This is known as making a court claim.</p>\n\n<p>It often used to be known as taking someone to a &lsquo;small claims court&rsquo;.</p>\n"
+      },
+      {
+        "title": "Fees",
+        "slug": "fees",
+        "body": "<p>You must pay a fee when you make your claim. The fee amount depends on how much you’re claiming.</p>\n\n<h2 id=\"claim-fees\">Claim fees</h2>\n\n<table>\n<thead><tr><th scope=\"col\">Claim amount</th><th scope=\"col\">Fee</th></tr></thead>\n<tbody><tr><td>Up to £300</td><td>£35</td></tr>\n<tr><td>£300.01 to £500</td><td>£50</td></tr></tbody></table>\n"
+      },
+      {
+        "title": "What happens at the hearing",
+        "slug": "what-happens-at-the-hearing",
+        "body": "<p>If there’s a hearing, you can:</p>\n\n<ul>\n  <li><a href=\"/represent-yourself-in-court\">represent yourself</a></li>\n  <li>pay for a barrister or solicitor to represent you</li>\n  <li>ask someone to advise you in court - they do not have to be a lawyer</li>\n</ul>\n\n<h2 id=\"after-the-hearing\">After the hearing</h2>\n\n<p>If you do not agree with the decision, you can ask to appeal. You must do this within 21 days &amp; you will need a good reason.</p>\n"
+      }
+    ]
+  },
+  "links": {}
+}
