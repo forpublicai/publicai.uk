@@ -245,6 +245,74 @@ test.describe("BBC search", () => {
     expect(ids(await search(bbcNewsSearch, "fishing, badgers and volcanoes"))).toEqual(["top3"]);
   });
 
+  /** Answers every feed with these stories. The number of each is its id. */
+  const answerWithStories = (...stories: [title: string, summary?: string][]) => {
+    const items = stories.map(
+      ([title, summary = ""], i) =>
+        `<item><title>${title}</title><description>${summary}</description><link>https://example.org/${i}</link></item>`
+    );
+    answerWith({ "": () => new Response(`<rss><channel>${items.join("")}</channel></rss>`) });
+  };
+  const inHospital: [string, string] = [
+    "UK renews calls for release of Jimmy Lai following reports he is in hospital",
+    "The Hong Kong media tycoon has been in prison for five years.",
+  ];
+
+  test("one shared word is not enough when the question has more", async () => {
+    answerWithStories(
+      inHospital,
+      ["Hospital evacuated after fire in basement"],
+      ["NHS waiting lists fall for third month in a row"],
+      ["Teacher jailed for stealing from charity"],
+      ["Food prices rising faster than pay"]
+    );
+    for (const query of [
+      "hospital waiting times",
+      "Are hospital waiting times getting any better?",
+      "NHS hospital waiting times",
+    ]) {
+      expect(ids(await search(bbcNewsSearch, query)), query).toEqual(["2"]);
+    }
+    for (const query of ["hospital food", "teacher pay", "What is happening with teacher waiting lists?"]) {
+      expectNothing(await search(bbcNewsSearch, query));
+    }
+
+    answerWithStories(inHospital);
+    expectNothing(await search(bbcNewsSearch, "hospital waiting times"));
+    expectNothing(await search(bbcNewsSearch, "NHS hospital waiting times"));
+  });
+
+  test("one word is still enough when it is the whole question, or stands by itself in it", async () => {
+    answerWithStories(inHospital, ["Glasgow to host Games"], ["Total eclipse to be visible from Spain"], [
+      "Flu cases double in a week",
+    ]);
+    for (const [query, id] of [
+      ["hospital", "0"],
+      ["Lai", "0"],
+      ["Glasgow", "1"],
+      ["glasgow", "1"],
+      ["What is happening in Glasgow?", "1"],
+      ["How bad is the flu, and is it dangerous?", "3"],
+      // No story has "solar", so it says nothing against the one that opens with an eclipse.
+      ["solar eclipse", "2"],
+    ]) {
+      expect(ids(await search(bbcNewsSearch, query)), query).toEqual([id]);
+    }
+    answerWith({ "": sample("bbc-topics.xml") });
+    expect(ids(await search(bbcNewsSearch, "iPlayer"))).toEqual(["iplayer"]);
+  });
+
+  test("stories that match more of the question come first", async () => {
+    answerWithStories(
+      ["Prison officer admits smuggling phones"],
+      ["Patients wait longer", "The delays are worst at one hospital."],
+      ["Hospital waiting times at record high"],
+      ["Four new prisons to be built", "Ministers say the 6,500 places are badly needed."]
+    );
+    expect(ids(await search(bbcNewsSearch, "hospital waiting times"))).toEqual(["2", "1"]);
+    expect(ids(await search(bbcNewsSearch, "prison places"))).toEqual(["3", "0"]);
+  });
+
   test("MPs and GPs are the plurals of MP and GP", async () => {
     answerWith({ "": sample("bbc-topics.xml") });
     for (const query of ["MPs", "mps"]) {
