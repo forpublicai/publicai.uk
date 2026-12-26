@@ -1,0 +1,47 @@
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18" NumberOfProvisions="564" xsi:schemaLocation="http://www.legislation.gov.uk/namespaces/legislation http://www.legislation.gov.uk/schema/legislation.xsd" SchemaVersion="2.0" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-10-29"><ukm:Metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dct="http://purl.org/dc/terms/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata"><dc:title>Tobacco and Vapes Act 2026</dc:title><ukm:UnappliedEffect AffectingURI="http://www.legislation.gov.uk/id/ukpga/2026/18" AffectedExtent="E+W" Row="394" AffectedClass="UnitedKingdomPublicGeneralAct" Modified="2026-06-19T14:06:18Z" AffectingClass="UnitedKingdomPublicGeneralAct" AffectingNumber="18" AffectedProvisions="s. 2" AffectedNumber="18" RequiresApplied="true" Type="coming into force" AffectedYear="2026" AffectingProvisions="s. 175(3)" EffectId="n1" AffectedURI="http://www.legislation.gov.uk/id/ukpga/2026/18" AffectingYear="2026" URI="http://www.legislation.gov.uk/id/effect/n1"><ukm:AffectedTitle>Tobacco and Vapes Act 2026</ukm:AffectedTitle><ukm:AffectedProvisions><ukm:Section Ref="section-2" URI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2">s. 2</ukm:Section></ukm:AffectedProvisions><ukm:AffectingTitle>Tobacco and Vapes Act 2026</ukm:AffectingTitle><ukm:AffectingProvisions><ukm:Section Ref="section-175-3" URI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/175/3">s. 175(3)</ukm:Section></ukm:AffectingProvisions><ukm:InForceDates><ukm:InForce Applied="false" Date="2027-01-01" Qualification="wholly in force"/></ukm:InForceDates></ukm:UnappliedEffect></ukm:Metadata><Primary><Body DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/body" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/body" NumberOfProvisions="258" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-10-29"><Part DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/part/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/part/1" NumberOfProvisions="51" id="part-1" RestrictExtent="E+W" RestrictStartDate="2026-10-29"><Number>Part 1</Number><Title>Sale and distribution: England and Wales</Title><Pblock DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/part/1/crossheading/sale-of-tobacco-etc" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/part/1/crossheading/sale-of-tobacco-etc" NumberOfProvisions="6" id="part-1-crossheading-sale-of-tobacco-etc" RestrictExtent="E+W" RestrictStartDate="2026-10-29"><Title>Sale of tobacco etc</Title><P1group RestrictExtent="E+W" Match="false" Status="Prospective"><Title>Purchase of tobacco etc on behalf of others</Title><P1 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2" id="section-2">
+<Pnumber><CommentaryRef Ref="n1"/>2</Pnumber>
+<P1para>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/1" id="section-2-1">
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>It is an offence for a person aged 18 or over to buy, or attempt to buy, any of the following on behalf of a person born on or after 1 January 2009—</Text>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/1/a" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/1/a" id="section-2-1-a">
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>a tobacco product;</Text>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/1/b" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/1/b" id="section-2-1-b">
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>a herbal smoking product;</Text>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/1/c" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/1/c" id="section-2-1-c">
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>cigarette papers.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/2" id="section-2-2">
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>It is a defence for a person charged with an offence under <InternalLink Ref="section-2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2" DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2">this section</InternalLink> to prove that they had no reason to suspect that the other person was born on or after 1 January 2009.</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/3" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/3" id="section-2-3">
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>It is a defence for a person charged with an offence under <InternalLink Ref="section-2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2" DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2">this section</InternalLink> in respect of cigarette papers to prove that they had no reason to suspect that the other person intended to use the papers for smoking.</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2/4" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2/4" id="section-2-4">
+<Pnumber>4</Pnumber>
+<P2para>
+<Text>A person who commits an offence under <InternalLink Ref="section-2" IdURI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/2" DocumentURI="http://www.legislation.gov.uk/ukpga/2026/18/section/2">this section</InternalLink> is liable on summary conviction to a fine not exceeding level 4 on the standard scale.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1></P1group></Pblock></Part></Body></Primary><Commentaries><Commentary Type="I" id="n1"><Para><Text>S. 2  in force at 1.1.2027, see <CitationSubRef id="ndd64c1a1409027ff" SectionRef="section-175-3" URI="http://www.legislation.gov.uk/id/ukpga/2026/18/section/175/3" Operative="true">s. 175(3)</CitationSubRef></Text></Para></Commentary></Commentaries></Legislation>

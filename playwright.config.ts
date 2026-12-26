@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Most tests are of the site with a model answering. Set here, it also reaches the servers that some
+// tests start themselves. The tests of demo mode take it out again.
+process.env.CHAT_LIVE = "on";
+
 // The tests never call a model or a public API: the chat stream is faked in the browser, and the
 // key below only gets the chat route past its "is a key set" check.
 export default defineConfig({

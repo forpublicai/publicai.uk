@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation">
+<Contents>
+<ContentsTitle>Housing Act 1988</ContentsTitle>
+<ContentsItem ContentRef="section-5" DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/5"><ContentsNumber>5</ContentsNumber><ContentsTitle>Security of tenure.</ContentsTitle></ContentsItem>
+<ContentsItem ContentRef="section-8" IdURI="http://www.legislation.gov.uk/id/ukpga/1988/50/section/8" RestrictExtent="E+W" ConfersPower="true" DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/8"><ContentsNumber>8</ContentsNumber><ContentsTitle>Notice of proceedings for possession.</ContentsTitle></ContentsItem>
+<ContentsItem ContentRef="section-14" IdURI="http://www.legislation.gov.uk/id/ukpga/1988/50/section/14" RestrictExtent="E+W" ConfersPower="true" DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/14"><ContentsNumber>14</ContentsNumber><ContentsTitle>Determination of open-market rent by tribunal.</ContentsTitle></ContentsItem><ContentsItem ContentRef="section-20" IdURI="http://www.legislation.gov.uk/id/ukpga/1988/50/section/20" RestrictExtent="E+W" ConfersPower="true" DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/20"><ContentsNumber>20</ContentsNumber><ContentsTitle>Assured shorthold tenancies: pre-Housing Act 1996 tenancies.</ContentsTitle></ContentsItem>
+<ContentsItem ContentRef="section-21" IdURI="http://www.legislation.gov.uk/id/ukpga/1988/50/section/21" RestrictExtent="E+W" DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/21"><ContentsNumber>21</ContentsNumber><ContentsTitle>Recovery of possession on expiry or termination of assured shorthold tenancy.</ContentsTitle></ContentsItem>
+<ContentsItem ContentRef="section-141" IdURI="http://www.legislation.gov.uk/id/ukpga/1988/50/section/141" RestrictExtent="E+W+S" ConfersPower="true" DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/141"><ContentsNumber>141</ContentsNumber><ContentsTitle> Short title, commencement and extent.</ContentsTitle></ContentsItem>
+</Contents>
+</Legislation>
