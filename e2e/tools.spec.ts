@@ -1021,6 +1021,26 @@ test.describe("passages", () => {
         }
       });
 
+      test("is read quickly in tiny pieces when it has no list of changes", async () => {
+        const noList = contents.replace(/<ukm:Metadata[\s\S]*<\/ukm:Metadata>/, "").replace("</Contents>", (tag) => " ".repeat(1_500_000) + tag);
+        expect(noList).not.toContain("ukm:Metadata");
+        answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(noList, 40) });
+        const start = Date.now();
+        expect((await search(legislationSearch, enforcement)).results[0].passage).toContain(SECTION_171B);
+        expect(Date.now() - start).toBeLessThan(3_000);
+      });
+
+      test("has its list of changes looked for in its first 10,000 characters only, wherever its pieces are split", async () => {
+        const long = withChanges(2_400_000);
+        const listAt = (at: number) => long.replace("<ukm:Metadata>", (tag) => " ".repeat(at - long.indexOf(tag)) + tag);
+        for (const size of [997, 4_999, 65_536, 3_000_000]) {
+          answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(listAt(9_980), size) });
+          expect((await search(legislationSearch, enforcement)).results[0].passage, `${size}`).toContain(SECTION_171B);
+          answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(listAt(9_995), size) });
+          expect((await search(legislationSearch, enforcement)).results[0].noPassage, `${size}`).toBe("This page could not be read.");
+        }
+      });
+
       for (const [what, page, most] of [
         ["what is kept of it", contents.replace("</Contents>", (tag) => " ".repeat(2_000_000) + tag), 2_200_000],
         ["its list of changes", withChanges(6_000_000), 5_200_000],
@@ -1933,6 +1953,12 @@ test.describe("passages", () => {
     expect(answer.error).toBeUndefined();
     expect(answer.results[0].passage).toContain("Up to £300 | £35");
     expect(answer.results[1].noPassage).toBe("This page took too long to read.");
+  });
+
+  test("a law whose contents don't come in time says so, not that nothing in it fits", async () => {
+    answerSlowly(CONTENTS, law);
+    const { results } = await search(legislationSearch, "short lease repairs");
+    expect(results[0].noPassage).toBe("This page took too long to read.");
   });
 
   test("a page whose text stops halfway counts as slow", async () => {

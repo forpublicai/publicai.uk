@@ -80,6 +80,11 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
 
 const CHANGES_START = "<ukm:Metadata";
 const CHANGES_END = "</ukm:Metadata>";
+/**
+ * The list is only looked for in this many characters. It started within the first 600 on every real page looked at,
+ * and on one without a list each new chunk would mean searching all of the text so far again.
+ */
+const CHANGES_START_WITHIN = 10_000;
 
 /** Those parts of the list of changes that the page at this path needs, and what may be the first half of one. */
 function neededFrom(list: string, path: string): { needed: string; rest: string } {
@@ -106,7 +111,7 @@ async function readLaw({ body }: Response, path: string): Promise<string | null>
   const decoder = new TextDecoder();
   let bytes = 0;
   let text = "";
-  /** Where the list starts in the text. After its end, nothing more is looked for. */
+  /** Where the list starts in the text. After its end, or without a list, nothing more is looked for. */
   let start = -1;
   let isOver = false;
   let listed = "";
@@ -114,13 +119,12 @@ async function readLaw({ body }: Response, path: string): Promise<string | null>
     const { done, value } = await reader.read();
     if (done) return text + decoder.decode() + (listed && `<ukm:Listed>${listed}</ukm:Listed>`);
     bytes += value.byteLength;
-    // Either mark can be split between two chunks.
-    const from = Math.max(0, text.length - CHANGES_START.length);
     text += decoder.decode(value, { stream: true });
     if (!isOver) {
-      if (start < 0) start = text.indexOf(CHANGES_START, from);
+      // From the start of the text each time, as either mark can be split between two chunks.
+      if (start < 0) start = text.slice(0, CHANGES_START_WITHIN).indexOf(CHANGES_START);
       const end = start < 0 ? -1 : text.indexOf(CHANGES_END, start);
-      isOver = end >= 0;
+      isOver = end >= 0 || (start < 0 && text.length >= CHANGES_START_WITHIN);
       if (start >= 0) {
         const list = neededFrom(text.slice(start, isOver ? end : undefined), path);
         listed += list.needed;
