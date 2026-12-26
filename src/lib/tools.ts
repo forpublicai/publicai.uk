@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, actMeant, actToLookUp, addPassages, isAskedOfElsewhere, lawKnownFor, lawSearches, lawsNamed, lawsOfUse, titlesOfAct, withActTitle, withLawYear, withPlanningAct } from "./passages";
+import { USER_AGENT, actMeant, actToLookUp, addPassages, deadActs, isAskedOfElsewhere, lawKnownFor, lawSearches, lawsNamed, lawsOfUse, titlesOfAct, withActTitle, withLawYear, withPlanningAct } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -810,9 +810,13 @@ const MOST_OF_A_NAME = 100;
 
 /** The Act that a name without its year means, if the site has just one of that name that still stands. */
 async function findAct(name: string, questions: string[]): Promise<SearchResult | undefined> {
+  // Under one limit with what may be opened after it, so that no search takes longer for it.
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   const titles = titlesOfAct(name, isAskedOfElsewhere(questions));
-  const acts = await readLegislationFeed("title", titles, { kind: "primary", count: MOST_OF_A_NAME });
-  return acts.length < MOST_OF_A_NAME ? actMeant(name, acts.map(resultFrom), questions, topicWords) : undefined;
+  const entries = await readLegislationFeed("title", titles, { kind: "primary", count: MOST_OF_A_NAME });
+  if (entries.length >= MOST_OF_A_NAME) return undefined;
+  const acts = entries.map(resultFrom);
+  return actMeant(name, acts, questions, topicWords, await deadActs(name, acts, signal));
 }
 
 /** Set by a caller that knows the whole conversation */

@@ -16,7 +16,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-*, -schedule-*, -housing-*, -planning-*, -building-*, -acts, -party-wall-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-*, -housing-*, -planning-*, -building-*, -acts, -party-wall-*, -everyday-*, -gone-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -652,7 +652,7 @@ test.describe("an Act named without its year", () => {
     ["the older one is yet to be repealed", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1992 (repealed 1.10.2099)", "/ukpga/1992/1/2026-01-01")], undefined],
     ["part of the older one is repealed", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1992 (repealed in part)", "/ukpga/1992/1/2026-01-01")], undefined],
     ["there is a local one of that name", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1970", "/ukla/1970/1/enacted")], undefined],
-    ["the only one is repealed", [act("Example Act 1992 (repealed 1.10.2010)", "/ukpga/1992/1/2010-10-01")], undefined],
+    ["the only one is repealed", [act("Example Act 1992 (repealed 1.10.2010)", "/ukpga/1992/1/2010-10-01")], "Example Act 1992 (repealed 1.10.2010)"],
     ["only longer names have it", [act("Example Act 2010 (Consequential Provisions) Act 2011", "/ukpga/2011/1/2026-01-01"), act("Fine Example Act 2010", "/ukpga/2010/2/2026-01-01")], undefined],
     ["there are too many to tell", Array.from({ length: 100 }, (_, i) => act(i === 0 ? "Example Act 2010" : `Fine Example Act ${1900 + i}`, `/ukpga/2010/${i + 1}/2026-01-01`)), undefined],
   ] as const) {
@@ -1062,7 +1062,8 @@ test.describe("passages", () => {
       expect(results.map((r) => r.noPassage)).toEqual(
         Array(3).fill("The search names a law without its year, and more than one could be meant.")
       );
-      expect(asked.filter((url) => url.endsWith("data.xml"))).toEqual([]);
+      // The Acts of that name are only opened to see whether they are repealed.
+      expect(asked.filter((url) => url.endsWith("data.xml"))).toEqual(["ukpga/1977/42", "ukpga/1965/75"].map((act) => `https://www.legislation.gov.uk/${act}/data.xml`));
     });
 
     test("says why the other laws have none, without opening them", async () => {
@@ -1072,7 +1073,8 @@ test.describe("passages", () => {
         "21. Recovery of possession on expiry of shorthold tenancy\nThe landlord has given not less than two months’ notice."
       );
       expect(results[1].noPassage).toBe("The search asks for a section of another law.");
-      expect(asked.filter((url) => url.endsWith("data.xml"))).toHaveLength(2);
+      const opened = asked.filter((url) => url.endsWith("data.xml"));
+      expect(opened.map((url) => url.split("/ukpga/")[1]).sort()).toEqual(["1988/50/contents/data.xml", "1988/50/data.xml", "1988/50/section/21/data.xml"]);
     });
   });
 
