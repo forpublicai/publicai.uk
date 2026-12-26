@@ -3,12 +3,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { answeringModelFromEnv } from "@/lib/chat-model";
 import { isDemoMode } from "@/lib/demo-mode";
+import { OPERATOR } from "@/lib/operator";
 
 // Every statement here describes what the code does. If you change the chat route, the tools, the
 // model, the cookie or what gets logged, check this page in the same change.
 //
-// Still missing, and not to be guessed: a contact address, the name of the data controller, any
-// special data terms agreed with whoever runs the model, and a legal read of the whole page.
+// Still missing, and not to be guessed: a contact email, any special data terms agreed with whoever
+// runs the model, and a legal read of the whole page.
 
 // Read the settings on each visit, as the chat route does, so the page can't name an old host.
 export const dynamic = "force-dynamic";
@@ -47,6 +48,25 @@ function OutsideLink({ href, children }: { href: string; children: React.ReactNo
     >
       {children}
     </a>
+  );
+}
+
+function WhoRunsThis() {
+  return (
+    <Section title="Who runs this site">
+      <p>
+        {OPERATOR.project} runs this site. It is a fiscally sponsored project of{" "}
+        {OPERATOR.organisation}, a nonprofit in the United States, which is responsible for the
+        personal data described on this page. You can write to it here:
+      </p>
+      <address className="not-italic text-stone-900">
+        {[OPERATOR.organisation, ...OPERATOR.address].map((line) => (
+          <span key={line} className="block">
+            {line}
+          </span>
+        ))}
+      </address>
+    </Section>
   );
 }
 
@@ -198,6 +218,8 @@ function LiveContent() {
       </Section>
 
       <Cookies />
+
+      <WhoRunsThis />
     </>
   );
 }
@@ -240,6 +262,8 @@ function DemoContent() {
       </Section>
 
       <Cookies />
+
+      <WhoRunsThis />
     </>
   );
 }
