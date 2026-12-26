@@ -39,6 +39,17 @@ interface ChatPanelProps {
   onNewChat?: () => void;
   /** The page's address held a conversation, or something that couldn't be read as one */
   openedLink?: "shared" | "broken" | null;
+  /** What demo mode shows in place of the parts that need a model */
+  demo?: {
+    /** Always in view, above the conversation */
+    notice: React.ReactNode;
+    /** In place of the suggested questions, before the first message */
+    starters: React.ReactNode;
+    /** Above each answer, saying what it is */
+    labelFor: (message: Message) => string;
+    /** Below each finished answer */
+    after: (message: Message, isLast: boolean) => React.ReactNode;
+  };
   /** Makes a link to this conversation, or null if it is too long. Left out until there is an answer. */
   makeLink?: () => string | null;
 }
@@ -57,18 +68,32 @@ function LoadingDots() {
   );
 }
 
-function MessageBubble({ message, isArriving }: { message: Message; isArriving: boolean }) {
+function MessageBubble({
+  message,
+  isArriving,
+  label,
+}: {
+  message: Message;
+  isArriving: boolean;
+  /** Inside the bubble, so it stays with the answer in a screenshot */
+  label?: string;
+}) {
   const isUser = message.role === "user";
   const content = typeof message.content === "string" ? message.content : "";
 
   return (
-    <div className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}>
+    <div data-role={message.role} className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}>
       {isUser ? (
         <div className="max-w-[min(85%,520px)] rounded-lg rounded-tr-sm bg-[#5c1f1c] px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-[#f5e8e8] shadow-sm ring-1 ring-[#8c1515]/30">
           {content}
         </div>
       ) : (
         <div className="max-w-[min(85%,520px)] rounded-lg rounded-tl-sm bg-[#1f1818] px-3 py-2 text-sm leading-relaxed text-[#e9edef] shadow-sm ring-1 ring-white/5">
+          {label && (
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#e8a8a8]">
+              {label}
+            </p>
+          )}
           <AnswerText text={content} isArriving={isArriving} />
         </div>
       )}
@@ -170,6 +195,7 @@ export function ChatPanel({
   onPickExample,
   onNewChat,
   openedLink,
+  demo,
   makeLink,
 }: ChatPanelProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -179,7 +205,9 @@ export function ChatPanel({
   const isEmptyConversation = messages.length === 0;
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const showStarters =
-    Boolean(examplePrompts?.length && onPickExample) && isEmptyConversation && !isLoading;
+    (Boolean(demo) || Boolean(examplePrompts?.length && onPickExample)) &&
+    isEmptyConversation &&
+    !isLoading;
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -191,6 +219,18 @@ export function ChatPanel({
       el.scrollTop = el.scrollHeight;
     }
   }, [messages.length, showStarters]);
+
+  // A sample is short and plays once, so keep its question at the top while the answer grows below.
+  // The reply to a visitor's own question never changes, so watch the number of messages too.
+  const isDemo = Boolean(demo);
+  const lastText = messages[messages.length - 1]?.content;
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!isDemo || !el) return;
+    const question = [...el.querySelectorAll<HTMLElement>("[data-role=user]")].at(-1);
+    if (!question) return;
+    el.scrollTop += question.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
+  }, [isDemo, messages.length, lastText, isLoading]);
 
   useEffect(() => {
     if (!isEmojiPickerOpen) return;
@@ -292,6 +332,12 @@ export function ChatPanel({
         )}
       </div>
 
+      {demo && (
+        <div className="shrink-0 border-b border-[#3d2828] bg-[#1a1212] px-3 py-2 text-[13px] leading-snug text-[#e9edef]">
+          {demo.notice}
+        </div>
+      )}
+
       {openedLink && (
         <p className="shrink-0 border-b border-[#3d2828] bg-[#1a1212] px-3 py-2 text-[13px] leading-snug text-[#e9edef]">
           {openedLink === "shared"
@@ -302,7 +348,11 @@ export function ChatPanel({
 
       <div
         ref={scrollContainerRef}
-        className="demo-red-chat-bg flex min-h-[min(260px,36vh)] max-h-[min(520px,58vh)] flex-1 flex-col overflow-y-auto overscroll-contain px-3 py-3"
+        // Playing a sample moves the focus here, and the arrow keys then scroll it
+        tabIndex={demo ? 0 : undefined}
+        role={demo ? "region" : undefined}
+        // In demo mode on a wide screen it is as tall as the list of samples beside it
+        className={`demo-red-chat-bg flex scroll-mt-28 min-h-[min(260px,36vh)] max-h-[min(520px,58vh)] flex-1 flex-col overflow-y-auto overscroll-contain px-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#e85555] ${demo ? "md:max-h-[640px]" : ""}`}
         aria-live="polite"
         aria-label="Conversation"
       >
@@ -323,24 +373,28 @@ export function ChatPanel({
               <h3 className="text-xl font-semibold tracking-tight text-[#e9edef]">
                 Welcome to Public AI
               </h3>
-              <p className="mt-3 text-[13px] leading-snug text-[#a89898]">
-                <span className="text-[#7a6a6a]">Ask: </span>
-                <span className="inline-flex flex-wrap items-baseline justify-center gap-x-0">
-                  {examplePrompts!.map((ex, i) => (
-                    <span key={ex.id} className="inline">
-                      {i > 0 && <span className="text-[#5a4a4a]">, </span>}
-                      <button
-                        type="button"
-                        id={ex.id}
-                        onClick={() => onPickExample!(ex.mode, ex.text)}
-                        className="inline p-0 font-medium text-[#e8c4c4] underline decoration-[#8c1515]/55 underline-offset-[3px] transition hover:text-[#f5e0e0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c1515]/55 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f0a0a]"
-                      >
-                        {ex.shortLabel ?? ex.text}
-                      </button>
-                    </span>
-                  ))}
-                </span>
-              </p>
+              {demo ? (
+                demo.starters
+              ) : (
+                <p className="mt-3 text-[13px] leading-snug text-[#a89898]">
+                  <span className="text-[#7a6a6a]">Ask: </span>
+                  <span className="inline-flex flex-wrap items-baseline justify-center gap-x-0">
+                    {examplePrompts!.map((ex, i) => (
+                      <span key={ex.id} className="inline">
+                        {i > 0 && <span className="text-[#5a4a4a]">, </span>}
+                        <button
+                          type="button"
+                          id={ex.id}
+                          onClick={() => onPickExample!(ex.mode, ex.text)}
+                          className="inline p-0 font-medium text-[#e8c4c4] underline decoration-[#8c1515]/55 underline-offset-[3px] transition hover:text-[#f5e0e0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8c1515]/55 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f0a0a]"
+                        >
+                          {ex.shortLabel ?? ex.text}
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                </p>
+              )}
             </div>
           </div>
         ) : (
@@ -353,14 +407,21 @@ export function ChatPanel({
                 m.role === "assistant" && !isArriving && (isLast || messages[i + 1].role === "user");
               return (
                 <Fragment key={m.id}>
-                  {!isBlankStep && <MessageBubble message={m} isArriving={isArriving} />}
+                  {!isBlankStep && (
+                    <MessageBubble message={m} isArriving={isArriving} label={demo?.labelFor(m)} />
+                  )}
                   {cutShortIds.includes(m.id) && (
                     <p className="max-w-[min(85%,520px)] border-l-2 border-[#8c1515]/60 pl-3 text-[13px] leading-snug text-[#e9edef]">
                       This answer was cut short, so something may be missing. Ask about one part of
                       it to find out more.
                     </p>
                   )}
-                  {endsAnswer && <LookedUp searches={searchesBehind(messages, i)} />}
+                  {endsAnswer &&
+                    (demo ? (
+                      demo.after(m, isLast)
+                    ) : (
+                      <LookedUp searches={searchesBehind(messages, i)} />
+                    ))}
                 </Fragment>
               );
             })}

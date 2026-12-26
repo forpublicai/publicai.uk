@@ -1,15 +1,16 @@
 import { APICallError, RetryError, formatStreamPart, streamText } from "ai";
 import { CHAT_LIMITS, parseMessages, readBodyText, trimHistory } from "@/lib/chat-limits";
 import { chatModelFromEnv } from "@/lib/chat-model";
+import { isDemoMode } from "@/lib/demo-mode";
 import { modes, type ModeId } from "@/lib/modes";
 import { ENDED_EARLY } from "@/lib/openai-compatible";
 import { answerFromSearches, searchFirstModesFromEnv } from "@/lib/search-first";
 
 // Check the model settings at module load time so cold-start errors are caught early
 const settings = chatModelFromEnv();
-if (!settings.ok) console.error(`[api/chat] ${settings.error}`);
+if (!isDemoMode() && !settings.ok) console.error(`[api/chat] ${settings.error}`);
 const searchSettings = searchFirstModesFromEnv();
-if (!searchSettings.ok) console.error(`[api/chat] ${searchSettings.error}`);
+if (!isDemoMode() && !searchSettings.ok) console.error(`[api/chat] ${searchSettings.error}`);
 
 export const runtime = "edge";
 export const maxDuration = 60;
@@ -71,6 +72,14 @@ function endCleanly(answer: ReadableStream<Uint8Array>): ReadableStream<Uint8Arr
 }
 
 export async function POST(req: Request) {
+  // Before anything is read, so that a key left in the settings answers nobody
+  if (isDemoMode()) {
+    return new Response(JSON.stringify({ error: "This site is a demo. No AI model is connected." }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   // Settings check per-request so we return a clean error, not an unhandled crash
   const chatModel = chatModelFromEnv();
   const searchFirst = searchFirstModesFromEnv();

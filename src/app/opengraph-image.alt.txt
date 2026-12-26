@@ -1,1 +1,1 @@
-Public AI: a working prototype for news, justice and planning. Not an official service.
+Public AI: a prototype for news, justice and planning. Not an official service.

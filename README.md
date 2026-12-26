@@ -19,9 +19,17 @@ If build fails with Turbopack/SWC errors on Apple Silicon, try `next build --web
 - Tailwind CSS 4
 - TypeScript
 
+## Demo mode
+
+With nothing set, the site is a demo. Visitors play conversations made up in advance, from `src/lib/samples.ts`. No model is called, nothing is looked up, and what a visitor types stays in their browser. It needs no key, and ignores one that is set.
+
+Everything in the samples is made up and marked so on the page. Keep it that way: the rules are at the top of the file.
+
+To have a model answer instead, set `CHAT_LIVE=on` with the settings below, and redeploy. Any other value, or none, keeps the demo.
+
 ## Model
 
-Environment variables choose the model that answers questions. With none of the `CHAT_` ones set, the site uses Anthropic's `claude-sonnet-4-6`.
+These environment variables choose the model that answers questions when `CHAT_LIVE=on`. With none of the others set, the site uses Anthropic's `claude-sonnet-4-6`.
 
 | Variable | With `anthropic` | With `openai-compatible` |
 | --- | --- | --- |
@@ -47,6 +55,7 @@ Start with the news mode alone: `CHAT_SEARCH_FIRST=bbc`. In tests with sources h
 For local work, put them in `.env.local`, which git ignores:
 
 ```bash
+CHAT_LIVE=on
 CHAT_PROVIDER=openai-compatible
 CHAT_BASE_URL=https://models.example.org/v1
 CHAT_MODEL=example-model
