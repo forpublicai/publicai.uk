@@ -128,7 +128,7 @@ export default function PrivacyPage() {
             <p>
               This site has no accounts and no database. Your browser holds the conversation while
               the page is open, and closing or reloading the page clears it, unless you opened it from
-              a shared link. Parts of it can also be kept in two other ways:
+              a shared link. Parts of it can also be kept in other ways:
             </p>
             <ul className="list-disc space-y-3 pl-5">
               <Item title="Searches.">
@@ -138,9 +138,18 @@ export default function PrivacyPage() {
                 not be deleted straight away.
               </Item>
               <Item title="Shared links.">
-                This site can open a link that has a conversation inside it. The conversation is then
-                part of the web address, so it goes to Vercel, comes back when you reload, and can
-                stay in your browser history.
+                A link to a conversation has the whole conversation inside it, so anyone with the
+                link can read it. It can stay in your browser history, and it comes back when you
+                reload. In links made now, the conversation comes after <code>#c=</code>. Browsers do
+                not send that part, so opening the link does not send the conversation to Vercel.
+                Asking another question does, as described above.
+              </Item>
+              <Item title="Older shared links.">
+                Links with <code>?c=</code> in them were made before this changed. They still open,
+                but the conversation goes to Vercel each time one is opened or reloaded, and again
+                with other requests the page makes while it is open. It can be kept in Vercel&apos;s
+                record of requests. To share one of these conversations again, open it and use
+                &ldquo;Copy link to this conversation&rdquo;, which makes a link of the new kind.
               </Item>
             </ul>
             <p>

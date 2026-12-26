@@ -9,7 +9,12 @@ import { InChatPane } from "@/components/demo/InChatPane";
 import type { AnsweringModel } from "@/lib/chat-model";
 import { modes, type ModeId } from "@/lib/modes";
 import { predictMode } from "@/lib/predict-mode";
-import { conversationLink, decodeConversation, type SharedMessage } from "@/lib/share-link";
+import {
+  conversationLink,
+  decodeConversation,
+  packedInAddress,
+  type SharedMessage,
+} from "@/lib/share-link";
 
 const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
@@ -65,26 +70,54 @@ const representativePrompts: Record<ModeId, string> = {
   planning: "There's a planning application for flats on my street — how do I object?",
 };
 
-const neverChanges = () => () => {};
+/** Following a `#` link and going back or forward can change the address without a new page. */
+const onAddressChange = (onChange: () => void) => {
+  window.addEventListener("popstate", onChange);
+  window.addEventListener("hashchange", onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener("hashchange", onChange);
+  };
+};
 
-/** The server can't see the address, so nothing is drawn until the browser has read it. */
+/** The server can't see the whole address, so nothing is drawn until the browser has read it. */
 export function HomePage({ model }: { model: AnsweringModel }) {
-  const search = useSyncExternalStore(
-    neverChanges,
-    () => window.location.search,
+  const address = useSyncExternalStore(
+    onAddressChange,
+    () => window.location.href,
     () => null
   );
-  if (search === null) return null;
-  return <HomeContent search={search} model={model} />;
+  if (address === null) return null;
+  // Starts again each time the address opens another conversation, or none. Going to a part of the
+  // page, such as #trust, is neither.
+  const packed = packedInAddress(new URL(address));
+  return <HomeContent key={packed} packed={packed} model={model} />;
 }
 
-function HomeContent({ search, model }: { search: string; model: AnsweringModel }) {
+/**
+ * Goes to a part of the page. When the address holds a conversation after its `#`, the usual jump
+ * would replace it, and reloading would lose the conversation, so this moves without the address.
+ */
+function handlePartLink(e: React.MouseEvent) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const link = (e.target as Element).closest('a[href^="#"]');
+  if (!link || !packedInAddress({ search: "", hash: window.location.hash })) return;
+  const part = document.getElementById(link.getAttribute("href")!.slice(1));
+  if (!part) return;
+  e.preventDefault();
+  part.scrollIntoView();
+  // As the usual jump does, so that Tab goes on from here, with no ring around the whole part
+  part.tabIndex = -1;
+  part.style.outline = "none";
+  part.focus({ preventScroll: true });
+}
+
+function HomeContent({ packed, model }: { packed: string | null; model: AnsweringModel }) {
   const tourSteps = tourStepsFor(model);
-  // Restore from ?c= permalink, once
+  // Unpacked once
   const [{ shared, isBrokenLink }] = useState(() => {
-    const param = new URLSearchParams(search).get("c");
-    const conversation = param ? decodeConversation(param) : null;
-    return { shared: conversation, isBrokenLink: Boolean(param) && !conversation };
+    const conversation = packed ? decodeConversation(packed) : null;
+    return { shared: conversation, isBrokenLink: Boolean(packed) && !conversation };
   });
   const [sharedMessages] = useState(() =>
     (shared?.messages ?? []).map((m, i) => ({ id: String(i), ...m }))
@@ -252,7 +285,8 @@ function HomeContent({ search, model }: { search: string; model: AnsweringModel 
   };
 
   return (
-    <div className="min-h-screen">
+    // On the way down, because the menu stops clicks from coming back up
+    <div className="min-h-screen" onClickCapture={handlePartLink}>
       {/* Header — logo centered */}
       <header className="relative border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center min-h-[52px]">

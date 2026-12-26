@@ -31,6 +31,14 @@ test("the privacy page says where a question goes and what not to type", async (
     await expect(places.filter({ hasText: place })).toBeVisible();
   }
 
+  // What these say is checked in shared-link.spec.ts
+  await expect(places.filter({ hasText: /^Shared links\./ })).toContainText(
+    "opening the link does not send the conversation to Vercel"
+  );
+  await expect(places.filter({ hasText: /^Older shared links\./ })).toContainText(
+    "the conversation goes to Vercel each time one is opened or reloaded"
+  );
+
   const main = page.getByRole("main");
   await expect(main).toContainText("and to the company that runs the AI model.");
   await expect(main).toContainText("Anthropic has its own rules on how long it keeps what it is sent.");
