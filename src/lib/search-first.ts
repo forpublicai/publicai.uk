@@ -1,7 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { isAboutRenting, isShortFor, lawReference, type LawReference } from "./passages";
+import { isAboutRenting, isRentersRightsAct, isShortFor, lawReference, type LawReference } from "./passages";
 import { isStopWord } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
@@ -102,7 +102,7 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
     let own: LawReference = lawIn(question, isRentingTalk);
     // After "What does the Equality Act 2010 say?", section 21 is most likely in that Act. The Renters'
     // Rights Act is the exception, as it is known for ending another Act's section 21.
-    const isOfEarlierLaw = current.law && !current.isByNumber && (current.section || !isAboutRenting(current.law));
+    const isOfEarlierLaw = current.law && !current.isByNumber && (current.section || !isRentersRightsAct(current.law));
     if (own.byNumber === "likely" && isOfEarlierLaw) own = { ...own, law: "", byNumber: undefined };
 
     const nameAsked = own.isYearAssumed ? own.law.replace(/ \d{4}$/, "") : own.law;

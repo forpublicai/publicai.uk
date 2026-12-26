@@ -444,6 +444,9 @@ test.describe("what is searched for", () => {
     // Sections 8 and 21 without a law, about renting
     ["Housing Act 1988 section 21 notice valid", "Is a section 21 notice valid?"],
     ["Housing Act 1988 section 8 landlord rent arrears", "Can my landlord use section 8 for rent arrears?"],
+    ["Housing Act 1988 section 8 possession order", "What is a section 8 possession order?"],
+    ["Housing Act 1988 section 8 landlord possession home", "Can my landlord get section 8 possession of my home?"],
+    ["Housing Act 1988 section 8 landlord evict drugs", "Can my landlord evict me under section 8 for drugs?"],
     ["Housing Act 1988 section 21", "Can my landlord evict me?", "What does section 21 say?"],
     ["Housing Act 1988 section 8 notice valid", "Is a section 21 notice valid?", "and section 8?"],
     ["Housing Act 1988 section 21 landlord", REPAIRS, "Can my landlord use section 21?"],
@@ -452,6 +455,18 @@ test.describe("what is searched for", () => {
     // The same numbers, but not of that Act
     ["Landlord and Tenant Act 1985 section 21", "What does section 20 of the Landlord and Tenant Act 1985 say?", "And section 21?"],
     ["Equality Act 2010 section 21 apply landlords", "What does section 19 of the Equality Act 2010 say?", "Does section 21 apply to landlords?"],
+    ["Tenant Fees Act 2019 section 8 ban", "What does the Tenant Fees Act 2019 ban?", "And section 8?"],
+    [
+      "Landlord and Tenant Act 1985 section 21 service charges",
+      "What does the Landlord and Tenant Act 1985 say about service charges?",
+      "And section 21?",
+    ],
+    ["Rent Act 1977 section 8", "What does the Rent Act 1977 say?", "What about section 8?"],
+    ["Protection from Eviction Act 1977 section 8", "What does the Protection from Eviction Act 1977 say?", "and section 8?"],
+    ["Misuse of Drugs Act possession premises", "Section 8 possession of premises Misuse of Drugs Act"],
+    ["section 8 possession", "What is a section 8 possession of drugs charge?"],
+    ["charged section 8", "Can I be charged under section 8 for letting people smoke cannabis in my flat?"],
+    ["Rent Act 1977 possession order valid", "Is a section 8 possession order under the Rent Act 1977 valid?"],
     ["section 11 repairs", "Is a section 21 notice valid?", "What does section 11 say about repairs?"],
     ["Housing Act 1988 notice valid", "Is a section 21 notice valid?", "and section 13?"],
     ["section 8 tenancy", "What does section 8 of my tenancy agreement mean for rent?"],

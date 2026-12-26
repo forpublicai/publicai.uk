@@ -537,6 +537,10 @@ const NOT_THAT_ACT =
 
 /** Whether a question is about renting a home, so that rule 4 holds for it and those that follow. */
 export const isAboutRenting = (question: string) => RENTING.test(question);
+/** Whether a law is the one that ends section 21 of the Housing Act 1988. */
+export const isRentersRightsAct = (law: string) => isLaw(law, CHANGES_RENTING);
+/** Section 8 of the Misuse of Drugs Act 1971 is on what goes on in someone's premises. */
+const DRUGS = /\b(drugs?|cannabis)\b/i;
 
 export interface LawReference {
   /** The law's name, with its year if it was given. Empty when no law is named. */
@@ -596,8 +600,8 @@ const CHANGED_BY = new RegExp(
   "i"
 );
 
-/** What follows a section that is known by its number: "section 21 notice" */
-const KNOWN_THING = /^ (?:notice|eviction|possession)s?\b/i;
+/** What follows a section that is known by its number: "section 21 notice". Possession alone can be of drugs. */
+const KNOWN_THING = /^ (?:notices?|evictions?|possession (?:orders?|claims?|notices?|proceedings|hearings?))\b/i;
 /** What follows one that isn't: "section 8 of my contract", "section 8 order" */
 const OTHER_THING = /^,? (?:of|in (?:my|our|the|this|his|her|their|an?)|orders?|warrants?|agreements?|housing|vouchers?)\b/i;
 const IN_A_CONTRACT = /\b(?:agreement|contract|lease)(?:['’]s)?,?(?: says?)?(?: in)? $/i;
@@ -621,14 +625,14 @@ function sectionByNumber(
     if (!isRentingSection(section) || OTHER_THING.test(after)) continue;
     if (KNOWN_THING.test(after)) {
       // "A section 21 notice under the Landlord and Tenant Act 1987" is something else.
-      const [, under] = new RegExp(`^ [\\p{L}]+ (?:under|of|in|from) (?:the )?${LAW}`, "iu").exec(after) ?? [];
+      const [, under] = new RegExp(`^(?: \\p{L}+){1,2} (?:under|of|in|from) (?:the )?${LAW}`, "iu").exec(after) ?? [];
       if (!under || isOfRenting(laws[under.charCodeAt(0) - FIRST_LAW])) return { section, byNumber: "certain" };
     } else if (laws.length > 0) {
       if (laws.every(isOfRenting)) return { section, byNumber: "certain" };
     } else if (!NOT_THAT_ACT.test(text) && !IN_A_CONTRACT.test(text.slice(0, at))) {
       const isEviction = EVICTING.test(text) || (isAboutRenting(text) && USED.test(text.slice(0, at)));
       if (isEviction) return { section, byNumber: "certain" };
-      if (isRentingTalk || isAboutRenting(text)) return { section, byNumber: "likely" };
+      if ((isRentingTalk || isAboutRenting(text)) && !DRUGS.test(text)) return { section, byNumber: "likely" };
     }
   }
 }
