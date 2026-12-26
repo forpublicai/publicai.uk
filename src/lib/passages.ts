@@ -392,10 +392,12 @@ export function lawsNamed(query: string, titles: string[]): Set<string> {
 
 /** Words inside the names of laws that say nothing by themselves. */
 const JOINS_NAMES = /^(and|or|of|etc|at|for|to|from)$/i;
+/** Others that a name can hold, as in "Unfair Terms in Consumer Contracts", when capitals show it is a name. */
+const JOINS_CAPITALS = /^(against|in|on|with)$/;
 
 /** The name of the law in a search, from the words before "Act 1988". Null when it names none with its year. */
-function lawNameIn(search: string, wordsOf: WordsOf): string | null {
-  const end = LAW_NAME.exec(search);
+function lawNameIn(search: string, wordsOf: WordsOf, ending = LAW_NAME): string | null {
+  const end = ending.exec(search);
   if (!end) return null;
   // Regulations can be named after an Act: "The Housing Act 1988 (Assured Tenancies) Regulations 2026".
   const after = search.slice(end.index + end[0].length);
@@ -406,21 +408,31 @@ function lawNameIn(search: string, wordsOf: WordsOf): string | null {
   let start = before.length;
   for (; start > 0; start--) {
     const word = before[start - 1];
-    if (JOINS_NAMES.test(word.replace(/\W/g, ""))) continue;
-    // One that stops too soon, as in "Offences against the Person Act 1861", still finds the law.
-    if (wordsOf(word).length === 0 || (hasCapitals && /^\p{Ll}/u.test(word))) break;
+    const bare = word.replace(/\W/g, "");
+    if (JOINS_NAMES.test(bare)) continue;
+    if (hasCapitals) {
+      const previous = before[start - 2] ?? "";
+      if (JOINS_CAPITALS.test(word) || (word === "the" && previous === "against")) continue;
+      // "Late Payment of Commercial Debts" starts with an everyday word, and so do most questions.
+      const startsSentence = !previous || /[.?!:;]$/.test(previous);
+      if (/^[("“‘']*\p{Lu}/u.test(word) && !/^the$/i.test(bare) && !startsSentence) continue;
+      if (/^\p{Ll}/u.test(word)) break;
+    }
+    if (wordsOf(word).length === 0) break;
   }
-  while (JOINS_NAMES.test(before[start]?.replace(/\W/g, "") ?? "")) start++;
+  const isJoin = (word = "") => JOINS_NAMES.test(word.replace(/\W/g, "")) || JOINS_CAPITALS.test(word) || word === "the";
+  while (isJoin(before[start])) start++;
   return [...before.slice(start), end[0]].join(" ") + longer;
 }
 
 /**
  * What to search legislation.gov.uk for, in titles and in texts. Every word has to appear there, and
- * no title holds "section 21", so that is left out.
+ * no title holds "section 21", so that is left out. Nor do titles hold what is asked about a law, as
+ * in "Housing Act 1988 rent increases".
  */
 export function lawSearches(query: string, wordsOf: WordsOf): { title: string; text: string } {
   const tidy = tidyNames(query);
-  if (!NUMBERED.test(tidy)) return { title: tidy, text: tidy };
+  if (!NUMBERED.test(tidy)) return { title: lawNameIn(tidy, wordsOf) ?? tidy, text: tidy };
   // What is left of "section 21 of the Housing Act 1988" starts with "of the".
   const words = tidy.replace(NUMBERED, " ").split(/\s+/).filter(Boolean);
   const isEmpty = (word: string) => JOINS_NAMES.test(word) || wordsOf(word).length === 0;
@@ -429,6 +441,95 @@ export function lawSearches(query: string, wordsOf: WordsOf): { title: string; t
   const text = words.join(" ") || tidy;
   return { title: lawNameIn(tidy.replace(NUMBERED, " the "), wordsOf) ?? text, text };
 }
+
+/** An Act named without its year. Only capitals tell it from the verb. */
+const ACT_WITHOUT_YEAR = /(?<=\p{Lu}[\p{L}'’-]*\)?\s)Act\b/u;
+
+export interface LawReference {
+  /** The law's name, with its year if it was given. Empty when no law is named. */
+  law: string;
+  /** Such as "section 21(1)", of that law, or of no law when none is named. Empty when there is none. */
+  section: string;
+  /** A section named beside a law that it isn't said to be in, as in "Did the 2025 Act end section 21?" */
+  otherSection: string;
+  /** Whether a section named without a law is part of a thing's name, as in "section 21 evictions" */
+  isThing: boolean;
+  /** The question without the names of laws and the numbers of their sections */
+  rest: string;
+}
+
+// Each section and law in a question is swapped for one character that no one types, so that the
+// words between them can be read.
+const FIRST_SECTION = 0xe000;
+const FIRST_LAW = 0xe800;
+const SECTION = "([\ue000-\ue7ff])";
+const LAW = "([\ue800-\uefff])";
+
+/** How a question says that a section is in a law. The surest come first. */
+const JOINED: { pattern: RegExp; isLawFirst: boolean }[] = [
+  // "section 21 of the Housing Act 1988"
+  { pattern: new RegExp(`${SECTION},? (?:of|in|under|from) (?:the )?${LAW}`, "i"), isLawFirst: false },
+  // "Housing Act 1988 section 21", "Housing Act 1988 (s.21)"
+  { pattern: new RegExp(`${LAW}(?: ?['’]s?)?[ (]*${SECTION}`), isLawFirst: true },
+  // "Housing Act 1988, s.21", but not "Since the Renters' Rights Act 2025, section 21 evictions"
+  { pattern: new RegExp(`${LAW} ?, ?${SECTION}(?= ?(?:$|[.,;:?!)]|(?:say|mean|and|on|about)\\b))`, "i"), isLawFirst: true },
+  // "s.21 Housing Act 1988"
+  { pattern: new RegExp(`${SECTION}[ ,(]+${LAW}`), isLawFirst: false },
+  // "Under the Equality Act 2010, what does section 20 say?"
+  { pattern: new RegExp(`^ ?(?:under|in) (?:the )?${LAW} ?,? what (?:does|do|did|is) ${SECTION}`, "i"), isLawFirst: true },
+];
+
+/** Whether a section's number is the start of a thing's name: "section 21 evictions", not "does section 21 apply". */
+function isThingNamed(text: string, wordsOf: WordsOf): boolean {
+  const [, before = "", next = ""] = new RegExp(`(\\p{L}*) ?${SECTION.replace(/[()]/g, "")} ([\\p{L}-]+)`, "u").exec(text) ?? [];
+  if (/^(notice|eviction|agreement|order|claim|possession)s?$/i.test(next)) return true;
+  return wordsOf(next).length > 0 && !/^(does|do|did|can|could|will|would|must|should|may)$/i.test(before);
+}
+
+/** The law a question names, and the section of it. A search can only be for one, so the first that go together. */
+export function lawReference(question: string, wordsOf: WordsOf): LawReference {
+  const sections: string[] = [];
+  const laws: string[] = [];
+  const oneSpace = (text: string) => text.replace(/\s+/g, " ");
+  let text = oneSpace(tidyNames(question.replace(/[\ue000-\uefff]/g, " ")));
+  text = text.replace(new RegExp(NUMBERED, "gi"), (section) =>
+    String.fromCharCode(FIRST_SECTION + sections.push(section) - 1)
+  );
+  for (const ending of [LAW_NAME, ACT_WITHOUT_YEAR]) {
+    for (let name = lawNameIn(text, wordsOf, ending); name; name = lawNameIn(text, wordsOf, ending)) {
+      // "The Act 1988" has no name to search for.
+      const isNamed = name.includes(" ") && !/^\w+ \d{4}$/.test(name);
+      const mark = isNamed ? String.fromCharCode(FIRST_LAW + laws.length) : "";
+      const without = oneSpace(text.replace(name, () => ` ${mark} `));
+      if (without === text) break; // As in "Housing/Act 1988", which lawNameIn puts a space in.
+      if (isNamed) laws.push(name);
+      text = without;
+    }
+  }
+
+  const rest = oneSpace(text.replace(/[\ue000-\uefff]/g, " "));
+  const [firstSection = ""] = sections;
+  if (laws.length === 0) {
+    return { law: "", section: firstSection, otherSection: "", isThing: isThingNamed(text, wordsOf), rest };
+  }
+  for (const { pattern, isLawFirst } of JOINED) {
+    const [, one, two] = pattern.exec(text) ?? [];
+    if (!one) continue;
+    const [law, section] = isLawFirst ? [one, two] : [two, one];
+    return {
+      law: laws[law.charCodeAt(0) - FIRST_LAW],
+      section: sections[section.charCodeAt(0) - FIRST_SECTION],
+      otherSection: "",
+      isThing: false,
+      rest,
+    };
+  }
+  return { law: laws[0], section: "", otherSection: firstSection, isThing: false, rest };
+}
+
+/** Whether a law named without its year, such as "the Housing Act", can be this one. */
+export const isShortFor = (name: string, law: string) =>
+  !/\d{4}$/.test(name) && letters(law).startsWith(letters(name));
 
 /** A heading that promises only the law's name or start date, such as "Citation and commencement". */
 const NAME_OR_START_HEADING =
