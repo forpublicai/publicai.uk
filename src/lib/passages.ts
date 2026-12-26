@@ -1,7 +1,7 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
 import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
 import { CARDINALS, ORDINALS, numeral } from "./numerals";
-import { entryName, entryNumber, readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
+import { entryName, entryNumber, partNumber, readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -56,6 +56,9 @@ function allowedAddress(address: string, base?: string): URL | null {
   return isPlain && HOSTS.includes(url.hostname) ? url : null;
 }
 
+/** A page over the limits. No other page gives this error, so a law can then be read in parts. */
+class TooLarge extends Error {}
+
 /** Follows redirects itself, so that none can lead to another site. */
 async function readPage(address: string, signal: AbortSignal): Promise<string> {
   let url = allowedAddress(address);
@@ -79,7 +82,7 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
     }
     const isLaw = url.hostname === "www.legislation.gov.uk";
     const text = await (isLaw ? readLaw(res, url.pathname) : readBodyText(res, PAGE_BYTES));
-    if (text === null) throw new Error("The page is too large");
+    if (text === null) throw new TooLarge("The page is too large");
     return text;
   }
   throw new Error("The page is not on a site that may be read");
@@ -609,9 +612,16 @@ const SHORT_PLANNING_ACT = new RegExp(
   "gi"
 );
 
-/** The search with the names of laws written as the laws themselves write them. */
+/** The Order on what can be built without planning permission. Hardly anyone writes its whole name. */
+const SHORT_BUILDING_ORDER =
+  /(?:\btown and country planning[\s(]{1,4})?(?:\(|\b)general permitted development\b[\s()]{0,4}(?:england\b[\s()]{0,4})?order 2015\b|\bGPDO[\s,(]{0,4}2015\b\)?/gi;
+const BUILDING_ORDER = "Town and Country Planning (General Permitted Development) (England) Order 2015";
+/** "Pt 1" for "Part 1" */
+const SHORT_PART = new RegExp(String.raw`\bpts?\b\.?\s*(?=(?:\d{1,3}[a-z]{0,2}|[ivx]+)\b)`, "gi");
+
+/** The search with the names of laws, and of their parts, written as the laws themselves write them. */
 const tidyNames = (query: string) =>
-  yearBesideName(query.replace(SHORT_PLANNING_ACT, "Town and Country Planning Act")).replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").trim();
+  yearBesideName(query.replace(SHORT_PLANNING_ACT, "Town and Country Planning Act")).replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").replace(SHORT_BUILDING_ORDER, BUILDING_ORDER).replace(SHORT_PART, "Part ").trim();
 
 const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
@@ -1791,7 +1801,7 @@ async function lawPassage(
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
   const contents = readPage(`${law}/contents/data.xml`, signal);
   const pageAt = (address: string) => readPage(`${address}/data.xml`, signal);
-  if (scheduleAsked) return passageOfSchedule(law, scheduleAsked, beyondName, wordsOf, contents, pageAt);
+  if (scheduleAsked) return passageOfSchedule(law, title, scheduleAsked, beyondName, wordsOf, contents, pageAt);
   if (!number) return passageAbout(provisionsIn(contentsEntries(await contents)), query, terms, new Set(inTitle), isNamed, wordsOf, signal);
 
   // A section has its number in its address, so its page is asked for at once.
@@ -1955,9 +1965,9 @@ const samePlace = (a: UnitRead, b: UnitRead) => a.places.length === b.places.len
 
 /**
  * What a page has of the schedule asked for. Null when the page isn't of that schedule, or has not the
- * one paragraph asked for.
+ * one paragraph asked for. `note` has what is to be said of the law before anything else.
  */
-function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf: WordsOf): Passage | null {
+function scheduleOn(page: string, asked: ScheduleAsked, search: string[], wordsOf: WordsOf, note = ""): Passage | null {
   const read = readSchedule(lawText(page));
   // The site gives some tables an address like that of a schedule.
   if (!read || scheduleNumber(titleIn(read.number)) !== asked.number) return null;
@@ -1968,10 +1978,12 @@ function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf
     u.holders.flatMap((h) => [h.number, h.title].map((markup) => entryNumber(name, titleIn(markup))).filter((n) => n !== null));
   // "In case one tenant leaves" asks for no case, in a schedule that has none.
   const entry = asked.entry && read.units.some((u) => numbersOf(u, asked.entry!).length > 0) ? asked.entry : undefined;
+  // "Class" is then a word like any other.
+  const words = asked.entry?.name === "class" && !entry ? [...search, ...wordsOf("class")] : search;
 
   let units = read.units;
   if (part !== undefined) {
-    units = units.filter((u) => u.holders.some((h) => partIn(titleIn(h.number)) === part));
+    units = units.filter((u) => u.holders.some((h) => partNumber(titleIn(h.number)) === part));
     if (units.length === 0) return paragraph ? null : { noPassage: `${name} of this law has no Part ${part.toUpperCase()}.` };
   }
   if (entry) {
@@ -1995,7 +2007,8 @@ function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf
   const section = (some: UnitRead[]) => {
     const shared = [...(units.find((u) => u.address === some[0].address)?.holders ?? [])].reverse();
     const around = shared.find((h) => h.address && some.every((u) => units.some((v) => v.address === u.address && v.holders.includes(h))));
-    return asSection(schedule, some, page, some.length === 1 ? some[0].address : (around?.address ?? read.address));
+    const own = asSection(schedule, some, page, some.length === 1 ? some[0].address : (around?.address ?? read.address));
+    return { ...own, mark: note + own.mark };
   };
   const places = new Set(all.flatMap((u) => u.places));
   const from = (some: UnitRead[]) => {
@@ -2046,9 +2059,34 @@ const severalParagraphs = ({ number, paragraph = "" }: ScheduleAsked, places: st
   ),
 });
 
+/** Where a law with a title such as "The Licensing (England) Order 2001" is for */
+const PLACE_IN_TITLE = /\((England and Wales|England|Wales|Scotland|Northern Ireland)\)/;
+const placeNote = (title: string) => {
+  const place = PLACE_IN_TITLE.exec(title)?.[1];
+  return place ? `This law is for ${place}, as its title says. ` : "";
+};
+
+/**
+ * The one part whose title the search gives, for a schedule too long to read whole: all of the title,
+ * or nothing beside words of it. "House extensions" is not "Non-domestic extensions, alterations etc".
+ */
+function partTitled<T extends { title: string }>(parts: T[], words: string[], known: string[], wordsOf: WordsOf): T | undefined {
+  const titled = parts
+    .map((part) => ({ part, title: [...new Set(wordsOf(part.title))].filter((w) => !known.includes(w)) }))
+    .filter(({ title }) => title.length > 0);
+  const whole = titled.filter(({ title }) => isOnlyOf(title, words));
+  if (whole.length > 0) return whole.length === 1 ? whole[0].part : undefined;
+  const some = titled.filter(({ title }) => isOnlyOf(words, title));
+  return some.length === 1 && new Set(words).size >= some[0].title.length / 2 ? some[0].part : undefined;
+}
+
+/** How long to wait for a whole schedule, when its part is there already */
+const WHOLE_SCHEDULE_TIME_MS = 2000;
+
 /** A schedule asked for by its number, or one paragraph of it. Never anything else, as each number is about something else. */
 async function passageOfSchedule(
   law: string,
+  title: string,
   asked: ScheduleAsked,
   words: string[],
   wordsOf: WordsOf,
@@ -2077,12 +2115,49 @@ async function passageOfSchedule(
     const isParagraph = (e: ContentsEntry) => e.number.replace(/\.$/, "").toLowerCase() === asked.paragraph;
     const paragraphs = inSchedule.filter((e) => e.kind === "Item" && !e.isNumberMadeUp && isParagraph(e));
     const address = paragraphs.length === 1 && isOnlyParagraph ? paragraphs[0].address : entry.address;
-    const passage = passageOn(await (address.endsWith(ownPath) ? ownPage : pageAt(address)));
+    let passage: Passage | null;
+    try {
+      passage = passageOn(await (address.endsWith(ownPath) ? ownPage : pageAt(address)));
+    } catch (error) {
+      if (!(error instanceof TooLarge)) throw error;
+      passage = await fromParts(entry, inSchedule.filter((e) => e.kind === "Part" && e.address && e.above.at(-1) === entry), error);
+    }
     const within = asked.entry ? ` in ${entryName(asked.entry)}` : asked.part ? ` in Part ${asked.part.toUpperCase()}` : "";
     return passage ?? { noPassage: asked.paragraph ? `${name} of this law has no paragraph ${asked.paragraph.toUpperCase()}${within}.` : NO_MATCH.noPassage };
   };
-  return Promise.any([fromNumber(), fromContents()]);
+  // Some schedules are over the limit, and each of their parts has a page of its own.
+  const note = placeNote(title);
+  const partPath = asked.part && `${schedulePath}/part/${asked.part.toUpperCase()}`;
+  const partPage = partPath ? pageAt(law + partPath) : undefined;
+  const fromPartNumber = async (): Promise<Passage> => {
+    if (!partPage) throw new Error("The search names no part");
+    // What can be read whole is.
+    const isRead = ownPage.then(() => true, (error) => !(error instanceof TooLarge));
+    const [page, isWholeRead] = await Promise.all([partPage, Promise.race([isRead, after(WHOLE_SCHEDULE_TIME_MS, false)])]);
+    const passage = isWholeRead ? null : scheduleOn(page, asked, words, wordsOf, note);
+    if (!passage) throw new Error("The page is not needed, or doesn't show that it is the part");
+    return passage;
+  };
+  const fromParts = async (schedule: ContentsEntry, parts: ContentsEntry[], error: TooLarge): Promise<Passage | null> => {
+    if (parts.length === 0) throw error;
+    const known = [title, schedule.title].flatMap(wordsOf);
+    const part = asked.part
+      ? parts.find((p) => partNumber(p.number) === asked.part)
+      : partTitled(parts, words.filter((w) => !known.includes(w)), known, wordsOf);
+    if (!part && asked.part) return { noPassage: `${name} of this law has no Part ${asked.part.toUpperCase()}.` };
+    if (!part) {
+      const names = parts.map((p) => [smallLetters(p.number), p.title].filter(Boolean).join(": "));
+      return { noPassage: cut(`${name} of this law is too long to read whole, so the search has to say which part of it: ${names.join("; ")}.`, 500) };
+    }
+    const page = await (partPage && partPath && part.address.endsWith(partPath) ? partPage : pageAt(part.address));
+    // All of a part is about its title, so those words don't say what to give of it.
+    const inTitle = asked.part ? [] : wordsOf(part.title);
+    return scheduleOn(page, { ...asked, part: partNumber(part.number) }, words.filter((w) => !inTitle.includes(w)), wordsOf, note);
+  };
+  return Promise.any([fromNumber(), fromPartNumber(), fromContents()]);
 }
+
+const after = <T>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(resolve, ms, value));
 
 /** The passage of a law on what is asked. Of the sections that fit about as well, one that still stands comes first. */
 async function passageAbout(

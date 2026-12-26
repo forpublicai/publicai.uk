@@ -16,7 +16,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-*, -schedule-*, -housing-*, -planning-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-*, -housing-*, -planning-*, -building-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -1756,6 +1756,131 @@ test.describe("passages", () => {
       test("a schedule beside a section doesn't change what is given", async () => {
         answerWith(lawWith(["1", "SCHEDULE 1", "Otters", paragraph("1", "The schedule.")]));
         expect((await first("Otter Act 2001 section 1 schedule 1")).passage).toBe("1. Schedule 1 and Schedule 9\nThe section.");
+      });
+
+      test.describe("one too long to read whole", () => {
+        const ORDER = "/uksi/2015/596";
+        const TITLE = "The Town and Country Planning (General Permitted Development) (England) Order 2015";
+        const GPDO = "General Permitted Development Order 2015";
+        const tooLong = () => new Response(`<Schedule>${" ".repeat(2_100_000)}</Schedule>`);
+        const order = {
+          "data.feed": feed(TITLE, ORDER),
+          [`${ORDER}/contents/data.xml`]: sample("legislation-building-contents.xml"),
+          [`${ORDER}/schedule/2/data.xml`]: tooLong,
+          [`${ORDER}/schedule/2/part/1/data.xml`]: sample("legislation-building-part-1.xml"),
+        };
+        const WHERE = "in Part 1: Development within the curtilage of a dwellinghouse";
+        const START = "This law is for England, as its title says. Schedule 2: Permitted development rights";
+        const CLASS_A = `${START} (Class A – enlargement, improvement or other alteration of a dwellinghouse, ${WHERE})\nPermitted Development\nA. The enlargement, improvement or other alteration of a dwellinghouse.\nDevelopment not permitted\nA.1. Development is not permitted by Class A if—\n(a) `;
+        const CLASS_B = `${START} (Class B – additions etc to the roof of a dwellinghouse, ${WHERE})\nPermitted development\nB. The enlargement of a dwellinghouse consisting of an addition or alteration to its roof.\n`;
+
+        for (const query of [`${GPDO} Schedule 2 Part 1`, `${GPDO} Schedule 2 Pt 1`, `Pt. 1 of Sch. 2 to the ${GPDO}`, "GPDO 2015 Schedule 2 Part 1", "Schedule 2 Part 1 of the Town and Country Planning (General Permitted Development) Order 2015"]) {
+          test(`"${query}" gives that part from its own page, and says where the law is for`, async () => {
+            answerWith(order);
+            const { passage } = await first(query);
+            expect(passage?.startsWith(`${START} (Part 1: Development within the curtilage of a dwellinghouse)\nClass A – enlargement`)).toBe(true);
+            expect(passage).toContain("\nA. The enlargement, improvement");
+            expect(passage!.length).toBeLessThanOrEqual(CHAT_LIMITS.passageChars);
+          });
+        }
+
+        for (const [query, start] of [
+          [`${GPDO} Schedule 2 Part 1 Class A`, CLASS_A],
+          [`Class A of Part 1 of Schedule 2 to the ${GPDO}`, CLASS_A],
+          [`${GPDO} Schedule 2 Class A of Part 1`, CLASS_A],
+          [`${GPDO} Schedule 2 Part 1 Class B`, CLASS_B],
+          [`${GPDO} Schedule 2 Pt 1 class b`, CLASS_B],
+          [`${GPDO} Schedule 2 Part 1 porch square metres`, "This law is for England, as its title says. Schedule 2, paragraph D.1: "],
+        ]) {
+          test(`"${query}" gives what is asked of that part`, async () => {
+            answerWith(order);
+            expect((await first(query)).passage?.startsWith(start)).toBe(true);
+          });
+        }
+
+        for (const [query, why] of [
+          [`${GPDO} Schedule 2 Part 1 Class Z`, "Schedule 2 of this law has no Class Z in Part 1."],
+          [`${GPDO} Schedule 2 Part 1 Class I`, "Schedule 2 of this law has no Class I in Part 1."],
+          [`${GPDO} Schedule 2 Part 99`, "Schedule 2 of this law has no Part 99."],
+          [`${GPDO} Schedule 2 Part 1 paragraph 7`, "Schedule 2 of this law has no paragraph 7 in Part 1."],
+        ]) {
+          test(`nothing for "${query}"`, async () => {
+            answerWith(order);
+            const result = await first(query);
+            expect(result.noPassage).toBe(why);
+            expect(result.passage).toBeUndefined();
+          });
+        }
+
+        // "Extensions" is only in the title of Part 7, which is not on homes.
+        for (const words of ["", " loft conversion", " house extensions", " extensions", " local authorities and health service bodies", " Class A"]) {
+          test(`"Schedule 2${words}" with no part gives nothing, and asks for one`, async () => {
+            answerWith(order);
+            const { passage, noPassage } = await first(`${GPDO} Schedule 2${words}`);
+            expect(passage).toBeUndefined();
+            expect(noPassage).toMatch(/^Schedule 2 of this law is too long to read whole, so the search has to say which part of it: Part 1: Development within the curtilage of a dwellinghouse; Part 2: Minor operations; .* …$/);
+            expect(noPassage!.length).toBeLessThanOrEqual(500);
+            expect(asked.some((url) => url.includes("/part/"))).toBe(false);
+          });
+        }
+
+        for (const [words, part] of [["changes of use", "3"], ["changes of use from shop to flat", "3"], ["renewable energy", "14"], ["local authorities", "12"], ["demolition", "11"], ["temporary use", "4"]]) {
+          test(`"${words}" is enough to tell the part`, async () => {
+            answerWith(order);
+            await first(`${GPDO} Schedule 2 ${words}`);
+            expect(asked.filter((url) => url.includes("/part/")).map((url) => url.split("/").at(-2))).toEqual([part]);
+          });
+        }
+
+        test("a part chosen by its title is given from the top, or by the other words", async () => {
+          answerWith(order);
+          expect((await first(`${GPDO} Schedule 2 curtilage of a dwellinghouse`)).passage).toContain("(Part 1: Development within the curtilage of a dwellinghouse)\nClass A – ");
+          expect((await first(`${GPDO} Schedule 2 Class B curtilage of a dwellinghouse`)).passage?.startsWith(CLASS_B)).toBe(true);
+        });
+
+        test("one that is slow to come is read by its part as well", async () => {
+          answerWith({ ...order, [`${ORDER}/schedule/2/data.xml`]: () => new Response(new ReadableStream({})) });
+          expect((await first(`${GPDO} Schedule 2 Part 1 Class A`)).passage?.startsWith(CLASS_A)).toBe(true);
+        });
+
+        test("any law with pages for its parts is read that way, whatever their addresses", async () => {
+          const page = `<Schedule DocumentURI="@"><Number>SCHEDULE 1</Number><TitleBlock><Title>Otters</Title></TitleBlock><ScheduleBody><Part DocumentURI="@/part/II"><Number>PART II</Number><Title>Lakes</Title>${paragraph("4", "On lakes.", "/part/II")}</Part></ScheduleBody></Schedule>`;
+          const at = "http://www.legislation.gov.uk/ukpga/2001/1/schedule/1";
+          answerWith({
+            "data.feed": feed("Otter Act 2001", "/ukpga/2001/1"),
+            "/ukpga/2001/1/contents/data.xml": () => new Response(`<Contents><ContentsSchedule DocumentURI="${at}"><ContentsNumber>SCHEDULE 1</ContentsNumber><ContentsTitle>Otters</ContentsTitle><ContentsPart DocumentURI="${at}/part/II"><ContentsNumber>PART II</ContentsNumber><ContentsTitle>Lakes</ContentsTitle></ContentsPart></ContentsSchedule></Contents>`),
+            "/schedule/1/data.xml": tooLong,
+            "/schedule/1/part/II/data.xml": () => new Response(page.replaceAll("@", at)),
+          });
+          for (const query of ["Otter Act 2001 schedule 1 part 2", "Otter Act 2001 schedule 1 part II paragraph 4", "Otter Act 2001 schedule 1 lakes"]) {
+            expect((await first(query)).passage, query).toBe("Schedule 1, paragraph 4: Otters (Part II: Lakes)\nOn lakes.");
+          }
+        });
+
+        test("one without parts could not be read, as before", async () => {
+          answerWith({ ...lawWith(["1", "SCHEDULE 1", "Otters", ""]), "/ukpga/2001/1/schedule/1/data.xml": tooLong });
+          expect((await first("Otter Act 2001 schedule 1")).noPassage).toBe("This page could not be read.");
+        });
+      });
+
+      test("a schedule that can be read whole is, with a part and a class or without", async () => {
+        const part = (n: string, title: string) =>
+          `<Part DocumentURI="@/part/${n}"><Number>Part ${n}</Number><Title>${title}</Title>${["A", "B"].map((c) => `<Pblock DocumentURI="@/part/${n}/${c}"><Title>Class ${c} – ${title} ${c}</Title><P1 DocumentURI="@/part/${n}/${c}/1"><Pnumber PuncAfter=".1">${c}</Pnumber><P1para><Text>On ${title} ${c}.</Text></P1para></P1></Pblock>`).join("")}</Part>`;
+        const law = lawWith(["1", "SCHEDULE 1", "Otters", part("1", "rivers") + part("2A", "lakes")]);
+        answerWith({ ...law, "/schedule/1/part/": () => new Response("<Schedule><Number>SCHEDULE 1</Number><Part><Number>Part 1</Number><P1><Pnumber>1</Pnumber><Text>Not needed.</Text></P1></Part></Schedule>") });
+        for (const [query, passage] of [
+          ["Otter Act 2001 schedule 1 pt 1 class B", "Schedule 1, paragraph B.1: Otters (Class B – rivers B, in Part 1: rivers)\nOn rivers B."],
+          ["Otter Act 2001 schedule 1 part 2A class A", "Schedule 1, paragraph A.1: Otters (Class A – lakes A, in Part 2A: lakes)\nOn lakes A."],
+        ]) {
+          expect((await first(query)).passage, query).toBe(passage);
+        }
+      });
+
+      test("words like \"which class a shed is in\" ask for no class, and a schedule without classes is searched for the word", async () => {
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", paragraph("1", "The first class of otter.") + paragraph("2", "Rivers.")]));
+        for (const query of ["Otter Act 2001 schedule 1 class of otter", "Otter Act 2001 schedule 1 which class a river is in", "Otter Act 2001 schedule 1 class A"]) {
+          expect((await first(query)).passage, query).toMatch(/^Schedule 1(, paragraph 1)?: Otters\n/);
+        }
       });
 
       for (const query of ["Can my landlord schedule 2 viewings a day Housing Act 1988", "Housing Act 1988 rent payment schedule 3 months"]) {

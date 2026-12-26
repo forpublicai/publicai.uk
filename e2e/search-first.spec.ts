@@ -762,6 +762,7 @@ test.describe("what is searched for", () => {
   }
 
   const PLANNING_ACT = "Town and Country Planning Act 1990";
+  const BUILDING_ORDER = "Town and Country Planning (General Permitted Development) (England) Order 2015";
   const planningLaws: [query: string, ...questions: string[]][] = [
     [`${PLANNING_ACT} section 171B`, "What does section 171B of the Town and Country Planning Act 1990 say?"],
     [`${PLANNING_ACT} section 171B`, "What does section 171B of the Town and Country Planning Act say?"],
@@ -774,7 +775,11 @@ test.describe("what is searched for", () => {
     [`${PLANNING_ACT} section 106 replace agreements`, "Does the Planning Act 2008 replace section 106 agreements?"],
     ["Localism Act 2011 neighbourhood plans", "What does the Localism Act 2011 say about neighbourhood plans?"],
     ["Highways Act 1980 section 106", "What does section 106 of the Highways Act 1980 say?"],
+    [`${BUILDING_ORDER} Schedule 2 Part 1 Class B lofts`, "What does Class B of Part 1 of Schedule 2 to the General Permitted Development Order 2015 say about lofts?"],
+    [`${BUILDING_ORDER} Schedule 2 Part 1 Class A`, "What does GPDO 2015 Sch 2 Pt 1 Class A say?"],
     // Follow-ups
+    [`${BUILDING_ORDER} Schedule 2 Part 1 Class B`, "What does Schedule 2 Part 1 Class A of the General Permitted Development Order 2015 say?", "And Class B?"],
+    [`${BUILDING_ORDER} Schedule 2 Part 2`, "What does Schedule 2 Part 1 of the General Permitted Development Order 2015 say?", "What about Pt 2?"],
     [`${PLANNING_ACT} section 106`, "What does section 171B of the Town and Country Planning Act 1990 say?", "And section 106?"],
     [`${PLANNING_ACT} section 73 agreement`, "What is a section 106 agreement?", "And section 73?"],
     [`${PLANNING_ACT} section 106 agreement`, "What is a section 106 agreement?", "How long does it last?"],
@@ -858,7 +863,7 @@ test.describe("what is searched for", () => {
     });
   }
 
-  for (const run of ["TCPA ", "section 106 TCPA ", "section 106 agreement under ", "section 106 of the town "]) {
+  for (const run of ["TCPA ", "section 106 TCPA ", "section 106 agreement under ", "section 106 of the town ", "general permitted development ", "general permitted development order 2015 ", "GPDO 2015 schedule 2 ", "schedule 2 class a of ", "class a of part 1 of ", "pt 1 ", "class "]) {
     test(`in planning, a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();

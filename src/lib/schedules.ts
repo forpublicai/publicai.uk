@@ -11,12 +11,12 @@ export interface ScheduleAsked {
   number: string;
   part?: string;
   paragraph?: string;
-  /** A ground, case or group, in a schedule that lists those under headings such as "Case 1" */
+  /** A ground, case, group or class, in a schedule that lists those under headings such as "Case 1" */
   entry?: { name: keyof typeof ENTRIES; number: string };
 }
 
 /** What a schedule can list by number, as a search gives it */
-const ENTRIES = { ground: "ground", case: "Case", group: "Group" };
+const ENTRIES = { ground: "ground", case: "Case", group: "Group", class: "Class" };
 
 const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
 /** As in "2", "2ZA" and "B1", but not "3rd" */
@@ -28,18 +28,23 @@ const MORE = String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUB
 /** "XI" or "one", but not as in "in case I leave" and "in case one tenant leaves" */
 const IN_WORDS = String.raw`(?:(?<!\b(?:in|the|my|a|any|this|that)\s+\w+\s+)|(?=\w+\s*(?:$|[,.;:?!)]|(?:of|to|in|under)\b)))(?:[ivxl]+|${CARDINALS.join("|")})\b`;
 
+/** Classes have letters, as in "Class A", "Class MA" and "Class C3". Not as in "class of" or "which class a shed is in". */
+const CLASS = String.raw`(?!(?:a[mnst]|b[ey]|do|go|he|i[fnst]|m[ey]|no|o[fnr]|so|to|u[ps]|we)\b)[a-z]{1,2}\d{0,2}`;
+
 const PIECES = {
   // The paragraphs of a group are called items.
   paragraph: String.raw`\b(?:para(?:graph)?|item)s?\b\.?\s*(${NUMBER})${SUBS}${MORE}`,
-  entry: String.raw`\b(?:${Object.keys(ENTRIES).join("|")})s?\b\s*(?:(?:no\b\.?|number)\s*)?(${NUMBER}|${IN_WORDS})${MORE}`,
-  part: String.raw`\bpart\s+(${NUMERAL})`,
+  entry:
+    String.raw`\b(?:(?:ground|case|group)s?\b\s*(?:(?:no\b\.?|number)\s*)?(?!class\b)|(?<!\bwhich\s+)class(?:es)?\s+(?=${CLASS}\b(?!['’])))` +
+    String.raw`(${NUMBER}|${IN_WORDS}|(?<=\bclass(?:es)?\s+)${CLASS}\b)${MORE}`,
+  part: String.raw`\b(?:part\s+|pt\b\.?\s*)(${NUMERAL})`,
 };
 const PIECE = `(?:${Object.values(PIECES).join("|")})`;
 const SCHEDULE = String.raw`(?:\b(?:${ORDINALS.join("|")}|\d{1,2}(?:st|nd|rd|th))\s+schedule\b|\bsch(?:edule)?s?\b\.?\s*(?:(?:no\b\.?|number)\s*)?${NUMERAL}${SUBS}${MORE})`;
 const OF = String.raw`[\s,:;()]*(?:(?:of|in|to|under|from)\s+)?(?:the\s+)?`;
 const THEN = String.raw`[\s,:;(–-]*(?:in\s+)?(?:the\s+)?`;
-/** "Paragraph 3 of Part 1 of Schedule 2", in whatever order */
-const ASKED = new RegExp(`(?:${PIECE}${OF}){0,2}${SCHEDULE}(?:${THEN}${PIECE}\\)?){0,3}`, "gi");
+/** "Paragraph 3 of Part 1 of Schedule 2", in whatever order, and "Schedule 2, Class A of Part 1" */
+const ASKED = new RegExp(`(?:${PIECE}${OF}){0,2}${SCHEDULE}(?:${THEN}${PIECE}\\)?(?:\\s+of\\s+(?:the\\s+)?${PIECE})?){0,3}`, "gi");
 
 // "Schedule" can be a verb, or a plan: "Can my landlord schedule 2 viewings?", "a schedule 3 weeks long".
 const MODAL = String.raw`\b(?:can|could|will|would|must|should|may|might|cannot|can['’]?t|won['’]?t)`;
@@ -88,13 +93,22 @@ const pieceIn = (kind: keyof typeof PIECES, text: string) => {
 const entryIn = (text: string): ScheduleAsked["entry"] => {
   const [written, number] = new RegExp(PIECES.entry, "i").exec(text) ?? [];
   const name = (Object.keys(ENTRIES) as (keyof typeof ENTRIES)[]).find((n) => written?.toLowerCase().startsWith(n));
-  return name && number ? { name, number: numeral(number) } : undefined;
+  if (!name || !number) return undefined;
+  // Class C and Class I are letters, not numbers.
+  return { name, number: name === "class" ? number.toLowerCase() : numeral(number) };
 };
 
-/** The number in a heading such as "Case 1", "Case XI" or "Group 6— Education", or null when it isn't one of those */
+/** The number in a heading such as "Case 1", "Case XI", "Group 6— Education" or "Class A – porches", or null when it isn't one of those */
 export const entryNumber = (name: keyof typeof ENTRIES, heading: string): string | null => {
+  if (name === "class") return /^class\s+([a-z]{1,2}\d{0,2})(?![\da-z])/i.exec(heading)?.[1].toLowerCase() ?? null;
   const number = new RegExp(`^${name}\\s+(\\d+[a-z]*|[ivxl]+|${CARDINALS.join("|")})(?![\\da-z])`, "i").exec(heading)?.[1];
   return number ? numeral(number) : null;
+};
+
+/** The number of a part from its heading: "1" for "PART 1" and "Part I", "12a" for "PART 12A" */
+export const partNumber = (heading: string): string | undefined => {
+  const number = /^part\s+(\w+)/i.exec(heading)?.[1];
+  return number && numeral(number);
 };
 
 /** "Case 1", as a search gives it */
@@ -117,7 +131,7 @@ export function scheduleIn(text: string): ScheduleAsked | null {
   };
 }
 
-/** A text without the schedule it asks for, nor the paragraph, ground, case or group of it. */
+/** A text without the schedule it asks for, nor the paragraph, ground, case, group or class of it. */
 export const withoutSchedule = (text: string, by = " "): string =>
   swapSchedules(text, () => by).replace(new RegExp(`${PIECES.paragraph}|${PIECES.entry}`, "gi"), " ");
 
@@ -172,6 +186,12 @@ export interface ScheduleText extends Holder {
 
 const HOLDERS = /^(?:Schedule|Part|Chapter|Pblock|PsubBlock|P1group)$/;
 
+/** The markup of a paragraph's number. That of "A.1" is an "A" with the rest as an attribute. */
+function numberOf(paragraph: string): string {
+  const [, tag, number] = /^<P1\b[^>]*>\s*<Pnumber\b([^>]*)>([\s\S]*?)<\/Pnumber>/.exec(paragraph) ?? [];
+  return number === undefined ? "" : number + (/\sPuncAfter="(\.\w+)"/.exec(tag)?.[1] ?? "");
+}
+
 const addressIn = (tag: string) => /\sDocumentURI="([^"]*)"/.exec(tag)?.[1] ?? "";
 
 /** The first schedule in a law's data, in its paragraphs. A section it puts in another law is no paragraph of it. */
@@ -203,7 +223,7 @@ export function readSchedule(xml: string): ScheduleText | null {
         if (!isParagraph && isSamePlace) last.xml += element;
         else {
           units.push({
-            number: isParagraph ? (/^<P1\b[^>]*>\s*<Pnumber\b[^>]*>([\s\S]*?)<\/Pnumber>/.exec(element)?.[1] ?? "") : "",
+            number: isParagraph ? numberOf(element) : "",
             address: (isParagraph && addressIn(whole.tag)) || (above.findLast((h) => h.address) ?? holders[0]).address,
             xml: element,
             holders: above,
