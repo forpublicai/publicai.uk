@@ -1059,6 +1059,29 @@ test.describe("passages", () => {
         });
       }
 
+      test("a section known by its law's name alone comes from the right Act, and shows its year", async () => {
+        answerWith(site);
+        for (const query of ["Employment Rights Act section 94", "section 94 of the employment rights act"]) {
+          const { title, passage } = await lawFor(query);
+          expect(title).toBe("Employment Rights Act 1996");
+          expect(passage).toMatch(/^94\. The right\./);
+        }
+      });
+
+      test("but not when the search means another Act of that name, or another section", async () => {
+        answerWith({ ...site, "data.feed?title=": feed(acts.employment) });
+        for (const query of [
+          "Employment Rights Act section 95",
+          "Employment Rights Act section 96",
+          "new Employment Rights Act section 94",
+          "Employment Rights Act section 94 Northern Ireland",
+          "Employment Rights Act section 1 zero hours",
+        ]) {
+          const { results } = await search(legislationSearch, query);
+          expect(results.map((r) => r.passage).filter(Boolean), query).toEqual([]);
+        }
+      });
+
       test("a section is read from its first words that still stand", async () => {
         answerWith(site);
         const { passage } = await lawFor("Can my landlord raise the rent under the Housing Act 1988?");

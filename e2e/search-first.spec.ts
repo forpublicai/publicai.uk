@@ -445,6 +445,77 @@ test.describe("what is searched for", () => {
     ["Employment Rights Act section 8", "What does section 8 of the Employment Rights Act say?"],
     ["Social Housing Act section 21", "What does section 21 of the Social Housing Act say?"],
     ["Data Protection Act old", "What did section 7 of the old Data Protection Act say?"],
+    // The few sections that are known by the law's name alone
+    ["Employment Rights Act 1996 section 1", "What does section 1 of the Employment Rights Act say?"],
+    ["Employment Rights Act 1996 section 94", "What does section 94 of the Employment Rights Act say?"],
+    ["Employment Rights Act 1996 section 98", "what does section 98 of the employment rights act say"],
+    ["Employment Rights Act 1996 section 111", "Employment Rights Act section 111"],
+    ["Employment Rights Act 1996 s.98(4)", "Employment Rights Act, s.98(4)"],
+    ["Employment Rights Act 1996 section 98", "What does the Employment Rights Act say about section 98?"],
+    ["Employment Rights Act 1996 section 98", "Under the Employment Rights Act, what does section 98 say?"],
+    ["Employment Rights Act 1996 section 98 dismissed 2025 apply", "I was dismissed in 2025. Does section 98 of the Employment Rights Act apply?"],
+    ["Children Act 1989 section 17", "What does section 17 of the Children Act say?"],
+    ["Children Act 1989 section 31", "what is section 31 of the children act"],
+    ["Children Act 1989 section 47", "section 47 Children Act"],
+    ["Theft Act 1968 section 1", "What does section 1 of the Theft Act say?"],
+    ["Theft Act 1968 section 8", "What does section 8 of the Theft Act say?"],
+    ["Theft Act 1968 section 9", "What does section 9 of the Theft Act say?"],
+    ["Landlord and Tenant Act 1985 section 11", "What does section 11 of the Landlord and Tenant Act say?"],
+    ["Landlord and Tenant Act 1985 section 20", "What does section 20 of the Landlord & Tenant Act say?"],
+    // Any other number still says nothing of the year
+    ["Employment Rights Act section 23", "What does section 23 of the Employment Rights Act say?"],
+    ["Employment Rights Act section 98A", "What does section 98A of the Employment Rights Act say?"],
+    ["Employment Rights Act article 1", "What does article 1 of the Employment Rights Act say?"],
+    ["Children Act section 8", "What does section 8 of the Children Act say?"],
+    ["Children Act section 11", "what does section 11 of the children act say"],
+    ["Theft Act section 3", "What does section 3 of the Theft Act say?"],
+    ["Landlord and Tenant Act section 19", "What does section 19 of the Landlord and Tenant Act say?"],
+    ["Landlord and Tenant Act section 21", "What does section 21 of the Landlord and Tenant Act say?"],
+    // A year always comes first
+    ["Employment Rights Act 2025 section 1", "What does section 1 of the Employment Rights Act 2025 say?"],
+    ["Employment Rights Act 2025 section 1", "What does section 1 of the Employment Rights Act (2025) say?"],
+    ["Employment Rights Act 2025 section 1", "What does section 1 of the 2025 Employment Rights Act say?"],
+    ["Children Act 2004 section 17", "What does section 17 of the Children Act 2004 say?"],
+    ["Theft Act 1978 section 1", "What does section 1 of the Theft Act 1978 say?"],
+    ["Landlord and Tenant Act 1987 section 11", "What does section 11 of the Landlord and Tenant Act 1987 say?"],
+    ["Employment Rights Act 2025 section 1 change", "What does the Employment Rights Act 2025 change?", "And section 1 of the Employment Rights Act?"],
+    ["Employment Rights Act 2025 section 1 change", "What does the Employment Rights Act 2025 change?", "And section 1?"],
+    ["Children Act 2004 section 17", "What does the Children Act 2004 say?", "What is the small claims court?", "What does section 17 of the Children Act say?"],
+    ["Employment Rights Act 2025 section 1", "What does section 98 of the Employment Rights Act say?", "And section 1 of the 2025 Act?"],
+    ["Employment Rights Act 1996 section 23", "What does section 98 of the Employment Rights Act 1996 say?", "And section 23?"],
+    ["Employment Rights Act section 98 change", "Does the Employment Rights Act 2025 change section 98 of the Employment Rights Act?"],
+    ["Theft Act 1978 section 1", "What does the Theft Act 1978 say?", "And section 1 of the Theft Act?"],
+    ["Children Act 1989", "What does section 31 of the Children Act 2004 say?", "What about the 1989 Act?"],
+    // In a follow-up, each number is looked at anew
+    ["Employment Rights Act 1996 section 111", "What does section 98 of the Employment Rights Act say?", "And section 111?"],
+    ["Employment Rights Act 1996 section 98", "What does the Employment Rights Act say?", "And section 98?"],
+    ["Employment Rights Act section 23", "What does section 98 of the Employment Rights Act say?", "And section 23?"],
+    ["Employment Rights Act 1996 section 94", "What does section 98 of the Employment Rights Act say?", "And section 23?", "And section 94?"],
+    ["Landlord and Tenant Act section 25", "What does section 11 of the Landlord and Tenant Act say?", "And section 25?"],
+    // The name with words that point to another Act
+    ["Employment Rights Act section 1", "What does section 1 of the new Employment Rights Act say?"],
+    ["Employment Rights Act section 1", "Under the new Employment Rights Act, what does section 1 say?"],
+    ["Employment Rights Act section 1 zero hours", "What does section 1 of the Employment Rights Act say about zero hours?"],
+    ["Employment Rights Act section 1 change", "What did the new Employment Rights Act change?", "And section 1?"],
+    ["Employment Rights Act section 1", "What does section 98 of the Employment Rights Act say?", "What does section 1 of the new Employment Rights Act say?"],
+    ["Employment Rights Act section 98 apply Northern Ireland", "Does section 98 of the Employment Rights Act apply in Northern Ireland?"],
+    ["Children Act section 17 apply Scotland", "Does section 17 of the Children Act apply in Scotland?"],
+    ["Employment Rights Act section 98 Northern Ireland", "What does section 98 of the Employment Rights Act say?", "What about in Northern Ireland?"],
+    ["Theft Act section 1 services deception", "Is getting services by deception section 1 of the Theft Act?"],
+    ["Employment Rights Act section 98", "What does the new Employment Rights Act say about section 98?"],
+    // The same numbers, but not of these laws
+    ["Theft Act landlord stole evict", "My landlord says I stole under the Theft Act. Can they evict me with section 8?"],
+    ["Employment Rights Act contract breach", "Does section 1 of my contract breach the Employment Rights Act?"],
+    ["Housing Act 1988 section 11", "What does section 11 of the Landlord and Tenant Act say?", "And section 11 of the Housing Act 1988?"],
+    ["Mental Health Act 1983 section 17", "What does section 17 of the Mental Health Act 1983 say, and the Children Act?"],
+    ["section 17 children", "Does section 17 make children act differently?"],
+    ["section 98", "What does section 98 say?"],
+    ["section 47 assault", "Is a section 47 assault serious?"],
+    ["Equality Act 2010 section 1", "What does section 98 of the Employment Rights Act say?", "And section 1 of the Equality Act?"],
+    ["Equality Act 2010 section 11", "What does section 11 of the Landlord and Tenant Act say?", "What about section 11 of the Equality Act 2010?"],
+    ["Highways Act 1980 section 31", "What does section 17 of the Children Act say?", "What does section 31 of the Highways Act 1980 say?"],
+    ["Care Act section 47", "What does section 17 of the Children Act say?", "What does section 47 of the Care Act say?"],
+    ["Bail Act 1976 section 1", "What does section 1 of the Bail Act 1976 say about the Theft Act?"],
     // Sections 8 and 21 without a law, about renting
     ["Housing Act 1988 section 21 notice valid", "Is a section 21 notice valid?"],
     ["Housing Act 1988 section 8 landlord rent arrears", "Can my landlord use section 8 for rent arrears?"],
@@ -539,7 +610,7 @@ test.describe("what is searched for", () => {
     });
   });
 
-  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "article 3 of the ", "article 3 right to ", "part 1 of schedule 1 ", "Human Rights Act 1998 article 3 right ", "a1p1", "rent will be ", "put up the rent ", "kick me out ", "how long "]) {
+  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "article 3 of the ", "article 3 right to ", "part 1 of schedule 1 ", "Human Rights Act 1998 article 3 right ", "a1p1", "rent will be ", "put up the rent ", "kick me out ", "how long ", "section 1 of the new employment rights act ", "Theft Act section 9 "]) {
     test(`a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();

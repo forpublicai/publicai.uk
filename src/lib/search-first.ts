@@ -1,8 +1,8 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawReference, withoutPlaces, type LawReference } from "./passages";
-import { isStopWord, topicWords as stemsOf } from "./tools";
+import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
+import { isStopWord, topicWords as stemsOf, type LawSearchOptions } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
 // the results, for models that often answer from memory when left to call the tools. The README
@@ -96,10 +96,14 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
   const last = all.length - 1;
   let topic = 0;
   let lawAt = 0;
-  const none = { law: "", section: "", place: "", otherSection: "", isByNumber: false, lawBeside: "" };
+  const none = { law: "", section: "", place: "", otherSection: "", isByNumber: false, lawBeside: "", nameOnly: "", isOtherAct: false };
   let current = none;
+  /** The last year given for each name that several Acts share. It comes before the Act best known for a section. */
+  const yearGiven = new Map<string, string>();
 
-  all.forEach((question, i) => {
+  all.forEach((asked, i) => {
+    // "And section 1 of the 2025 Act?"
+    const question = withActOfYear(asked, current.law);
     const isRentingTalk = current.isByNumber || all.slice(topic, i).some(isAboutRenting);
     let own: LawReference = lawIn(question, isRentingTalk);
     // After "What does the Equality Act 2010 say?", section 21 is most likely in that Act. The Renters'
@@ -108,7 +112,7 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
     if (own.byNumber === "likely" && isOfEarlierLaw) own = { ...own, law: "", byNumber: undefined };
 
     const nameAsked = own.isYearAssumed ? own.law.replace(/ \d{4}$/, "") : own.law;
-    const isShort = own.law !== "" && current.law !== "" && isShortFor(nameAsked, current.law);
+    const isShort = !own.isOtherAct && own.law !== "" && current.law !== "" && isShortFor(nameAsked, current.law);
     // A law no one named says nothing about other sections: section 11 is in another Act.
     const isOfSameLaw =
       isShort || (current.law && !current.isByNumber && own.section && !own.law && !IS_A_KIND.test(question));
@@ -119,8 +123,13 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
     if (own.law && !isShort) {
       lawAt = i;
       const { law, section, place, otherSection, lawBeside } = own;
-      current = { law, section, place, otherSection, isByNumber: own.byNumber !== undefined, lawBeside };
+      const nameOnly = own.dated.includes(law) ? "" : (sharedName(law) ?? "");
+      const isByNumber = own.byNumber !== undefined;
+      current = { law, section, place, otherSection, isByNumber, lawBeside, nameOnly, isOtherAct: own.isOtherAct };
     } else if (current.law) {
+      if (current.nameOnly && turnsToOtherAct(question, current.nameOnly)) {
+        current = { ...current, law: current.nameOnly, isOtherAct: true };
+      }
       // "Does the Housing Act cover lodgers?" is about the whole Act, not the section before.
       const isElsewhere = isShort || (TURNS_TO.test(question) && topicWords(own.rest).length > 0);
       // After "Did the Renters' Rights Act 2025 end section 21?", section 8 isn't in that Act either.
@@ -139,6 +148,17 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
         place: own.place || (isAnother ? "" : current.place),
         otherSection: own.otherSection || (isOther && own.section) || current.otherSection,
       };
+    }
+    for (const law of [...own.dated.filter((law) => law !== own.law), ...own.dated.filter((law) => law === own.law)]) {
+      const name = sharedName(law);
+      if (name) yearGiven.set(name, law);
+    }
+    // Without a year from the visitor, each section is looked at anew: that section 98 of "the Employment
+    // Rights Act" is in the Act of 1996 doesn't say where section 23 is.
+    const { nameOnly, section } = current;
+    if (nameOnly && section && !current.isOtherAct) {
+      const known = lawOfWellKnown(nameOnly, section);
+      current = { ...current, law: known ? (yearGiven.get(nameOnly) ?? known) : nameOnly };
     }
   });
 
@@ -574,7 +594,7 @@ function nothingToGoOn(answers: SearchAnswer[]): string {
 
 // ─── The answer ──────────────────────────────────────────────────────────────
 
-type Search = { execute: (args: { query: string }, options: object) => Promise<SearchAnswer> };
+type Search = { execute: (args: { query: string }, options: LawSearchOptions & { toolCallId: string; messages: [] }) => Promise<SearchAnswer> };
 
 /** The same parts, in the same order, as when the model calls the tools itself. */
 async function* answerParts(
@@ -596,7 +616,7 @@ async function* answerParts(
   for (const { call } of searches) yield formatStreamPart("tool_call", call);
   const answers = await Promise.all(
     searches.map(({ tool, call }) =>
-      tool.execute(call.args, { toolCallId: call.toolCallId, messages: [] })
+      tool.execute(call.args, { toolCallId: call.toolCallId, messages: [], isSettled: true })
     )
   );
   for (const [i, { call }] of searches.entries()) {

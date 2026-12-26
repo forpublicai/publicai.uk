@@ -677,6 +677,7 @@ export const withoutPlaces = (text: string) =>
 // 3. Several Housing Acts are in use. Sections 8 and 21 of "the Housing Act" are those of 1988, which
 //    landlords use to end a tenancy.
 // 4. Those two sections with no law, in a question about renting, are of the same Act.
+// 5. A section in WELL_KNOWN, asked for with the law's name, is of the Act given there.
 
 /** The Act that sections 8 and 21 are known from */
 const RENTING_ACT = "Housing Act 1988";
@@ -689,8 +690,8 @@ const isLaw = (name: string | undefined, law: string) => name !== undefined && b
 
 /**
  * Laws people name without a year. No other law of the same name is one they could mean: the Equality
- * Act 2006 set up a commission, and the older Data Protection Acts are repealed. The Employment
- * Rights Acts of 1996 and 2025 are both in use, so that name isn't here.
+ * Act 2006 set up a commission, and the older Data Protection Acts are repealed. Names that several
+ * Acts in use share are in WELL_KNOWN instead.
  */
 const YEARS = new Map(
   [
@@ -705,6 +706,108 @@ const YEARS = new Map(
   ].map((law) => [bareName(law.slice(0, -5)), law])
 );
 
+interface WellKnown {
+  /** The Act that is meant */
+  law: string;
+  /** The numbers of its sections that are known by the law's name alone */
+  sections: string[];
+  /** The years of the others of that name that are in use */
+  otherYears: string[];
+  /** What the sections of the same numbers in those others are about */
+  otherSubjects: RegExp;
+  /** Where the name means another law */
+  elsewhere: RegExp;
+}
+
+const NORTHERN_IRELAND = /\b(?:northern (?:ireland|irish)|n\.?i\.?(?= law\b)|belfast)\b/i;
+const SCOTLAND_OR_NI = /\b(?:northern (?:ireland|irish)|n\.?i\.?(?= law\b)|belfast|scotland|scottish|scots)\b/i;
+
+/**
+ * Names that several Acts in use share, with the few sections people ask for by that name alone.
+ * There are 12, and no more should be added: any other number gets no section, only a note that the
+ * year is missing. Each is what people know the name for, and the section with that number in the
+ * other Acts is either missing or about something hardly anyone asks for by number.
+ */
+const WELL_KNOWN: WellKnown[] = [
+  {
+    // 1: the written statement of a job's terms. In the 2025 Act it is on guaranteed hours, hence `otherSubjects`.
+    // 94: the right not to be unfairly dismissed. In the 2025 Act, a strategy for enforcement.
+    // 98: whether a dismissal was fair. In the 2025 Act, a power to enter homes.
+    // 111: taking a dismissal to a tribunal, and the time limit. In the 2025 Act, notices of underpayment.
+    law: "Employment Rights Act 1996",
+    sections: ["1", "94", "98", "111"],
+    otherYears: ["2025"],
+    otherSubjects: /\b(?:zero[\s-]*hours?|guaranteed|underpa(?:id|y\w*)|enforcement|warrants?)\b/i,
+    elsewhere: NORTHERN_IRELAND,
+  },
+  {
+    // 17: help for children in need. In the 2004 Act, on councils' plans for children's services.
+    // 31: care and supervision orders. In the 2004 Act, on safeguarding boards in Wales, and repealed.
+    // 47: a council's duty to look into harm to a child. In the 2004 Act, on when some powers end.
+    law: "Children Act 1989",
+    sections: ["17", "31", "47"],
+    otherYears: ["2004"],
+    otherSubjects: /\b(?:safeguarding boards?|lscbs?|young people['’]?s plans?)\b/i,
+    elsewhere: SCOTLAND_OR_NI,
+  },
+  {
+    // 1: what theft is. In the 1978 Act, on getting services by deception, and repealed.
+    // 8 and 9: robbery and burglary. The 1978 Act has only seven sections.
+    law: "Theft Act 1968",
+    sections: ["1", "8", "9"],
+    otherYears: ["1978"],
+    otherSubjects: /\b(?:decepti\w*|deceiv\w*|obtain\w* services|making off|without pay\w*)\b/i,
+    elsewhere: SCOTLAND_OR_NI,
+  },
+  {
+    // 11: the landlord's duty to repair. In the 1987 Act, on enforcing rights against a buyer of the building.
+    // 20: consulting tenants on the cost of major works. In the 1987 Act, on what words in it mean.
+    // Not 18, 19 or 21: section 18 of the 1927 Act, on repairs at the end of a lease, section 19 of it, on
+    // a landlord's consent, and section 21 of the 1987 Act, on appointing a manager, are well known too.
+    law: "Landlord and Tenant Act 1985",
+    sections: ["11", "20"],
+    otherYears: ["1927", "1954", "1987", "1988"],
+    otherSubjects: /\b(?:first refusal|purchasers?|new landlord)\b/i,
+    elsewhere: SCOTLAND_OR_NI,
+  },
+];
+
+const withoutYear = (law: string) => law.replace(/ \d{4}$/, "");
+/** The entry for a law named without its year, if it is one of those names. */
+const wellKnownFor = (name: string) => WELL_KNOWN.find(({ law }) => isLaw(name, withoutYear(law)));
+
+/** The Act that a section is known from, when its law is named without the year: rule 5. */
+export function lawOfWellKnown(name: string, section: string): string | undefined {
+  const [, kind = "", number = ""] = NUMBERED.exec(section) ?? [];
+  const known = wellKnownFor(name);
+  return /^s/i.test(kind) && known?.sections.includes(number) ? known.law : undefined;
+}
+
+/** A law's name without its year, if that is one of the names in WELL_KNOWN. */
+export const sharedName = (law: string): string | undefined => {
+  const known = wellKnownFor(withoutYear(law));
+  return known && withoutYear(known.law);
+};
+
+const NEW_ACT = /\b(?:new|newer|newest|latest|recent|old|older|other|previous|former) (?:act|law|legislation|one|version)\b/i;
+
+/** Whether a question that names no law, asked after one that did, turns to another Act of that name. */
+export const turnsToOtherAct = (question: string, name: string): boolean => {
+  const known = wellKnownFor(name);
+  return known !== undefined && [NEW_ACT, known.otherSubjects, known.elsewhere].some((said) => said.test(question));
+};
+
+/** A question with "the 2025 Act" written out, when an Act of that year has the name spoken of before. */
+export function withActOfYear(question: string, law: string): string {
+  const known = wellKnownFor(withoutYear(law));
+  if (!known) return question;
+  const years = [known.law.slice(-4), ...known.otherYears].join("|");
+  return question.replace(
+    new RegExp(String.raw`\b(the|that) (${years}) (?:act|one|law|version)\b`, "gi"),
+    (_, the, year) => `${the} ${withoutYear(known.law)} ${year}`
+  );
+}
+
 const oneSpace = (text: string) => text.replace(/\s+/g, " ");
 const ANY_NUMBERED = new RegExp(NUMBERED, "gi");
 const ANY_ACT = new RegExp(String.raw`\bact\b( ${YEAR})?`, "gi");
@@ -712,12 +815,15 @@ const YEAR_FIRST = new RegExp(String.raw`^(${YEAR}) (.+)$`);
 /** Before a year, these make it a date: "In 1988 Housing Act tenancies began". */
 const BEFORE_DATE =
   /\b(in|since|from|by|until|till|before|after|during|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+/** What comes before a name in small letters, to tell "the children act" from "children act" */
+const BEFORE_NAME = new RegExp(String.raw`(?:\b(?:the|of|under|in|from)(?: [\w'’]+)?|${NUMBERED.source})[ ,(:]*$`, "i");
 const EARLIER_ONE = /\b(old|older|previous|former|earlier|original|first)$/i;
 
 /** The text with the year of each Act that rules 1 and 2 settle, and which of them rule 2 did. */
 function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Set<string> } {
   const text = oneSpace(tidyNames(query));
   const assumed = new Set<string>();
+  const hasSection = NUMBERED.test(text);
   let done = "";
   let from = 0;
   for (const { 0: act, 1: year, index } of text.matchAll(ANY_ACT)) {
@@ -739,7 +845,10 @@ function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Se
     const law = EARLIER_ONE.test(before.trim()) ? undefined : YEARS.get(bareName(nameAfter ?? name));
     if (law) assumed.add(law);
     // With capitals, it can be told from the verb.
-    const written = law ?? (bareName(nameAfter ?? name) === "housing act" ? "Housing Act" : (nameAfter ?? name));
+    const isShared = hasSection && (BEFORE_NAME.test(before) || new RegExp(`^[ ,(:]*${NUMBERED.source}`, "i").test(text.slice(end)));
+    const shared = isShared ? sharedName(nameAfter ?? name) : undefined;
+    const written =
+      law ?? shared ?? (bareName(nameAfter ?? name) === "housing act" ? "Housing Act" : (nameAfter ?? name));
     done += `${before}${yearFirst ? `${yearFirst} ` : ""}${written}`;
   }
   return { text: done + text.slice(from), assumed };
@@ -773,6 +882,10 @@ export interface LawReference {
   otherSection: string;
   /** Whether the year in `law` was left out, and is the one that name nearly always means */
   isYearAssumed: boolean;
+  /** Whether `law` is named without its year in words that point to another Act than the well-known one */
+  isOtherAct: boolean;
+  /** Every law the question names with its year */
+  dated: string[];
   /**
    * Set when `law` is only known from the section's number, as in "a section 21 notice". It is
    * "likely" when just the subject says so: a law named earlier in the conversation comes first.
@@ -912,6 +1025,23 @@ function placeAndRest(
   return { place: placeName(together(own)), rest: oneSpace(rest.replace(/[\ue000-\uefff]/g, " ")) };
 }
 
+/** Before a name, "the new Employment Rights Act" or "Labour's". After it, "Employment Rights Act (from 2025)". */
+const OTHER_BEFORE =
+  /(?:\b(?:new|newer|newest|latest|recent|recently passed|updated|revised|upcoming|old|older|previous|former|earlier|original|first|second|other)|['’]s|s['’])(?: uk)? $/i;
+const yearAfter = (years: string[]) =>
+  new RegExp(String.raw`^[^.?!]{0,20}?[ ,(]*(?:\b(?:of|from|made in|passed in|introduced in|came in)|[,(]) ?(?:${years.join("|")})\b`, "i");
+
+/** Whether a question means another Act than the one its name is best known for. `laws` are swapped for marks in `text`. */
+function meansOtherAct(text: string, laws: string[], name: string, known: WellKnown): boolean {
+  if (laws.some((law) => /\d{4}$/.test(law) && isLaw(withoutYear(law), name))) return true;
+  if (turnsToOtherAct(text, name)) return true;
+  return laws.some((law, i) => {
+    if (!isLaw(law, name)) return false;
+    const [before, after = ""] = text.split(String.fromCharCode(FIRST_LAW + i));
+    return OTHER_BEFORE.test(before) || yearAfter(known.otherYears).test(after);
+  });
+}
+
 /**
  * The law a question names, and the section of it. A search can only be for one, so the first that go
  * together. `isRentingTalk` says that the questions before it were about renting.
@@ -948,6 +1078,8 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     section: "",
     otherSection: "",
     isYearAssumed: assumed.has(laws[0]),
+    isOtherAct: false,
+    dated: laws.filter((law) => /\d{4}$/.test(law) && !assumed.has(law)),
     lawBeside: "",
     isThing: false,
     ...placeAndRest(marked, places, laws[0], sections.find(isArticle), lawAt, sectionAt),
@@ -955,6 +1087,15 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
   // Without an article, only a protocol says enough: "and in the First Protocol?"
   const { protocol } = placeIn(named);
   if (!hasArticle && protocol) found.place = placeName({ protocol });
+
+  const shared = laws.find((law) => wellKnownFor(law));
+  const known = shared && wellKnownFor(shared);
+  if (known) found.isOtherAct = meansOtherAct(text, laws, shared, known);
+  /** Rule 5. When the question means another Act of that name, the year stays missing. */
+  const wellKnown = (name: string, section: string): LawReference | undefined => {
+    const law = found.isOtherAct ? undefined : lawOfWellKnown(name, section);
+    return law ? { ...found, law, section, isYearAssumed: true } : undefined;
+  };
 
   const joined = JOINED.flatMap(({ pattern, isLawFirst, isForArticles }) => {
     const match = pattern.exec(text);
@@ -973,19 +1114,25 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     if (law === "Housing Act" && isRentingSection(section)) {
       return { ...found, law: RENTING_ACT, section, isYearAssumed: true };
     }
+    const ofWellKnown = wellKnown(law, section);
+    if (ofWellKnown) return ofWellKnown;
     const where = placeAndRest(marked, places, law, section, lawAt, sectionAt);
     return { ...found, ...(isArticle(section) && where), law, section, isYearAssumed: assumed.has(law) };
   }
 
-  const known = sectionByNumber(text, sections, laws, isRentingTalk);
-  if (known) {
+  const byNumber = sectionByNumber(text, sections, laws, isRentingTalk);
+  if (byNumber) {
     const [named = ""] = laws.filter((law) => !isLaw(law, RENTING_ACT) && law !== "Housing Act").concat(laws);
     const lawBeside = named === "Housing Act" ? RENTING_ACT : named;
-    return { ...found, ...known, law: RENTING_ACT, isYearAssumed: false, lawBeside };
+    return { ...found, ...byNumber, law: RENTING_ACT, isYearAssumed: false, lawBeside };
   }
+  // "Section 1 of the new Employment Rights Act" gets the note that the year is missing.
+  if (found.isOtherAct && laws.length === 1 && sections.length === 1) return { ...found, section: firstSection };
   const [, saysMark, aboutMark] = SAYS_ABOUT.exec(text) ?? [];
   const says = lawAt(saysMark);
   const about = sectionAt(aboutMark);
+  const saysWellKnown = says && about ? wellKnown(says, about) : undefined;
+  if (saysWellKnown) return saysWellKnown;
   const isOwn = [...YEARS.values()].some((law) => isLaw(says, law)) && !isLaw(says, CHANGES_RENTING);
   if (isLaw(says, RENTING_ACT) || (isOwn && !isRentingSection(about))) {
     return { ...found, law: says, section: about, isYearAssumed: assumed.has(says) };
@@ -997,12 +1144,13 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
 /**
  * A search with the year of a law it names loosely, as in "Housing Act 1988 section 21 notice" for
  * "Housing Act section 21 notice". One that has a year already, or names no law, stays as it is: what
- * only the question can tell is settled before the search.
+ * only the question can tell is settled before the search. With `isSettled`, that was done, so a name
+ * still without a year is one that rule 5 must not fill in.
  */
-export function withLawYear(query: string, wordsOf: WordsOf): string {
+export function withLawYear(query: string, wordsOf: WordsOf, isSettled = false): string {
   if (LAW_NAME.test(tidyNames(query))) return query;
   const { law, section, otherSection, byNumber, place, rest } = lawReference(query, wordsOf);
-  if (byNumber || !LAW_NAME.test(law)) return query;
+  if (byNumber || !LAW_NAME.test(law) || (isSettled && sharedName(law))) return query;
   // A place of another law, left beside the article, would look like its own.
   const isOfArticle = isArticle(section || otherSection);
   const words = isOfArticle ? withoutPlaces(rest) : rest;

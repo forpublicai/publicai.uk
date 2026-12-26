@@ -715,6 +715,11 @@ function legislationPage(entry: AtomEntry): string {
   return (page?.["@_href"] ?? "").replace(/^http:/, "https:");
 }
 
+/** Set by a caller that has already worked out from the whole conversation which law is meant */
+export interface LawSearchOptions {
+  isSettled?: boolean;
+}
+
 export const legislationSearch = tool({
   description:
     "Search legislation.gov.uk for UK Acts of Parliament, statutory instruments, and regulations. Use for questions about legal rights, statutes, and legislation. " +
@@ -724,10 +729,11 @@ export const legislationSearch = tool({
       .string()
       .describe("The name of an Act with its year, and a section if you know it, as in 'Housing Act 1988 section 21'. Or two or three key words: every word has to appear, so keep it short"),
   }),
-  execute: async ({ query }) => {
+  execute: async ({ query }, options) => {
+    const { isSettled } = (options ?? {}) as LawSearchOptions;
     try {
       // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
-      const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords)].filter(Boolean).join(" ");
+      const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords, isSettled)].filter(Boolean).join(" ");
       const { title, text } = lawSearches(dated, topicWords);
       const { values: feeds, failure } = await readAll([
         readLegislationFeed("title", title),
