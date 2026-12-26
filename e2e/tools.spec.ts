@@ -1080,9 +1080,51 @@ test.describe("passages", () => {
         expect((await lawFor(query)).passage).toContain("A tenant may keep badgers.");
       });
 
+      test.describe("a title with half of what is asked", () => {
+        /** A law with these sections. Each says only what it is about, unless its text is given. */
+        const lawOf = (...sections: [title: string, text?: string][]) => ({
+          "/ukpga/1988/50/contents/data.xml": () =>
+            new Response(
+              `<Contents><ContentsTitle>Housing Act 1988</ContentsTitle>${sections
+                .map(([title], i) => `<ContentsItem DocumentURI="${address(acts.housing.path)}/section/${i + 1}"><ContentsNumber>${i + 1}</ContentsNumber><ContentsTitle>${title}</ContentsTitle></ContentsItem>`)
+                .join("")}</Contents>`
+            ),
+          ...Object.fromEntries(
+            sections.map(([, text], i) => [
+              `/section/${i + 1}/data.xml`,
+              () => new Response(`<Body><P1><Pnumber>${i + 1}</Pnumber><Text>${text ?? "This is a rule."}</Text></P1></Body>`),
+            ])
+          ),
+          "data.feed": feed(acts.housing),
+        });
+        const others: [string][] = [["Otters"], ["Herons"], ["Newts and toads"], ["Voles"]];
+
+        for (const [what, query, sections, heading] of [
+          ["is given when it is all of the title", "What counts as a badger", [["Badger"], ["Badger setts"], ["Badger watching"], ...others], "1. Badger"],
+          ["is given when the word is rare in the law", "Can they refuse because it costs too much", [["Exemption where cost exceeds the limit"], ...others], "1. Exemption"],
+          ["is given when it has most of the words", "Do cyclists have to stop for the police", [["Helmets for cyclists"], ["Power of police to stop vehicles"], ["Stop signs"], ["Stop notices"], ...others], "2. Power of police"],
+          ["is not given when others have the word too", "social services badgers", [["Support services"], ["Day services"], ["Night services", "Social workers help."], ...others], undefined],
+          ["is not given for another word with the same stem", "parking permits", [["Houses in National Parks"], ...others], undefined],
+        ] as [string, string, [string, string?][], string | undefined][]) {
+          test(what, async () => {
+            answerWith(lawOf(...sections));
+            const { passage } = await lawFor(`${query} Housing Act 1988`);
+            if (heading) expect(passage).toContain(heading);
+            else expect(passage).toBeUndefined();
+          });
+        }
+
+        test("a section that only points to a schedule is given only for its own title", async () => {
+          answerWith(lawOf(["Reasonable adjustments", "Schedule 21 (reasonable adjustments: supplementary) has effect."], ...others));
+          expect((await lawFor("Housing Act 1988 reasonable adjustments")).passage).toContain("Schedule 21");
+          expect((await lawFor("Housing Act 1988 badger adjustments")).passage).toBeUndefined();
+        });
+      });
+
       test("a subject is only taken for the law it is known from when nothing points elsewhere", async () => {
         for (const query of [
           "Unfair dismissal in Northern Ireland",
+          "Can soldiers ask for flexible working?",
           "unfair dismissal for joining a trade union",
           "Employment Rights Act 2025 unfair dismissal",
           "armed forces redundancy pay",

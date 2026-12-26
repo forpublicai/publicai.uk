@@ -362,6 +362,8 @@ test.describe("what is searched for", () => {
     ["housing act 1988 section 21", "what does section 21 of the housing act 1988 say"],
     ["Landlord and Tenant Act 1985 section 11 repairs cover", REPAIRS],
     ["Housing Act 1988 s.13 landlord increase rent", "Can my landlord put up the rent under the Housing Act, 1988 (s.13)?"],
+    ["claim unfair dismissal Northern", "Can I claim unfair dismissal in Northern Ireland?"],
+    ["soldiers flexible working", "Can soldiers ask for flexible working?"],
     ["Dangerous Dogs Act 1991 dog destruction", "Can my dog be put down under the Dangerous Dogs Act 1991?"],
     ["Equality Act 2010 company refuse employ", "Can a company refuse to hire me because I'm gay under the Equality Act 2010?"],
     [

@@ -943,12 +943,16 @@ interface Term {
   names: { words: string[]; value: number }[];
   /** Whether it says who is asking, or that they ask, and not what about. It then only decides between equals. */
   isWeak: boolean;
+  /** The word as it was asked, without a plural "s". Two words can have one stem, as "parking" and "parks" do. */
+  said?: string;
 }
 
 const WEAK =
   "landlord tenant employer employee worker consumer customer buyer buy bought seller trader shop company police someone right claim legal legally illegal illegally allowed ask want need";
 /** Asked of nearly anything, so it is weak too */
 const HOW_LONG = /\bhow\s+long\b|\bperiods?\b/gi;
+
+const plainWords = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? [];
 
 /** What a search asks for. `title` holds the words of the law's own title, which say nothing about a part of it. */
 function termsIn(search: string, title: string[], wordsOf: WordsOf): Term[] {
@@ -970,7 +974,8 @@ function termsIn(search: string, title: string[], wordsOf: WordsOf): Term[] {
   const left = wordsOf(text);
   const beyondTitle = left.filter((w) => !title.includes(w) || weak.includes(w));
   const words = terms.some((t) => !t.isWeak) || beyondTitle.length > 0 ? beyondTitle : left;
-  terms.push(...words.map((w) => ({ names: [{ words: [w], value: 1 }], isWeak: weak.includes(w) })));
+  const saidOf = (word: string) => plainWords(text).find((said) => wordsOf(said).includes(word))?.replace(/s$/, "");
+  terms.push(...words.map((w) => ({ names: [{ words: [w], value: 1 }], isWeak: weak.includes(w), said: saidOf(w) })));
   // "Housing Act 1988 landlord" asks about nothing else.
   return terms.some((t) => !t.isWeak) ? terms : terms.map((t) => ({ ...t, isWeak: false }));
 }
@@ -985,6 +990,8 @@ const TITLE_OF_NOTHING = /^(?:the right|general|introduct(?:ion|ory))\.?$/i;
 /**
  * The provisions that may be about what is asked, best first. The headings they are under count too:
  * the section on asking for flexible working has those words only in the heading of its part.
+ *
+ * One whose titles have only half of what is asked, or less, is left out, unless its title is nothing else or has a word that is rare in the others.
  */
 function provisionsAbout(provisions: Provision[], terms: Term[], lawTitle: Set<string>, wordsOf: WordsOf): Provision[] {
   // The first words of a paragraph in a schedule say little about it.
@@ -1009,22 +1016,38 @@ function provisionsAbout(provisions: Provision[], terms: Term[], lawTitle: Set<s
     const isOwnTitle = !provision.isInSchedule && !isEmpty && isAllAsked(title, 1);
     // Its whole part or chapter is about what is asked.
     const isTopic = !provision.isInSchedule && headings.some((h) => !h.isGroup && isAllAsked(h.words, 2));
-    return { provision, inTitle, inHeadings, isTopic, isOwnTitle };
+    // "Disability" is all of a title, whatever else is asked with it.
+    const inTitleOnly = new Set(strong.flatMap((t) => (t.said && nameIn(t, title)?.words) || []));
+    const isAllOfTitle = !provision.isInSchedule && !isEmpty && inTitleOnly.size === plainWords(provision.title).length;
+    return { provision, inTitle, inHeadings, isTopic, isOwnTitle, isAllOfTitle };
   });
   // A section headed "Disability" and nothing more says what that is, wherever else has a part on it. If
   // there are several, as with "Flexible working", each is on one side of it.
   const hasOneOwnTitle = read.filter((r) => r.isOwnTitle).length === 1;
   // One that is in all titles says little.
-  const weights = terms.map((t, i) => {
-    const count = read.filter((r) => r.inTitle[i] > 0).length;
-    return Math.log(1 + titled.length / Math.max(1, count)) * (t.isWeak ? 0.3 : 1);
-  });
+  const counts = terms.map((_, i) => read.filter((r) => r.inTitle[i] > 0).length);
+  const weights = terms.map((t, i) => Math.log(1 + titled.length / Math.max(1, counts[i])) * (t.isWeak ? 0.3 : 1));
+  /** Whether a word that was asked is in this title and at most one other, and not only one with the same stem. */
+  const isRare = (title: string, inTitle: number[]) =>
+    terms.some(
+      ({ isWeak, said }, i) =>
+        !isWeak && inTitle[i] > 0 && counts[i] <= 2 && (!said || plainWords(title).some((word) => word.startsWith(said)))
+    );
+  /** How many of the words asked are in a title, those that say who asks as well. */
+  const countIn = (inTitle: number[]) => inTitle.filter((value) => value > 0).length;
+  const most = Math.max(...read.map((r) => countIn(r.inTitle)));
+  const haveMost = read.filter((r) => countIn(r.inTitle) === most).length;
   const needed = Math.ceil(strong.length / 2);
-  const scored = read.flatMap(({ provision, inTitle, inHeadings, isTopic }) => {
+  const scored = read.flatMap(({ provision, inTitle, inHeadings, isTopic, isAllOfTitle }) => {
     const count = (values: (i: number) => number) => terms.filter((t, i) => !t.isWeak && values(i) > 0).length;
     const covered = count((i) => inTitle[i] + inHeadings[i]) / strong.length;
     const found = count((i) => inTitle[i]);
     if (!isTopic && (found === 0 || (found < needed && covered < 1))) return [];
+    if (covered <= 0.5) {
+      if (countIn(inTitle) < most) return [];
+      const isAlone = most > 1 && haveMost === 1;
+      if (!isAlone && !isAllOfTitle && !isRare(provision.title, inTitle)) return [];
+    }
     const extra = isTopic && !hasOneOwnTitle ? 0.5 : 0;
     const score = weights.reduce(
       (sum, weight, i) => sum + weight * (Math.max(inTitle[i], inHeadings[i]) + (terms[i].isWeak ? 0 : extra)),
@@ -1044,35 +1067,31 @@ const ABOUT_AS_WELL = 0.6;
 const ONLY_A_POWER =
   /^(?:\(1\)\s*)?(?:The (?:Secretary of State|Lord Chancellor|Treasury|appropriate \w+(?: \w+)?) may,? by (?:regulations|order)|Regulations (?:under [^,.;]{1,40} )?may (?:make )?(?:provi(?:sion|de)))\b/;
 
+/** Nor does one that only sends the reader to a schedule, so it is only given when asked for by its title. */
+const ONLY_A_POINTER = /^(?:\(1\)\s*)?Schedules? \w+ .{0,200}\b(?:has|have) effect\.?$/;
+
 // ─── Laws asked for by their subject ─────────────────────────────────────────
 
-/**
- * Subjects that one law is known for, as a search for the words alone finds others that only mention
- * them. A question with other words from `except` may mean another law.
- */
-const KNOWN_FOR: { subject: RegExp; law: string; except: RegExp }[] = [
+/** Subjects that one law is known for, as a search for the words alone finds others that only mention them. */
+const KNOWN_FOR: { subject: RegExp; law: string }[] = [
   {
-    subject: /\bunfair(?:ly)?\s+dismiss(?:al|ed)?\b|\bdismissed\s+unfairly\b/i,
+    subject: /\bunfair(?:ly)?\s+dismiss(?:al|ed)?\b|\bdismissed\s+unfairly\b|\b(?:statutory\s+)?redundancy\s+pay(?:ments?)?\b|\bflexible\s+working\b/i,
     law: "Employment Rights Act 1996",
-    except: /\bnorthern ireland\b|\bunions?\b|\bstrik(?:e|es|ing)\b|\bindustrial action\b/i,
   },
-  {
-    subject: /\b(?:statutory\s+)?redundancy\s+pay(?:ments?)?\b|\bflexible\s+working\b/i,
-    law: "Employment Rights Act 1996",
-    except: /\bnorthern ireland\b|\barmed forces\b|\bnhs\b|\bcivil servants?\b|\btax(?:ed)?\b/i,
-  },
-  {
-    subject: /\bfaulty\s+(?:goods|products?|items?)\b/i,
-    law: "Consumer Rights Act 2015",
-    except: /\b(?:vat|excise|customs|business|trade|private(?:ly)?|injur\w*)\b/i,
-  },
+  { subject: /\bfaulty\s+(?:goods|products?|items?)\b/i, law: "Consumer Rights Act 2015" },
 ];
 
-/** The law that the subject of a question is known from, when it names none itself. */
-export function lawKnownFor(question: string): string | undefined {
+/**
+ * The law that the subject of a question is known from, when it names none itself. Anything else in
+ * the question, such as "in Northern Ireland" or "soldiers", may mean another law.
+ */
+export function lawKnownFor(question: string, wordsOf: WordsOf): string | undefined {
   if (LAW_NAME.test(tidyNames(question)) || ACT_WITHOUT_YEAR.test(question) || NUMBERED.test(question)) return undefined;
   const said = inLawWords(question);
-  return KNOWN_FOR.find(({ subject, except }) => subject.test(said) && !except.test(question))?.law;
+  const weak = wordsOf(WEAK);
+  return KNOWN_FOR.find(
+    ({ subject }) => subject.test(said) && wordsOf(said.replace(subject, " ")).every((word) => weak.includes(word))
+  )?.law;
 }
 
 
@@ -1253,11 +1272,12 @@ async function passageAbout(
     const beyondTitles = strong.filter((t) => !titles.some((title) => nameIn(t, title)));
     const inLines = beyondTitles.filter((t) => lines.some((line) => nameIn(t, line)));
     const words = inLines.flatMap((t) => lines.flatMap((line) => nameIn(t, line)?.words ?? []));
-    // Its title may have only half of what is asked. More than that has to be somewhere in it.
-    const found = strong.length - beyondTitles.length + inLines.length;
     // Read from the top, a section that still stands starts with what still stands.
     if (words.length === 0 && !section.isGone) section.lines = section.lines.slice(firstStanding(section.lines));
-    const passage = found > strong.length / 2 || asksNameOrStart ? sectionPassage(section, [...new Set(words)], wordsOf) : null;
+    const title = new Set(wordsOf(provision.title));
+    const isOnlyPointer =
+      section.lines.length === 1 && ONLY_A_POINTER.test(section.lines[0].text) && !strong.every((t) => nameIn(t, title));
+    const passage = isOnlyPointer ? null : sectionPassage(section, [...new Set(words)], wordsOf);
     const isUseful = !section.isGone && !ONLY_A_POWER.test(section.lines[0]?.text ?? "");
     return { passage, isUseful };
   };

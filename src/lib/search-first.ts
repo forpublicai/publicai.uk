@@ -2,7 +2,7 @@ import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 }
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
 import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawReference, type LawReference } from "./passages";
-import { isStopWord } from "./tools";
+import { isStopWord, topicWords as stemsOf } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
 // the results, for models that often answer from memory when left to call the tools. The README
@@ -161,7 +161,7 @@ function queryFor(toolName: string, { questions, law: lawNamed, guidanceLaw, oth
   const whole = questions.join(" ");
   if (!most) return whole;
   const isLaw = toolName === "legislation_search";
-  const law = lawNamed || (isLaw && lawKnownFor(whole)) || "";
+  const law = lawNamed || (isLaw && lawKnownFor(whole, stemsOf)) || "";
 
   const inLaw = new Set(keyWords(law).map((word) => word.toLowerCase()));
   // "Put up the rent" would lose its first two words, and no law has them.
@@ -180,7 +180,11 @@ function queryFor(toolName: string, { questions, law: lawNamed, guidanceLaw, oth
   const words = [...topic, ...wordsIn(questions[questions.length - 1])].filter(isNew);
   // GOV.UK has pages about "section 21", whichever law it is in.
   const start = isLaw ? [law] : [guidanceLaw, otherSection];
-  return [...start, ...words.slice(0, most)].filter(Boolean).join(" ") || whole;
+  const queryOf = (count: number) => [...start, ...words.slice(0, count)].filter(Boolean).join(" ") || whole;
+  // Cut short, "unfair dismissal in Northern Ireland" would be about the law of Great Britain.
+  let count = most;
+  while (isLaw && !law && count < words.length && lawKnownFor(queryOf(count), stemsOf)) count++;
+  return queryOf(count);
 }
 
 // ─── What the model is told ──────────────────────────────────────────────────
