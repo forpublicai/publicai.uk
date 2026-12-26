@@ -159,6 +159,18 @@ test("a visitor's own question is told this is a demo, and goes nowhere", async 
   await expect(chat.getByText("My landlord won't fix the boiler. What can I do?")).toBeVisible();
 });
 
+test("on a phone, the chat moves to the reply to each question", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const chat = conversation(page);
+  for (const [i, question] of ["First question", "Second question", "Third question"].entries()) {
+    await page.getByRole("textbox", { name: "Ask a question" }).fill(question);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(chat.getByText(question)).toBeInViewport({ ratio: 1 });
+    await expect(chat.getByText("This is a demo, so it can't answer").nth(i)).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("New chat stops a sample that is still playing", async ({ page }) => {
   await open(page);
   await conversation(page).getByRole("button", { name: samples[0].label }).click();

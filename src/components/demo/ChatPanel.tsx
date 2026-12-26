@@ -221,6 +221,7 @@ export function ChatPanel({
   }, [messages.length, showStarters]);
 
   // A sample is short and plays once, so keep its question at the top while the answer grows below.
+  // The reply to a visitor's own question never changes, so watch the number of messages too.
   const isDemo = Boolean(demo);
   const lastText = messages[messages.length - 1]?.content;
   useEffect(() => {
@@ -229,7 +230,7 @@ export function ChatPanel({
     const question = [...el.querySelectorAll<HTMLElement>("[data-role=user]")].at(-1);
     if (!question) return;
     el.scrollTop += question.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
-  }, [isDemo, lastText, isLoading]);
+  }, [isDemo, messages.length, lastText, isLoading]);
 
   useEffect(() => {
     if (!isEmojiPickerOpen) return;
