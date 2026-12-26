@@ -1,4 +1,5 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
+import { START_ELEMENTS, isAboutStart, startMark } from "./in-force";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -76,9 +77,24 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
 const CHANGES_START = "<ukm:Metadata";
 const CHANGES_END = "</ukm:Metadata>";
 
+/** Those parts of the list of changes that say when the law starts, and what may be the first half of one. */
+function startsFrom(list: string): { starts: string; rest: string } {
+  let from = 0;
+  let starts = "";
+  for (const found of list.matchAll(STARTS)) {
+    if (isAboutStart(found[0])) starts += found[0];
+    from = found.index + found[0].length;
+  }
+  const half = Math.max(...START_ELEMENTS.map((name) => list.lastIndexOf(`<${name}`)));
+  return { starts, rest: list.slice(Math.max(from, half >= from ? half : list.length - LONGEST_MARK)) };
+}
+const LONGEST_MARK = Math.max(...START_ELEMENTS.map((name) => name.length + 1), CHANGES_END.length);
+const STARTS = new RegExp(String.raw`<(${START_ELEMENTS.join("|")})\b(?:[^<>]*/>|[^<>]*>[\s\S]*?</\1>)`, "g");
+
 /**
- * A law's data without the list of changes at its start, of which no more than one chunk is held at a
- * time. Null as soon as the whole passes `LAW_BYTES`, or what is kept of it `PAGE_BYTES`.
+ * A law's data without the list of changes at its start, of which no more than one chunk and one change
+ * are held at a time. What the list says on when the law starts is put at the end. Null as soon as the
+ * whole passes `LAW_BYTES`, or what is kept of it `PAGE_BYTES`.
  */
 async function readLaw({ body }: Response): Promise<string | null> {
   if (!body) return "";
@@ -89,9 +105,10 @@ async function readLaw({ body }: Response): Promise<string | null> {
   /** Where the list starts in the text. After its end, nothing more is looked for. */
   let start = -1;
   let isOver = false;
+  let starts = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) return text + decoder.decode() + (starts && `<ukm:Starts>${starts}</ukm:Starts>`);
     bytes += value.byteLength;
     // Either mark can be split between two chunks.
     const from = Math.max(0, text.length - CHANGES_START.length);
@@ -100,10 +117,13 @@ async function readLaw({ body }: Response): Promise<string | null> {
       if (start < 0) start = text.indexOf(CHANGES_START, from);
       const end = start < 0 ? -1 : text.indexOf(CHANGES_END, start);
       isOver = end >= 0;
-      if (isOver) text = text.slice(0, start) + text.slice(end + CHANGES_END.length);
-      else if (start >= 0) text = text.slice(0, start) + text.slice(Math.max(start, text.length - CHANGES_END.length));
+      if (start >= 0) {
+        const list = startsFrom(text.slice(start, isOver ? end : undefined));
+        starts += list.starts;
+        text = text.slice(0, start) + (isOver ? text.slice(end + CHANGES_END.length) : list.rest);
+      }
     }
-    if (bytes > LAW_BYTES || text.length > PAGE_BYTES) {
+    if (bytes > LAW_BYTES || text.length + starts.length > PAGE_BYTES) {
       // Not awaited, for the same reason as in readBodyText.
       void reader.cancel().catch(() => {});
       return null;
@@ -123,6 +143,8 @@ interface Section {
   heading: string;
   /** From 1 to 6 as in HTML, and 0 for the top of a page. Those below belong to the one above. */
   level: number;
+  /** What has to be said before the heading, however long that is */
+  mark?: string;
   /** The heading without the title of its page. */
   ownHeading: string;
   lines: Line[];
@@ -189,7 +211,7 @@ function htmlSections(html: string, title: string): Section[] {
 }
 
 /** The text of a law's data, without the notes and other versions that come after it. */
-const lawText = (xml: string) => xml.replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
+const lawText = (xml: string) => xml.replace(/<(Commentaries|Versions|Resources|ukm:Starts)\b[\s\S]*$/, "");
 
 const REPEALED = "Repealed for at least some cases, and may still apply to others: ";
 const PARTLY_REPEALED = "Parts shown as [repealed: …] may still apply to some cases: ";
@@ -313,6 +335,7 @@ function withSectionsBelow(sections: Section[], index: number): Line[] {
 function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orStart = false): string | null {
   const max = CHAT_LIMITS.passageChars;
   const read = sections.map((section, i) => ({
+    mark: section.mark ?? "",
     heading: section.heading,
     headingWords: new Set(wordsOf(section.heading)),
     isAsked: isOnlyOf(wordsOf(section.ownHeading), words),
@@ -326,8 +349,8 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
   const rarest = Math.max(0, ...weights.values());
 
   let best = { score: 0, text: "" };
-  for (const { heading, headingWords, isAsked, lines } of read) {
-    const label = heading ? `${cut(heading, 200)}\n` : "";
+  for (const { mark, heading, headingWords, isAsked, lines } of read) {
+    const label = heading ? `${mark}${cut(heading, 200)}\n` : "";
     for (let start = 0; start < lines.length; start++) {
       if (start > 0 && !words.some((w) => lines[start].words.has(w))) continue;
       const { lead } = lines[start];
@@ -1613,7 +1636,7 @@ async function lawPassage(
   const schedule = scheduleNamed(query);
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
   const contents = readPage(`${law}/contents/data.xml`, signal);
-  const pageAt = async (address: string) => lawText(await readPage(`${address}/data.xml`, signal));
+  const pageAt = (address: string) => readPage(`${address}/data.xml`, signal);
   if (!number) return passageAbout(provisionsIn(contentsEntries(await contents)), query, terms, new Set(inTitle), isNamed, wordsOf, signal);
 
   // A section has its number in its address, so its page is asked for at once.
@@ -1634,9 +1657,9 @@ async function lawPassage(
     const chosen = inBody ?? article;
     if (!chosen) return NO_MATCH;
 
-    const text = await (ownPage && chosen.address.endsWith(ownPath) ? ownPage : pageAt(chosen.address));
-    if (article && !isOnlyArticle(text, number)) return NO_MATCH;
-    const section = readSection(text, chosen, article);
+    const page = await (ownPage && chosen.address.endsWith(ownPath) ? ownPage : pageAt(chosen.address));
+    if (article && !isOnlyArticle(lawText(page), number)) return NO_MATCH;
+    const section = readSection(page, chosen, article);
     if (!isNamed) {
       const all = new Set([section.heading, ...section.lines.map((l) => l.text)].flatMap(wordsOf));
       if (beyondName.filter((w) => all.has(w)).length < enough(beyondName)) return NO_MATCH;
@@ -1650,9 +1673,9 @@ async function lawPassage(
 
   // Whichever says enough first. The contents can take the site many seconds, and so can saying that there is no such section.
   const fromNumber = async (): Promise<Passage> => {
-    const text = await ownPage;
-    const own = sectionOn(text);
-    const passage = own?.number.toLowerCase() === number && sectionPassage(readSection(text, own), beyondName, wordsOf);
+    const page = await ownPage;
+    const own = sectionOn(lawText(page));
+    const passage = own?.number.toLowerCase() === number && sectionPassage(readSection(page, own), beyondName, wordsOf);
     if (!passage) throw new Error("The page doesn't show that it is the section");
     return { passage };
   };
@@ -1673,21 +1696,28 @@ function sectionOn(text: string): { number: string; title: string } | null {
 }
 
 interface ReadSection {
+  /** Whether it is in force, when it may not be */
+  mark: string;
   heading: string;
   lines: Line[];
   /** Whether all of it is repealed */
   isGone: boolean;
 }
 
-/** What a section says, with its repealed words marked. */
-function readSection(text: string, { number, title }: { number: string; title: string }, article?: ScheduleArticle): ReadSection {
+/** What a section says, with its repealed words marked, and what of it is not in force yet. */
+function readSection(
+  page: string,
+  { number, title, address }: { number: string; title: string; address?: string },
+  article?: ScheduleArticle
+): ReadSection {
+  const text = lawText(page);
   const isGone = article ? isArticleRepealed(text) : isRepealed(text);
   const lines = lawLines(isGone ? text : showRepeals(text), article !== undefined);
   const isPartlyGone = !isGone && lines.some((l) => l.text.includes(REPEAL_START));
   const mark = isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : "";
   const where = article ? ` (${article.place})${article.note ? `. ${article.note}` : ""}` : "";
   const heading = mark + [number, title].filter(Boolean).join(". ") + where;
-  return { heading, lines, isGone };
+  return { mark: isGone ? "" : startMark(page, address), heading, lines, isGone };
 }
 
 /** Where the first line that isn't repealed as a whole is */
@@ -1695,8 +1725,8 @@ const firstStanding = (lines: Line[]) =>
   Math.max(0, lines.findIndex(({ text }) => !/^(?:\(\w+\) )*\uf8f0[^\uf8f1]*\uf8f1$/.test(text)));
 
 /** The part of a section that fits best, or null when it has no words left. */
-function sectionPassage({ heading, lines }: ReadSection, words: string[], wordsOf: WordsOf): string | null {
-  const passage = bestPassage([{ heading, ownHeading: heading, level: 1, lines }], words, wordsOf, true);
+function sectionPassage({ mark, heading, lines }: ReadSection, words: string[], wordsOf: WordsOf): string | null {
+  const passage = bestPassage([{ mark, heading, ownHeading: heading, level: 1, lines }], words, wordsOf, true);
   if (!passage) return null;
   // The repealed words may all come after the part given.
   const showsRepeals = passage.replace(PARTLY_REPEALED, "").includes("[repealed: ");
@@ -1719,7 +1749,7 @@ async function passageAbout(
 
   const strong = terms.filter((t) => !t.isWeak);
   const read = async (provision: Provision) => {
-    const section = readSection(lawText(await readPage(`${provision.address}/data.xml`, signal)), provision);
+    const section = readSection(await readPage(`${provision.address}/data.xml`, signal), provision);
     const titles = [lawTitle, ...[provision.title, ...provision.headings.map((h) => h.title)].map((t) => new Set(wordsOf(t)))];
     const lines = section.lines.map((l) => new Set(wordsOf(l.text)));
     // What its titles have, all of it is about. The rest says which part to give, or else it is read from the top.

@@ -1,0 +1,47 @@
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36" NumberOfProvisions="657" xsi:schemaLocation="http://www.legislation.gov.uk/namespaces/legislation http://www.legislation.gov.uk/schema/legislation.xsd" SchemaVersion="2.0" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-12-09"><ukm:Metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dct="http://purl.org/dc/terms/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata"><dc:title>Employment Rights Act 2025</dc:title><ukm:UnappliedEffect Modified="2026-06-03T12:27:06Z" AffectingNumber="559" EffectId="n1" RequiresApplied="true" AffectingYear="2026" AffectedNumber="36" AffectedURI="http://www.legislation.gov.uk/id/ukpga/2025/36" AffectingClass="UnitedKingdomStatutoryInstrument" Row="7" AffectedProvisions="s. 25(1)-(4)" URI="http://www.legislation.gov.uk/id/effect/n1" AffectingProvisions="reg. 3(a)" AffectedYear="2025" AffectedExtent="E+W+S" Type="coming into force" AffectingURI="http://www.legislation.gov.uk/id/uksi/2026/559" AffectedClass="UnitedKingdomPublicGeneralAct" Comments="cer task: savings by 4(1) relate to effects by 25(2)(3); savings by 4(3) relate to effect by s 25(4)"><ukm:AffectedTitle>Employment Rights Act 2025</ukm:AffectedTitle><ukm:AffectedProvisions><ukm:SectionRange Start="section-25-1" URI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/1" End="section-25-4" UpTo="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/4"><ukm:Section Ref="section-25-1" URI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/1">s. 25(1)</ukm:Section>-<ukm:Section Ref="section-25-4" URI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/4">(4)</ukm:Section></ukm:SectionRange></ukm:AffectedProvisions><ukm:AffectingTitle>The Employment Rights Act 2025 (Commencement No. 4 and Transitional and Saving Provisions) Regulations 2026</ukm:AffectingTitle><ukm:AffectingProvisions><ukm:Section Ref="regulation-3-a" URI="http://www.legislation.gov.uk/id/uksi/2026/559/regulation/3/a">reg. 3(a)</ukm:Section></ukm:AffectingProvisions><ukm:Savings><ukm:Section Ref="regulation-4" URI="http://www.legislation.gov.uk/id/uksi/2026/559/regulation/4">reg. 4</ukm:Section></ukm:Savings><ukm:InForceDates><ukm:InForce Applied="false" Date="2027-01-01" Qualification="wholly in force"/></ukm:InForceDates></ukm:UnappliedEffect><ukm:UnappliedEffect AffectedURI="http://www.legislation.gov.uk/id/ukpga/2025/36" AffectedExtent="E+W+S" AffectedProvisions="s. 25(5)" AffectingNumber="559" EffectId="n2" AffectingProvisions="reg. 3(a)" AffectedClass="UnitedKingdomPublicGeneralAct" AffectingYear="2026" AffectedNumber="36" Row="8" AffectingURI="http://www.legislation.gov.uk/id/uksi/2026/559" URI="http://www.legislation.gov.uk/id/effect/n2" AffectedYear="2025" RequiresApplied="true" AffectingClass="UnitedKingdomStatutoryInstrument" Modified="2026-06-03T12:27:06Z" Type="coming into force"><ukm:AffectedTitle>Employment Rights Act 2025</ukm:AffectedTitle><ukm:AffectedProvisions><ukm:Section Ref="section-25-5" URI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/5">s. 25(5)</ukm:Section></ukm:AffectedProvisions><ukm:AffectingTitle>The Employment Rights Act 2025 (Commencement No. 4 and Transitional and Saving Provisions) Regulations 2026</ukm:AffectingTitle><ukm:AffectingProvisions><ukm:Section Ref="regulation-3-a" URI="http://www.legislation.gov.uk/id/uksi/2026/559/regulation/3/a">reg. 3(a)</ukm:Section></ukm:AffectingProvisions><ukm:InForceDates><ukm:InForce Applied="false" Date="2027-01-01" Qualification="in force in so far as not already in force"/></ukm:InForceDates></ukm:UnappliedEffect></ukm:Metadata><Primary><Body DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/body" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/body" NumberOfProvisions="229" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-12-09"><Part DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/part/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/part/1" NumberOfProvisions="63" id="part-1" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-10-30"><Number>Part 1</Number><Title>Employment rights</Title><Pblock DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/part/1/crossheading/dismissal" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/part/1/crossheading/dismissal" NumberOfProvisions="8" id="part-1-crossheading-dismissal" RestrictExtent="E+W+S" RestrictStartDate="2026-07-01"><Title>Dismissal</Title><P1group RestrictExtent="E+W+S" RestrictStartDate="2026-07-01"><Title>Right not to be unfairly dismissed: qualifying period and compensation</Title><P1 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25" id="section-25">
+<Pnumber><CommentaryRef Ref="n3"/>25</Pnumber>
+<P1para>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/1" id="section-25-1">
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>Part 10 of the Employment Rights Act 1996 (unfair dismissal) is amended in accordance with subsections <InternalLink Ref="section-25-2" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/2" DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/2">(2)</InternalLink> and <InternalLink Ref="section-25-3" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/3" DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/3">(3)</InternalLink>.</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/2" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/2" id="section-25-2">
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>In section 108 (qualifying period of employment)—</Text>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/2/a" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/2/a" id="section-25-2-a">
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>in subsection (1), for “two years” substitute <InlineAmendment>“six months”</InlineAmendment>;</Text>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/2/b" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/2/b" id="section-25-2-b">
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>in subsection (2), for ““two years”” substitute <InlineAmendment>““six months””</InlineAmendment>.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/3" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/3" id="section-25-3">
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>Omit section 124 (limit of compensatory award etc).</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/4" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/4" id="section-25-4">
+<Pnumber>4</Pnumber>
+<P2para>
+<Text>In section 209 of that Act (powers to amend Act), in subsection (5), omit “108(1),”.</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/section/25/5" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/5" id="section-25-5" RestrictStartDate="2026-07-01">
+<Pnumber><CommentaryRef Ref="n4"/>5</Pnumber>
+<P2para>
+<Text><InternalLink Ref="schedule-3" IdURI="http://www.legislation.gov.uk/id/ukpga/2025/36/schedule/3" DocumentURI="http://www.legislation.gov.uk/ukpga/2025/36/schedule/3">Schedule 3</InternalLink> contains minor and consequential amendments relating to this section.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1></P1group></Pblock></Part></Body></Primary><Commentaries><Commentary Type="I" id="n3"><Para><Text>S. 25  not in force at Royal Assent, see <CitationSubRef id="nf39e3eb47970f988" SectionRef="section-159-3" URI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/159/3" Operative="true">s. 159(3)</CitationSubRef></Text></Para></Commentary><Commentary id="n4" Type="I"><Para><Text><CitationSubRef SectionRef="section-25-5" URI="http://www.legislation.gov.uk/id/ukpga/2025/36/section/25/5" id="c8oemw2e6-00016">S. 25(5)</CitationSubRef> in force at 1.7.2026 for specified purposes by <Citation URI="http://www.legislation.gov.uk/id/uksi/2026/559" Class="UnitedKingdomStatutoryInstrument" Year="2026" Number="559" Title="The Employment Rights Act 2025 (Commencement No. 4 and Transitional and Saving Provisions) Regulations 2026" id="c8oemw2e6-00017">S.I. 2026/559</Citation>, <CitationSubRef SectionRef="regulation-2-a" URI="http://www.legislation.gov.uk/id/uksi/2026/559/regulation/2/a" CitationRef="c8oemw2e6-00017" Operative="true" id="c8oemw2e6-00018">reg. 2(a)</CitationSubRef></Text></Para></Commentary></Commentaries></Legislation>

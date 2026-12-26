@@ -15,7 +15,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-*, -schedule-*, -planning-* and -everyday-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-*, -planning-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -804,6 +804,124 @@ test.describe("passages", () => {
         );
       });
     }
+
+    test.describe("a section that is not, or not wholly, in force", () => {
+      const realDate = globalThis.Date;
+      /** The pages are as they were on 26 December 2026, and say other things once their dates have passed. */
+      const itIs = (day: string) => {
+        globalThis.Date = class extends realDate {
+          constructor(...args: [] | [string | number]) {
+            super(...((args.length > 0 ? args : [`${day}T12:00:00Z`]) as [string]));
+          }
+        } as DateConstructor;
+      };
+      test.beforeEach(() => itIs("2026-12-26"));
+      test.afterEach(() => {
+        globalThis.Date = realDate;
+      });
+
+      const passageOf = async (law: string, address: string, section: string, page: () => Response) => {
+        // Where a section puts others into another law, its title is read from the list of contents.
+        const title = /<P1group[^>]*>\s*<Title>(.*?)<\/Title>/.exec(await page().text())![1];
+        const item = `<ContentsItem DocumentURI="http://www.legislation.gov.uk/${address}/section/${section}"><ContentsNumber>${section}</ContentsNumber><ContentsTitle>${title}</ContentsTitle></ContentsItem>`;
+        answerWith({
+          [`/${address}/contents/data.xml`]: () => new Response(`<Contents>${item}</Contents>`),
+          "data.feed?title=": () =>
+            new Response(`<feed><entry><title>${law}</title><link href="http://www.legislation.gov.uk/${address}"/></entry></feed>`),
+          "data.feed": empty,
+          [`/${address}/section/${section}/data.xml`]: page,
+        });
+        return (await search(legislationSearch, `${law} section ${section}`)).results[0].passage;
+      };
+
+      const TOBACCO = ["Tobacco and Vapes Act 2026", "ukpga/2026/18", "2"] as const;
+      const TOBACCO_PAGE = "legislation-start-none.xml";
+      for (const [what, law, address, section, page, firstLine] of [
+        [
+          "with a start date", ...TOBACCO, TOBACCO_PAGE,
+          "Not in force yet, due to start on 1 January 2027: 2. Purchase of tobacco etc on behalf of others",
+        ],
+        [
+          "without a start date", "Equality Act 2010", "ukpga/2010/15", "14", "legislation-start-no-date.xml",
+          "Not in force yet, with no start date given: 14. Combined discrimination: dual characteristics",
+        ],
+        [
+          "different for its subsections", "Employment Rights Act 2025", "ukpga/2025/36", "25", "legislation-start-parts.xml",
+          "Not all in force: (1) to (4) not in force yet, due to start on 1 January 2027; (5) in force only in part or for some cases, with more due to start on 1 January 2027. This page doesn't say which: 25. Right not to be unfairly dismissed: qualifying period and compensation",
+        ],
+        [
+          "put in for some cases only", "Housing Act 1988", "ukpga/1988/50", "4A", "legislation-start-inserted.xml",
+          "In force only in part or for some cases. This page doesn't say which: 4A. Assured tenancies to be periodic with rent period not exceeding a month",
+        ],
+        [
+          "started in one country", "Leasehold and Freehold Reform Act 2024", "ukpga/2024/22", "57", "legislation-start-places.xml",
+          "Not all in force: (1) and (2) in force only in part or for some cases in England, not shown as in force in Wales, with more due to start in England on 1 April 2027; (3) not in force yet, due to start in England on 1 April 2027. This page doesn't say which: 57. ",
+        ],
+        [
+          "marked as not in force after its start date", "Crime and Policing Act 2026", "ukpga/2026/20", "6", "legislation-start-passed.xml",
+          "Marked as not in force yet, but with a start date that has passed (26 October 2026), so it may be in force: 6. ",
+        ],
+        [
+          "in force, with a note that it wasn't at first", "Employment Rights Act 2025", "ukpga/2025/36", "26", "legislation-start-begun.xml",
+          "26. Dismissal during pregnancy",
+        ],
+      ] as const) {
+        test(what, async () => {
+          const passage = await passageOf(law, address, section, sample(page));
+          expect(passage?.split("\n")[0].slice(0, firstLine.length)).toBe(firstLine);
+          expect(passage!.length).toBeLessThanOrEqual(CHAT_LIMITS.passageChars);
+          expect(passage).toContain("\n(1) ");
+          expect(passage).not.toMatch(/ukm:|coming into force|not in force at Royal Assent/);
+        });
+      }
+
+      test("on and after its start date, a page that hasn't changed is not taken at its word", async () => {
+        itIs("2026-12-31");
+        expect(await passageOf(...TOBACCO, sample(TOBACCO_PAGE))).toMatch(/^Not in force yet, due to start on 1 January 2027: 2\./);
+        for (const day of ["2027-01-01", "2027-06-01"]) {
+          itIs(day);
+          expect(await passageOf(...TOBACCO, sample(TOBACCO_PAGE))).toMatch(
+            /^Marked as not in force yet, but with a start date that has passed \(1 January 2027\), so it may be in force: 2\./
+          );
+        }
+      });
+
+      test("regulations that start later as a whole", async () => {
+        const address = "http://www.legislation.gov.uk/uksi/2026/1367";
+        const contents = `<Contents><ContentsItem DocumentURI="${address}/article/2/made"><ContentsNumber>2</ContentsNumber><ContentsTitle>Interpretation</ContentsTitle></ContentsItem></Contents>`;
+        answerWith({
+          "data.feed?title=": () =>
+            new Response(`<feed><entry><title>The Housing (Tenancy Deposit Schemes) Order 2026</title><link href="${address}"/></entry></feed>`),
+          "data.feed": empty,
+          "/contents/data.xml": () => new Response(contents),
+          "/article/2/made/data.xml": sample("legislation-start-order.xml"),
+        });
+        const passage = async () =>
+          (await search(legislationSearch, "Housing (Tenancy Deposit Schemes) Order 2026 article 2")).results[0].passage;
+        expect(await passage()).toMatch(/^Not in force yet, due to start on 1 March 2027: 2\. Interpretation\n/);
+        itIs("2027-03-01");
+        expect(await passage()).toMatch(/^2\. Interpretation\n/);
+      });
+
+      test("the start date is found among many other changes, wherever the page is split", async () => {
+        const page = readFileSync(path.join(__dirname, "fixtures", TOBACCO_PAGE), "utf8");
+        const others = '<ukm:UnappliedEffect Type="words substituted"/><ukm:UnappliedEffect Type="repealed"><ukm:InForce Date="2027-02-02"/></ukm:UnappliedEffect>';
+        const text = page.replace(/<ukm:Metadata[^>]*>/, (tag) => tag + others.repeat(20)).replace("</ukm:Metadata>", (tag) => others.repeat(20) + tag);
+        const bytes = new TextEncoder().encode(text);
+        for (const size of [1, 19, 20, 21, 22, 997]) {
+          const inPieces = () =>
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  for (let at = 0; at < bytes.length; at += size) controller.enqueue(bytes.slice(at, at + size));
+                  controller.close();
+                },
+              })
+            );
+          expect(await passageOf(...TOBACCO, inPieces), `${size}`).toMatch(/^Not in force yet, due to start on 1 January 2027: 2\./);
+        }
+      });
+    });
 
     test.describe("a law with a very long list of contents", () => {
       const PLANNING = "/ukpga/1990/8";
