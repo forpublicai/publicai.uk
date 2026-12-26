@@ -15,7 +15,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-*, -schedule-*, -planning-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-*, -housing-*, -planning-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -1357,6 +1357,186 @@ test.describe("passages", () => {
         expect(result.passage).toBeUndefined();
         expect(asked.some((url) => url.includes("/schedule/"))).toBe(false);
       });
+    });
+
+    test.describe("a schedule asked for by its number", () => {
+      const ACT = "/ukpga/1988/50";
+      const feed = (title: string, path: string) => () =>
+        new Response(`<feed><entry><title>${title}</title><link href="http://www.legislation.gov.uk${path}"/></entry></feed>`);
+      const housing = {
+        "data.feed": feed("Housing Act 1988", ACT),
+        [`${ACT}/contents/data.xml`]: sample("legislation-housing-schedules-contents.xml"),
+        [`${ACT}/schedule/1/data.xml`]: sample("legislation-housing-schedule-1.xml"),
+        [`${ACT}/schedule/2/data.xml`]: sample("legislation-housing-schedule-2.xml"),
+        [`${ACT}/schedule/1/paragraph/3/data.xml`]: sample("legislation-housing-schedule-1-paragraph.xml"),
+      };
+      const first = async (query: string) => (await search(legislationSearch, query)).results[0];
+      /** A made-up law with these schedules, each a number, a title and what is in it */
+      const lawWith = (...schedules: [address: string, number: string, title: string, body: string][]) => {
+        const PATH = "/ukpga/2001/1";
+        const at = (address: string) => `http://www.legislation.gov.uk${PATH}/schedule/${address}`;
+        const own = (body: string, address: string) => body.replaceAll("@", at(address));
+        const items = (body: string, address: string) =>
+          [...own(body, address).matchAll(/<P1 DocumentURI="([^"]*)"><Pnumber>([^<]*)/g)]
+            .map(([, uri, n]) => `<ContentsItem DocumentURI="${uri}"><ContentsNumber>${n}</ContentsNumber><ContentsTitle Generated="true">Words...</ContentsTitle></ContentsItem>`)
+            .join("");
+        return {
+          "data.feed": feed("Otter Act 2001", PATH),
+          [`${PATH}/contents/data.xml`]: () =>
+            new Response(
+              `<Contents><ContentsItem DocumentURI="http://www.legislation.gov.uk${PATH}/section/1"><ContentsNumber>1</ContentsNumber><ContentsTitle>Schedule 1 and Schedule 9</ContentsTitle></ContentsItem>${schedules
+                .map(([address, number, title, body]) => `<ContentsSchedule DocumentURI="${at(address)}"><ContentsNumber>${number}</ContentsNumber><ContentsTitle>${title}</ContentsTitle>${items(body, address)}</ContentsSchedule>`)
+                .join("")}</Contents>`
+            ),
+          [`${PATH}/section/1/data.xml`]: () => new Response(`<P1><Pnumber>1</Pnumber><Text>The section.</Text></P1>`),
+          ...Object.fromEntries(
+            schedules.map(([address, number, title, body]) => [
+              `${PATH}/schedule/${address}/data.xml`,
+              () =>
+                new Response(
+                  `<Schedule DocumentURI="${at(address)}"><Number>${number}</Number><TitleBlock><Title>${title}</Title></TitleBlock><Reference>Section 1</Reference><ScheduleBody>${own(body, address)}</ScheduleBody></Schedule>`
+                ),
+            ])
+          ),
+        };
+      };
+      const paragraph = (n: string, text: string, under = "") => `<P1 DocumentURI="@${under}/paragraph/${n}"><Pnumber>${n}</Pnumber><P1para><Text>${text}</Text></P1para></P1>`;
+
+      for (const query of [
+        "Housing Act 1988 schedule 1",
+        "Schedule 1 to the Housing Act 1988",
+        "Housing Act 1988, Sch. 1",
+        "first schedule Housing Act 1988",
+        "Housing Act 1988 Schedule I",
+        "Housing Act 1988 schedule one",
+      ]) {
+        test(`"${query}" gives it from the top, with its title`, async () => {
+          answerWith(housing);
+          expect((await first(query)).passage).toMatch(
+            /^Schedule 1: Tenancies Which Cannot be Assured Tenancies \(Part I: The Tenancies\)\nTenancies entered into before commencement\n1\. A tenancy which is entered into before, .*\nTenancies at a low rent\n3\. A tenancy under which/
+          );
+          expect(searches().join()).not.toMatch(/sch|first|one/i);
+        });
+      }
+
+      for (const [query, start] of [
+        ["Housing Act 1988 schedule 1 holiday lettings", "Schedule 1, paragraph 9: Tenancies Which Cannot be Assured Tenancies (Holiday lettings, in Part I: The Tenancies)\nA tenancy the purpose of which"],
+        ["Housing Act 1988 schedule 1 students", "Schedule 1, paragraph 8: "],
+        ["Housing Act 1988 schedule 2 persistently delayed or arrears", "Schedule 2: Grounds for Possession of Dwelling-houses let on Assured Tenancies (Ground 10, in Part II: "],
+      ]) {
+        test(`"${query}" gives the paragraphs that fit best`, async () => {
+          answerWith(housing);
+          expect((await first(query)).passage?.startsWith(start)).toBe(true);
+        });
+      }
+
+      test("a short paragraph is followed by the others under its heading, and no more", async () => {
+        answerWith(housing);
+        const { passage } = await first("Housing Act 1988 schedule 1 low rent");
+        expect(passage).toMatch(/^Schedule 1: .* \(Tenancies at a low rent, in Part I: The Tenancies\)\n3\. A tenancy .*\n3A\. /);
+        expect(passage).not.toContain("holiday");
+      });
+
+      for (const query of ["paragraph 3 of Schedule 1 to the Housing Act 1988", "Housing Act 1988 schedule 1 para 3", "Housing Act 1988 schedule 1 rent paragraph 3"]) {
+        test(`"${query}" gives that paragraph alone`, async () => {
+          answerWith(housing);
+          expect((await first(query)).passage).toBe(
+            "Schedule 1, paragraph 3: Tenancies Which Cannot be Assured Tenancies (Tenancies at a low rent, in Part I: The Tenancies)\n" +
+              "A tenancy under which for the time being no rent is payable."
+          );
+          expect(asked.some((url) => url.endsWith("/schedule/1/data.xml"))).toBe(false);
+        });
+      }
+
+      test("a ground is found by its number, with its repealed words marked", async () => {
+        answerWith(housing);
+        const { passage } = await first("ground 8 of Schedule 2 to the Housing Act 1988");
+        expect(passage).toMatch(/^Parts shown as \[repealed: …\] may still apply to some cases: Schedule 2: [^\n]* \(Ground 8, in Part I: /);
+        expect(passage).toContain("at least [repealed: two] three months’ rent is unpaid");
+      });
+
+      for (const [query, why] of [
+        ["Housing Act 1988 schedule 99", "This law has no Schedule 99."],
+        ["paragraph 99 of Schedule 1 to the Housing Act 1988", "Schedule 1 of this law has no paragraph 99."],
+        ["Housing Act 1988 schedule 2 ground 99", "Schedule 2 of this law has no ground 99."],
+        ["Housing Act 1988 schedule 1 part 7", "Schedule 1 of this law has no Part 7."],
+        ["Housing Act 1988 schedule 1 part 7 paragraph 3", "Schedule 1 of this law has no paragraph 3 in Part 7."],
+        ["Schedule 1 to the Housing Act", "The search names a law without its year, and more than one could be meant."],
+        ["Schedule 1 to the Rent Act 1977", "The search asks for a schedule of another law."],
+        ["schedule 1 offence", "The search asks for a schedule by its number, but not of which law."],
+      ]) {
+        test(`nothing for "${query}"`, async () => {
+          answerWith(housing);
+          const result = await first(query);
+          expect(result.noPassage).toBe(why);
+          expect(result.passage).toBeUndefined();
+        });
+      }
+
+      test("one that is repealed gives nothing, and says so", async () => {
+        answerWith({ "data.feed": feed("Equality Act 2010", "/ukpga/2010/15"), "/ukpga/2010/15/schedule/20/data.xml": sample("legislation-schedule-repealed.xml") });
+        expect((await first("Equality Act 2010 schedule 20")).noPassage).toBe("Schedule 20 of this law has been repealed, and its words are no longer given.");
+        // One that may still hold for some cases is given, and marked.
+        const kept = `<Repeal RetainText="true">The otter must be fed.</Repeal>`;
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", paragraph("1", kept)]));
+        expect((await first("Otter Act 2001 schedule 1")).passage).toBe(
+          "Repealed for at least some cases, and may still apply to others: Schedule 1, paragraph 1: Otters\nThe otter must be fed."
+        );
+        // Read from the top, or for a word in both, it starts with what still stands.
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", paragraph("1", kept) + paragraph("2", "The otter may be fed.")]));
+        expect((await first("Otter Act 2001 schedule 1")).passage).toBe("Schedule 1, paragraph 2: Otters\nThe otter may be fed.");
+        expect((await first("Otter Act 2001 schedule 1 fed")).passage).toBe("Schedule 1, paragraph 2: Otters\nThe otter may be fed.");
+      });
+
+      test("an old law's FIRST SCHEDULE is found from the contents", async () => {
+        answerWith(lawWith(["FIRST", "FIRST SCHEDULE", "Rivers", paragraph("1", "On rivers.")], ["SECOND", "SECOND SCHEDULE", "Lakes", paragraph("1", "On lakes.")]));
+        for (const query of ["Otter Act 2001 schedule 2", "Second Schedule to the Otter Act 2001"]) {
+          expect((await first(query)).passage).toBe("Schedule 2, paragraph 1: Lakes\nOn lakes.");
+        }
+      });
+
+      test("a table at the address of a schedule, with another name, is not that schedule", async () => {
+        answerWith(lawWith(["1", "SCHEDULE 1", "Rivers", paragraph("1", "On rivers.")], ["2", "Table of Derivations", "Notes", paragraph("1", "On notes.")]));
+        expect((await first("Otter Act 2001 schedule 2")).noPassage).toBe("This law has no Schedule 2.");
+      });
+
+      test("numbers that start again in each part need the part", async () => {
+        const part = (n: string, title: string, text: string) => `<Part DocumentURI="@/part/${n}"><Number>Part ${n}</Number><Title>${title}</Title>${paragraph("1", text, `/part/${n}`)}</Part>`;
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", part("I", "Rivers", "On rivers.") + part("II", "Lakes", "On lakes.")]));
+        expect((await first("paragraph 1 of Schedule 1 to the Otter Act 2001")).noPassage).toBe(
+          "Schedule 1 of this law has more than one paragraph 1, and the search doesn't say which: Part I: Rivers; Part II: Lakes."
+        );
+        for (const query of ["paragraph 1 of Part 2 of Schedule 1 to the Otter Act 2001", "Otter Act 2001 schedule 1 part II paragraph 1", "Otter Act 2001 schedule 1 part two"]) {
+          expect((await first(query)).passage, query).toBe("Schedule 1, paragraph 1: Otters (Part II: Lakes)\nOn lakes.");
+        }
+      });
+
+      test("a section that a paragraph puts in another law is no paragraph of the schedule", async () => {
+        const inserted = `After section 4 insert—</Text></P1para><BlockAmendment><P1group><Title>Feeding</Title><P1 DocumentURI="@/paragraph/5"><Pnumber>5</Pnumber><P1para><Text>Quoted words.</Text></P1para></P1></P1group></BlockAmendment><P1para><Text>That is all.`;
+        answerWith(lawWith(["1", "SCHEDULE 1", "Amendments", paragraph("1", inserted) + paragraph("2", "The second.")]));
+        expect((await first("Otter Act 2001 schedule 1")).passage).toBe("Schedule 1: Amendments\n1. After section 4 insert—\n(5) Quoted words.\nThat is all.\n2. The second.");
+        expect((await first("paragraph 5 of Schedule 1 to the Otter Act 2001")).passage).toBeUndefined();
+      });
+
+      test("headings with nothing under them don't end a passage that is cut short", async () => {
+        const group = (title: string, text: string) => `<Pblock DocumentURI="@/crossheading/${title}"><Title>${title}</Title>${paragraph(title.slice(-1), text)}</Pblock>`;
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", group("Group 1", "Short.") + group("Group 2", "Long words ".repeat(43)) + group("Group 3", "More words ".repeat(43)) + group("Group 4", "Last words ".repeat(43))]));
+        const { passage } = await first("Otter Act 2001 schedule 1");
+        expect(passage).toMatch(/words\n…$/);
+      });
+
+      test("a schedule beside a section doesn't change what is given", async () => {
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", paragraph("1", "The schedule.")]));
+        expect((await first("Otter Act 2001 section 1 schedule 1")).passage).toBe("1. Schedule 1 and Schedule 9\nThe section.");
+      });
+
+      for (const query of ["Can my landlord schedule 2 viewings a day Housing Act 1988", "Housing Act 1988 rent payment schedule 3 months"]) {
+        test(`"${query}" asks for no schedule`, async () => {
+          answerWith(housing);
+          await first(query);
+          expect(asked.some((url) => url.includes("/schedule/2/") || url.includes("/schedule/3/"))).toBe(false);
+        });
+      }
     });
 
     test("finds the Landlord and Tenant Act 1985 by its section", async () => {

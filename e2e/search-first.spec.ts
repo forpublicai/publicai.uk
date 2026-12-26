@@ -602,6 +602,19 @@ test.describe("what is searched for", () => {
     ["Human Rights Act 1998 article 2 son school respect right education", "Does my son's school have to respect his right to education under article 2 of the Human Rights Act?"],
     ["Human Rights Act 1998 article 3 prisoners stopped voting elections", "Can prisoners be stopped from voting in elections under article 3 of the Human Rights Act?"],
     ["Human Rights Act 1998 section 6", "What does article 3 of the First Protocol to the Human Rights Act say?", "What about section 6?"],
+    // A schedule by its number, or a part of one
+    ["Town and Country Planning Act 1990 Schedule 1", "What does Schedule 1 to the Town and Country Planning Act 1990 say?"],
+    ["Housing Act 1988 Schedule 2 ground 8", "What is ground 8 of Schedule 2 to the Housing Act 1988?"],
+    ["Equality Act 2010 Schedule 1 paragraph 2", "What does paragraph 2 of Schedule 1 to the Equality Act say?"],
+    ["Data Protection Act 2018 Schedule 2 Part 1 paragraph 3", "What does Schedule 2, Part 1, paragraph 3 of the Data Protection Act 2018 say?"],
+    ["Equality Act 2010 Schedule 9 allow employer", "Under the Equality Act 2010, what does schedule 9 allow an employer to do?"],
+    ["Housing Act 1988 Schedule 2 ground 10", "What is ground 8 of Schedule 2 to the Housing Act 1988?", "What about ground 10?"],
+    ["Equality Act 2010 Schedule 1 paragraph 5", "What does paragraph 2 of Schedule 1 to the Equality Act say?", "And paragraph 5?"],
+    ["Equality Act 2010 Schedule 9", "What does Schedule 1 to the Equality Act say?", "And Schedule 9?"],
+    ["Equality Act 2010 section 20", "What does Schedule 1 to the Equality Act say?", "And section 20?"],
+    ["Housing Act Schedule 1", "What does Schedule 1 to the Housing Act say?"],
+    ["schedule 1 offence", "What is a schedule 1 offence?"],
+    ["Housing Act 1988 landlord 2 viewings", "Can my landlord schedule 2 viewings under the Housing Act 1988?"],
     // Everyday words, in the law's own
     ["Employment Rights Act 1996 dismissed pregnant", "Can I be sacked for being pregnant under the Employment Rights Act 1996?"],
     ["Protection from Eviction Act 1977 landlord evict", "Can my landlord change the locks under the Protection from Eviction Act 1977?"],
@@ -632,7 +645,7 @@ test.describe("what is searched for", () => {
     });
   });
 
-  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "article 3 of the ", "article 3 right to ", "part 1 of schedule 1 ", "Human Rights Act 1998 article 3 right ", "a1p1", "rent will be ", "put up the rent ", "kick me out ", "how long ", "section 1 of the new employment rights act ", "Theft Act section 9 "]) {
+  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "article 3 of the ", "article 3 right to ", "part 1 of schedule 1 ", "schedule 1 ", "paragraph 1 of ", "paragraph 1, 2, ", "can the landlord schedule ", "Human Rights Act 1998 article 3 right ", "a1p1", "rent will be ", "put up the rent ", "kick me out ", "how long ", "section 1 of the new employment rights act ", "Theft Act section 9 "]) {
     test(`a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();

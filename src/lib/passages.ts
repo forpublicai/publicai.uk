@@ -1,5 +1,7 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
 import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
+import { CARDINALS, ORDINALS, numeral } from "./numerals";
+import { readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -25,6 +27,8 @@ const NO_MATCH = { noPassage: "No part of this page fits the search words." };
 const NOT_READ = { noPassage: "This page could not be read." };
 const TOO_SLOW = { noPassage: "This page took too long to read." };
 const OTHER_LAW = { noPassage: "The search asks for a section of another law." };
+const OTHER_LAWS_SCHEDULE = { noPassage: "The search asks for a schedule of another law." };
+const WHICH_LAW = { noPassage: "The search asks for a schedule by its number, but not of which law." };
 const ONLY_NAMED = { noPassage: "The search gives the name of this law, not what to find in it." };
 const WHICH_YEAR = { noPassage: "The search names a law without its year, and more than one could be meant." };
 const FITS_LESS = { noPassage: "Another of these laws fits the search better." };
@@ -332,7 +336,16 @@ function withSectionsBelow(sections: Section[], index: number): Line[] {
  * The run of whole lines, from one section and those under it, with the most of the words. Null when none has half of
  * them. With `orStart`, that is for sections already known to fit, which are then read from the top.
  */
-function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orStart = false): string | null {
+const bestPassage = (sections: Section[], words: string[], wordsOf: WordsOf, orStart = false): string | null =>
+  bestRun(sections, words, wordsOf, orStart)?.text ?? null;
+
+/** The same with the section it is from, and whether it is all of that. */
+function bestRun(
+  sections: Section[],
+  words: string[],
+  wordsOf: WordsOf,
+  orStart: boolean
+): { text: string; index: number; isWhole: boolean } | null {
   const max = CHAT_LIMITS.passageChars;
   const read = sections.map((section, i) => ({
     mark: section.mark ?? "",
@@ -348,8 +361,8 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
   // A part headed "Fees" is about fees. That says as much as the rarest word turning up elsewhere.
   const rarest = Math.max(0, ...weights.values());
 
-  let best = { score: 0, text: "" };
-  for (const { mark, heading, headingWords, isAsked, lines } of read) {
+  let best = { score: 0, text: "", index: 0, isWhole: false };
+  for (const [index, { mark, heading, headingWords, isAsked, lines }] of read.entries()) {
     const label = heading ? `${mark}${cut(heading, 200)}\n` : "";
     for (let start = 0; start < lines.length; start++) {
       if (start > 0 && !words.some((w) => lines[start].words.has(w))) continue;
@@ -381,11 +394,12 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
       );
       const isFirst = orStart && !best.text;
       if (score > best.score || isFirst) {
-        best = { score, text: cut(text.trim() + (end < lines.length ? "\n…" : ""), max) };
+        const all = text.trim() + (end < lines.length ? "\n…" : "");
+        best = { score, text: cut(all, max), index, isWhole: start === 0 && end === lines.length && all.length <= max };
       }
     }
   }
-  return best.text || null;
+  return best.text ? best : null;
 }
 
 // ─── GOV.UK ──────────────────────────────────────────────────────────────────
@@ -555,24 +569,6 @@ function scheduleArticles(entries: ContentsEntry[], number: string): ScheduleArt
 const smallLetters = (heading: string) =>
   heading.replace(/\b[A-Z]{3,}\b/g, (word) => (/^[IVXL]+$/.test(word) ? word : word[0] + word.slice(1).toLowerCase()));
 
-const ORDINALS = [
-  "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
-  "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth",
-];
-const CARDINALS = [
-  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
-  "thirteen", "fourteen", "fifteen", "sixteen",
-];
-/** "1", "1st", "first", "one" and "I" all as "1". Anything else stays as it is, in small letters. */
-function numeral(written: string): string {
-  const word = written.toLowerCase();
-  const named = ORDINALS.indexOf(word) + 1 || CARDINALS.indexOf(word) + 1;
-  if (named) return String(named);
-  if (!/^[ivxl]+$/.test(word)) return word.replace(/^(\d+)(?:st|nd|rd|th)$/, "$1");
-  const values = [...word].map((letter) => ({ i: 1, v: 5, x: 10, l: 50 })[letter]!);
-  return String(values.reduce((sum, value, i) => sum + (value < (values[i + 1] ?? 0) ? -value : value), 0));
-}
-
 const LAW_WORD = "(?:act|order|regulations?|rules|measure)";
 const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
 /** A provision's number, as in "21", "4A" or "3.7A1". It is not a year: "Regulation 2019" is a law. */
@@ -655,14 +651,18 @@ function lawNameIn(search: string, wordsOf: WordsOf, ending = LAW_NAME): string 
  */
 export function lawSearches(query: string, wordsOf: WordsOf): { title: string; text: string } {
   const tidy = tidyNames(query);
-  if (!NUMBERED.test(tidy)) return { title: lawNameIn(tidy, wordsOf) ?? tidy, text: tidy };
+  const hasSection = NUMBERED.test(tidy);
+  // Without a law, "schedule 1 offence" says more than "offence".
+  const hasSchedule = !hasSection && (LAW_NAME.test(tidy) || ACT_WITHOUT_YEAR.test(tidy)) && scheduleIn(tidy) !== null;
+  if (!hasSection && !hasSchedule) return { title: lawNameIn(tidy, wordsOf) ?? tidy, text: tidy };
+  const without = (by: string) => (hasSection ? tidy.replace(NUMBERED, by) : withoutSchedule(tidy, by));
   // What is left of "section 21 of the Housing Act 1988" starts with "of the".
-  const words = tidy.replace(NUMBERED, " ").split(/\s+/).filter(Boolean);
+  const words = without(" ").split(/\s+/).filter(Boolean);
   const isEmpty = (word: string) => JOINS_NAMES.test(word) || wordsOf(word).length === 0;
   while (words.length > 0 && isEmpty(words[0])) words.shift();
   while (words.length > 0 && isEmpty(words.at(-1)!)) words.pop();
   const text = words.join(" ") || tidy;
-  return { title: lawNameIn(tidy.replace(NUMBERED, " the "), wordsOf) ?? text, text };
+  return { title: lawNameIn(without(" the "), wordsOf) ?? text, text };
 }
 
 /** An Act named without its year. Only capitals tell it from the verb. */
@@ -917,14 +917,14 @@ const EARLIER_ONE = /\b(old|older|previous|former|earlier|original|first)$/i;
 function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Set<string> } {
   const text = oneSpace(tidyNames(query));
   const assumed = new Set<string>();
-  const hasSection = NUMBERED.test(text);
+  const hasSection = NUMBERED.test(text) || scheduleIn(text) !== null;
   let done = "";
   let from = 0;
   for (const { 0: act, 1: year, index } of text.matchAll(ANY_ACT)) {
     const end = index + act.length;
     const piece = text.slice(from, end);
     from = end;
-    const name = year ? null : lawNameIn(piece.replace(ANY_NUMBERED, " the "), wordsOf, /\bact$/i);
+    const name = year ? null : lawNameIn(swapSchedules(piece.replace(ANY_NUMBERED, " the "), () => " the "), wordsOf, /\bact$/i);
     if (!name || !piece.endsWith(name)) {
       done += piece;
       continue;
@@ -939,7 +939,11 @@ function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Se
     const law = EARLIER_ONE.test(before.trim()) ? undefined : YEARS.get(bareName(nameAfter ?? name));
     if (law) assumed.add(law);
     // With capitals, it can be told from the verb.
-    const isShared = hasSection && (BEFORE_NAME.test(before) || new RegExp(`^[ ,(:]*${NUMBERED.source}`, "i").test(text.slice(end)));
+    const isBesideName =
+      BEFORE_NAME.test(before) ||
+      new RegExp(`^[ ,(:]*${NUMBERED.source}`, "i").test(text.slice(end)) ||
+      /^[ ,(:]*\0/.test(swapSchedules(text.slice(end), () => "\0")) || /\0[ ,(:]*$/.test(swapSchedules(before, () => "\0"));
+    const isShared = hasSection && isBesideName;
     const shared = isShared ? sharedName(nameAfter ?? name) : undefined;
     const written =
       law ?? shared ?? (bareName(nameAfter ?? name) === "housing act" ? "Housing Act" : (nameAfter ?? name));
@@ -1003,9 +1007,11 @@ const SECTION = "([\ue000-\ue7ff])";
 const LAW = "([\ue800-\uefff])";
 
 /** How a question says that a section is in a law. The surest come first. */
-const JOINED: { pattern: RegExp; isLawFirst: boolean; isForArticles?: boolean }[] = [
+const JOINED: { pattern: RegExp; isLawFirst: boolean; isForArticles?: boolean; isForSchedules?: boolean }[] = [
   // "section 21 of the Housing Act 1988"
   { pattern: new RegExp(`${SECTION},? (?:of|in|under|from) (?:the )?${LAW}`, "i"), isLawFirst: false },
+  // "Schedule 2 to the Housing Act 1988"
+  { pattern: new RegExp(`${SECTION},? to (?:the )?${LAW}`, "i"), isLawFirst: false, isForSchedules: true },
   // "Housing Act 1988 section 21", "Housing Act 1988 (s.21)"
   { pattern: new RegExp(`${LAW}(?: ?['’]s?)?[ (]*${SECTION}`), isLawFirst: true },
   // "Housing Act 1988, s.21" or "Housing Act 1988: s.21", but not "Since the Renters' Rights Act 2025, section 21 evictions"
@@ -1027,6 +1033,8 @@ const JOINED: { pattern: RegExp; isLawFirst: boolean; isForArticles?: boolean }[
   { pattern: new RegExp(`${LAW} (?:say|says|said) (?:in|under) ${SECTION}`, "i"), isLawFirst: true, isForArticles: true },
 ];
 const isArticle = (section: string) => /^a/i.test(section);
+/** As it is written by scheduleName */
+const isSchedule = (section: string) => section.startsWith("Schedule ");
 
 /** Whether a section's number is the start of a thing's name: "section 21 evictions", not "does section 21 apply". */
 function isThingNamed(text: string, wordsOf: WordsOf): boolean {
@@ -1158,6 +1166,16 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
   let marked = (hasArticle ? named.replace(A_PLACE, markPlace) : named).replace(ANY_NUMBERED, (section) =>
     String.fromCharCode(FIRST_SECTION + sections.push(section) - 1)
   );
+  // Beside a section, a schedule is only mentioned.
+  if (sections.length === 0) {
+    const others = scheduleIn(marked);
+    marked = swapSchedules(marked, (written) => {
+      const schedule = scheduleIn(written)!;
+      const isFirst = sections.length === 0;
+      return ` ${String.fromCharCode(FIRST_SECTION + sections.push(scheduleName(isFirst ? others! : schedule)) - 1)} `;
+    });
+    if (sections.length > 0) marked = oneSpace(withoutSchedule(marked));
+  }
   for (const ending of [LAW_NAME, ACT_WITHOUT_YEAR]) {
     for (let name = lawNameIn(marked, wordsOf, ending); name; name = lawNameIn(marked, wordsOf, ending)) {
       // "The Act 1988" has no name to search for.
@@ -1198,11 +1216,12 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     return law ? { ...found, law, section, isYearAssumed: true } : undefined;
   };
 
-  const joined = JOINED.flatMap(({ pattern, isLawFirst, isForArticles }) => {
+  const joined = JOINED.flatMap(({ pattern, isLawFirst, isForArticles, isForSchedules }) => {
     const match = pattern.exec(text);
     if (!match) return [];
     const [law, section] = isLawFirst ? [match[1], match[2]] : [match[2], match[1]];
     if (isForArticles && !isArticle(sectionAt(section))) return [];
+    if (isForSchedules && !isSchedule(sectionAt(section))) return [];
     return [{ law: lawAt(law), section: sectionAt(section), words: match[0] }];
   }).find(({ law, section, words }) => {
     if (!isLaw(law, CHANGES_RENTING) || !isRentingSection(section)) return true;
@@ -1238,6 +1257,8 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
   if (isLaw(says, RENTING_ACT) || (isOwn && !isRentingSection(about))) {
     return { ...found, law: says, section: about, isYearAssumed: assumed.has(says) };
   }
+  // A question about a schedule and one law means that law's, unless the law is known for changing another.
+  if (isSchedule(firstSection) && laws.length === 1 && !isLaw(laws[0], CHANGES_RENTING)) return { ...found, section: firstSection };
   if (laws.length === 0) return { ...found, section: firstSection, isThing: isThingNamed(text, wordsOf) };
   return { ...found, otherSection: firstSection };
 }
@@ -1623,13 +1644,19 @@ async function lawPassage(
   if (number && !isNamed && LAW_NAME.test(query)) return OTHER_LAW;
   if (number && !isNamed && (ACT_WITHOUT_YEAR.test(query) || /\bhousing act\b/i.test(query))) return WHICH_YEAR;
 
+  const scheduleAsked = number ? null : scheduleIn(query);
+  if (scheduleAsked && !isNamed) {
+    if (LAW_NAME.test(query)) return OTHER_LAWS_SCHEDULE;
+    return ACT_WITHOUT_YEAR.test(query) || /\bhousing act\b/i.test(query) ? WHICH_YEAR : WHICH_LAW;
+  }
+
   const inTitle = wordsOf(title);
-  const words = wordsOf(query.replace(NUMBERED, " "));
+  const words = wordsOf(scheduleAsked ? withoutSchedule(query) : query.replace(NUMBERED, " "));
   const beyondName = words.filter((w) => !inTitle.includes(w));
-  const terms = termsIn(query, inTitle, wordsOf);
+  const terms = scheduleAsked ? [] : termsIn(query, inTitle, wordsOf);
   // "Housing Act 1988" asks for the law itself.
   const isInTitle = ({ names }: Term) => names.every((name) => name.words.every((w) => inTitle.includes(w)));
-  if (!number && isNamed && beyondName.length === 0 && terms.every(isInTitle)) return ONLY_NAMED;
+  if (!number && !scheduleAsked && isNamed && beyondName.length === 0 && terms.every(isInTitle)) return ONLY_NAMED;
   // Without a named law, a number says too little: other words have to fit as well.
   if (number && !isNamed && beyondName.length === 0) return NO_MATCH;
 
@@ -1637,6 +1664,7 @@ async function lawPassage(
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
   const contents = readPage(`${law}/contents/data.xml`, signal);
   const pageAt = (address: string) => readPage(`${address}/data.xml`, signal);
+  if (scheduleAsked) return passageOfSchedule(law, scheduleAsked, beyondName, wordsOf, contents, pageAt);
   if (!number) return passageAbout(provisionsIn(contentsEntries(await contents)), query, terms, new Set(inTitle), isNamed, wordsOf, signal);
 
   // A section has its number in its address, so its page is asked for at once.
@@ -1724,13 +1752,203 @@ function readSection(
 const firstStanding = (lines: Line[]) =>
   Math.max(0, lines.findIndex(({ text }) => !/^(?:\(\w+\) )*\uf8f0[^\uf8f1]*\uf8f1$/.test(text)));
 
+/** A passage without the line on its repealed words, when they all come after the part given. */
+const withoutIdleMark = (passage: string) =>
+  passage.replace(PARTLY_REPEALED, "").includes("[repealed: ") ? passage : passage.replace(PARTLY_REPEALED, "");
+
 /** The part of a section that fits best, or null when it has no words left. */
 function sectionPassage({ mark, heading, lines }: ReadSection, words: string[], wordsOf: WordsOf): string | null {
   const passage = bestPassage([{ mark, heading, ownHeading: heading, level: 1, lines }], words, wordsOf, true);
-  if (!passage) return null;
-  // The repealed words may all come after the part given.
-  const showsRepeals = passage.replace(PARTLY_REPEALED, "").includes("[repealed: ");
-  return showsRepeals ? passage : passage.replace(PARTLY_REPEALED, "");
+  return passage && withoutIdleMark(passage);
+}
+
+// ─── Schedules asked for by number ───────────────────────────────────────────
+
+/** Words that the site puts in place of repealed ones: "(a) . . . . ." */
+const ONLY_DOTS = /^(?:\(\w+\) )*[\s.…]*$/;
+const WHOLLY_REPEALED = /^(?:\(\w+\) )*\uf8f0[^\uf8f1]*\uf8f1$/;
+const titleIn = (markup: string) => plain(markup.replace(/<CommentaryRef\b[^>]*>/g, "")).replace(/^[\s.…]+$/, "");
+/** "Part 2: Exceptions" for its heading, or only the one it has */
+const nameOfHolder = ({ number, title }: Holder) => [smallLetters(titleIn(number)), titleIn(title)].filter(Boolean).join(": ");
+
+interface UnitRead {
+  number: string;
+  address: string;
+  /** The names of what it is in, the nearest last */
+  places: string[];
+  lines: Line[];
+  isGone: boolean;
+}
+
+function readUnit({ number, address, xml, holders }: ScheduleUnit): UnitRead {
+  // Its own number is in its heading. Another can be that of a section it puts in some other law.
+  const own = number ? xml.replace(/^(<P1\b[^>]*>\s*)<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/, "$1") : xml;
+  const lines = lawLines(showRepeals(own), true).filter((line) => !ONLY_DOTS.test(line.text));
+  return {
+    number: titleIn(number).replace(/\.$/, ""),
+    address,
+    places: holders.map(nameOfHolder).filter(Boolean),
+    lines,
+    isGone: lines.length > 0 && lines.every((line) => WHOLLY_REPEALED.test(line.text)),
+  };
+}
+
+const withoutBrackets = (line: Line): Line => {
+  const bare = (text: string) => text.replace(/[\uf8f0\uf8f1]/g, "");
+  return { text: bare(line.text), lead: line.lead && bare(line.lead) };
+};
+
+/** Words of a schedule as a section to choose a passage from, with what has to be said before them. */
+function asSection(schedule: { number: string; title: string }, units: UnitRead[], page: string, address: string): Section {
+  const [{ places, number }] = units;
+  const isOne = units.length === 1;
+  /** What all of them are in */
+  const shared = places.filter((place, i) => units.every((u) => u.places[i] === place && u.places.slice(0, i).every((p, j) => p === places[j])));
+  const lines = units.flatMap((unit, i) => {
+    const before = units[i - 1]?.places ?? shared;
+    const from = unit.places.findIndex((place, j) => place !== before[j]);
+    const headings = from < 0 ? [] : unit.places.slice(Math.max(from, shared.length)).map((text) => ({ text }));
+    const named = isOne || !unit.number ? unit.lines : unit.lines.map((l, j) => (j === 0 ? { ...l, text: `${unit.number}. ${l.text}` } : l));
+    return [...headings, ...named];
+  });
+  const isGone = units.every((u) => u.isGone);
+  const isPartlyGone = !isGone && lines.some((l) => l.text.includes(REPEAL_START));
+  const where = shared.length > 0 ? ` (${shared.toReversed().join(", in ")})` : "";
+  const name = `${schedule.number}${isOne && number ? `, paragraph ${number}` : ""}`;
+  return {
+    mark: (isGone ? "" : startMark(page, address) + decode(changeMark(page, address))) + (isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : ""),
+    heading: [name, schedule.title].filter(Boolean).join(": ") + where,
+    ownHeading: shared.at(-1) ?? schedule.title,
+    level: 1,
+    lines: isGone ? lines.map(withoutBrackets) : lines,
+  };
+}
+
+const samePlace = (a: UnitRead, b: UnitRead) => a.places.length === b.places.length && a.places.every((place, i) => place === b.places[i]);
+
+/**
+ * What a page has of the schedule asked for. Null when the page isn't of that schedule, or has not the
+ * one paragraph asked for.
+ */
+function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf: WordsOf): Passage | null {
+  const read = readSchedule(lawText(page));
+  // The site gives some tables an address like that of a schedule.
+  if (!read || scheduleNumber(titleIn(read.number)) !== asked.number) return null;
+  const name = `Schedule ${asked.number.toUpperCase()}`;
+  const schedule = { number: name, title: titleIn(read.title) };
+  const { part, paragraph, ground } = asked;
+
+  let units = read.units;
+  if (part !== undefined) {
+    units = units.filter((u) => u.holders.some((h) => partIn(titleIn(h.number)) === part));
+    if (units.length === 0) return paragraph ? null : { noPassage: `${name} of this law has no Part ${part.toUpperCase()}.` };
+  }
+  if (ground !== undefined) {
+    const isAsked = (h: Holder) => new RegExp(`^ground ${ground}$`, "i").test(titleIn(h.title).replace(/\.$/, ""));
+    units = units.filter((u) => u.holders.some(isAsked));
+    if (units.length === 0) return { noPassage: `${name} of this law has no ground ${ground.toUpperCase()}.` };
+  }
+  if (paragraph !== undefined) {
+    units = units.filter((u) => titleIn(u.number).replace(/\.$/, "").toLowerCase() === paragraph);
+    const parts = new Set(units.map((u) => u.holders.find((h) => h.kind === "Part")));
+    if (parts.size > 1) return severalParagraphs(asked, [...parts].map((p) => (p ? nameOfHolder(p) : schedule.title)));
+    if (units.length === 0) return null;
+  }
+
+  const all = units.map(readUnit).filter((u) => u.lines.length > 0);
+  if (all.length === 0) {
+    const what = paragraph ? `Paragraph ${paragraph.toUpperCase()} of ${name}` : name;
+    const isRepealed = /(?:\.\s*){3}|<Repeal\b/.test(units.map((u) => u.xml).join("") || read.number);
+    return { noPassage: isRepealed ? `${what} of this law has been repealed, and its words are no longer given.` : `The site has no text for ${what} of this law.` };
+  }
+  const section = (some: UnitRead[]) => {
+    const shared = [...(units.find((u) => u.address === some[0].address)?.holders ?? [])].reverse();
+    const around = shared.find((h) => h.address && some.every((u) => units.some((v) => v.address === u.address && v.holders.includes(h))));
+    return asSection(schedule, some, page, some.length === 1 ? some[0].address : (around?.address ?? read.address));
+  };
+  const places = new Set(all.flatMap((u) => u.places));
+  const from = (some: UnitRead[]) => {
+    const lines = bestPassage([section(some)], [], wordsOf, true)?.split("\n");
+    if (!lines) return NO_MATCH;
+    // Cut short, it can end in headings with nothing under them.
+    while (lines.at(-1) === "…" && places.has(lines.at(-2)!)) lines.splice(-2, 1);
+    return { passage: withoutIdleMark(lines.join("\n")) };
+  };
+
+  // Words that are in all of its titles don't say which paragraph is meant.
+  const inTitle = wordsOf(schedule.title);
+  const beyond = words.filter((w) => !inTitle.includes(w));
+  const wordsIn = (u: UnitRead) => new Set(wordsOf([...u.places, ...u.lines.map((l) => l.text)].join("\n")));
+  const found = all.map((unit) => ({ unit, count: beyond.filter((w) => wordsIn(unit).has(w)).length }));
+  const most = Math.max(...found.map((f) => f.count));
+  // Read from the top, it starts with what still stands.
+  if (most === 0) return from(all.slice(Math.max(0, all.findIndex((u) => !u.isGone))));
+
+  const standing = found.filter((f) => !f.unit.isGone && f.count >= most / 2).map((f) => f.unit);
+  const fitting = standing.length > 0 ? standing : found.filter((f) => f.count > 0).map((f) => f.unit);
+  // The marks take long to work out, so only those of the paragraph that is chosen are.
+  const choice = bestRun(fitting.map((u) => asSection(schedule, [u], "", "")), beyond, wordsOf, true);
+  if (!choice) return NO_MATCH;
+  const chosen = fitting[choice.index];
+  const own = bestRun([section([chosen])], beyond, wordsOf, true);
+  if (!own) return NO_MATCH;
+  // A short one is followed by those under the same heading, as far as there is room.
+  const run = [chosen];
+  if (own.isWhole && paragraph === undefined) {
+    for (const next of all.slice(all.indexOf(chosen) + 1)) {
+      if (!samePlace(next, chosen)) break;
+      const longer = bestRun([section([...run, next])], [], wordsOf, true);
+      if (!longer?.isWhole) break;
+      run.push(next);
+    }
+  }
+  return run.length > 1 ? from(run) : { passage: withoutIdleMark(own.text) };
+}
+
+/** "1" for "SCHEDULE 1", "FIRST SCHEDULE" and "Schedule I" */
+const scheduleNumber = (heading: string) => scheduleIn(heading.replace(/schedule/i, "Schedule"))?.number;
+
+const severalParagraphs = ({ number, paragraph = "" }: ScheduleAsked, places: string[]): Passage => ({
+  noPassage: cut(
+    `Schedule ${number.toUpperCase()} of this law has more than one paragraph ${paragraph.toUpperCase()}, and the search doesn't say which: ${places.join("; ")}.`,
+    500
+  ),
+});
+
+/** A schedule asked for by its number, or one paragraph of it. Never anything else, as each number is about something else. */
+async function passageOfSchedule(
+  law: string,
+  asked: ScheduleAsked,
+  words: string[],
+  wordsOf: WordsOf,
+  contents: Promise<string>,
+  pageAt: (address: string) => Promise<string>
+): Promise<Passage> {
+  const name = `Schedule ${asked.number.toUpperCase()}`;
+  const schedulePath = `/schedule/${asked.number.toUpperCase()}`;
+  // Its number is in its address, so its page is asked for at once, and that of one paragraph is much smaller.
+  const ownPath = asked.paragraph && !asked.part ? `${schedulePath}/paragraph/${asked.paragraph.toUpperCase()}` : schedulePath;
+  const ownPage = pageAt(law + ownPath);
+  const passageOn = (page: string) => scheduleOn(page, asked, words, wordsOf);
+  const fromNumber = async (): Promise<Passage> => {
+    const passage = passageOn(await ownPage);
+    if (!passage) throw new Error("The page doesn't show that it is the schedule");
+    return passage;
+  };
+  const fromContents = async (): Promise<Passage> => {
+    const entries = contentsEntries(await contents);
+    if (entries.length === 0) throw new Error("The law has no list of contents");
+    const entry = entries.find((e) => e.kind === "Schedule" && !e.isNumberMadeUp && scheduleNumber(e.number) === asked.number);
+    if (!entry) return { noPassage: `This law has no ${name}.` };
+    const inSchedule = entries.filter((e) => e.above.includes(entry));
+    // Its own page may not be that of the schedule asked for, or fail.
+    const isParagraph = (e: ContentsEntry) => e.number.replace(/\.$/, "").toLowerCase() === asked.paragraph;
+    const paragraphs = inSchedule.filter((e) => e.kind === "Item" && !e.isNumberMadeUp && isParagraph(e));
+    const address = paragraphs.length === 1 && !asked.part ? paragraphs[0].address : entry.address;
+    const passage = passageOn(await (address.endsWith(ownPath) ? ownPage : pageAt(address)));
+    return passage ?? { noPassage: asked.paragraph ? `${name} of this law has no paragraph ${asked.paragraph.toUpperCase()}${asked.part ? ` in Part ${asked.part.toUpperCase()}` : ""}.` : NO_MATCH.noPassage };
+  };
+  return Promise.any([fromNumber(), fromContents()]);
 }
 
 /** The passage of a law on what is asked. Of the sections that fit about as well, one that still stands comes first. */
