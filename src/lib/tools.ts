@@ -805,7 +805,7 @@ export const legislationSearch = tool({
   parameters: z.object({
     query: z
       .string()
-      .describe("The name of an Act with its year, and a section if you know it, as in 'Housing Act 1988 section 21'. Or two or three key words: every word has to appear, so keep it short"),
+      .describe("The name of an Act with its year, and a section or schedule if you know it, as in 'Housing Act 1988 section 21'. Or two or three key words: every word has to appear, so keep it short"),
   }),
   execute: async ({ query }, options) => {
     const { isSettled } = (options ?? {}) as LawSearchOptions;

@@ -2,6 +2,7 @@ import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 }
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
 import { inLawWords, isAboutRenting, isAskedFromElsewhere, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
+import { samePlaceIn, withoutPlan } from "./schedules";
 import { isStopWord, topicWords as stemsOf, type LawSearchOptions } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
@@ -70,7 +71,7 @@ function isFollowUp(question: string): boolean {
 /** Turns to another part of the same law: "what about deposits?", but not "what about in Wales?" */
 const TURNS_TO = /^\s*((and|but|or|so|then|also)\s+)?(what|how) about (?!(in|if|when|for|it|this|that|they|them)\b)/i;
 /** "A section 106 agreement" is a thing with a name of its own, whatever law came before. */
-const IS_A_KIND = /\ban?\s+(section|s\.?|article|regulation|rule)\s*\d/i;
+const IS_A_KIND = /\ban?\s+(section|s\.?|article|regulation|rule|schedule)\s*\d/i;
 
 const lawIn = (question: string, isRentingTalk = false) =>
   lawReference(question, (word) => (isStopWord(word) ? [] : [word]), isRentingTalk);
@@ -131,6 +132,8 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
         current = { ...current, law: current.nameOnly, isOtherAct: true };
       }
       // "Does the Housing Act cover lodgers?" is about the whole Act, not the section before.
+      // "What about ground 10?" is still about the schedule before.
+      const samePlace = own.section ? null : samePlaceIn(current.section, question);
       const isElsewhere = isShort || (TURNS_TO.test(question) && topicWords(own.rest).length > 0);
       // After "Did the Renters' Rights Act 2025 end section 21?", section 8 isn't in that Act either.
       const isOther =
@@ -138,7 +141,7 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
         (current.otherSection !== "" ||
           (own.isThing && !current.section) ||
           (current.isByNumber && own.section !== ""));
-      const section = own.section || (isElsewhere ? "" : current.section);
+      const section = own.section || samePlace || (isElsewhere ? "" : current.section);
       // After article 3 of the First Protocol, "and article 2?" is in it too, but "what does article 3
       // say about torture?" isn't.
       const isAnother = own.law !== "" || (own.section !== "" && topicWords(own.rest).length > 0);
@@ -201,7 +204,7 @@ function queryFor(toolName: string, { questions, law: lawNamed, isArticle, guida
 
   const inLaw = new Set(keyWords(law).map((word) => word.toLowerCase()));
   // "Put up the rent" would lose its first two words, and no law has them.
-  const inItsWords = (text: string) => (isLaw ? inLawWords(text) : text);
+  const inItsWords = (text: string) => (isLaw ? withoutPlan(inLawWords(text)) : text);
   // Without a section, "how long" helps to choose one. The key words leave it out.
   const withPeriod = (text: string) => (isLaw && /\d{4}$/.test(law) ? text.replace(/\bhow long\b/gi, "period") : text);
   // "Part 7 of the Housing Act 1996" would look like the place of an article of this law.
