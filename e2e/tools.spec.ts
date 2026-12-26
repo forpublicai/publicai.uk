@@ -14,8 +14,8 @@ import {
 // These call the search functions directly with saved sample answers. Nothing reaches the network.
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
-// Of the pages, govuk-page-claim and those named legislation-named-*, -order-* and -partly-repealed are cut
-// down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
+// -point-* and -schedule-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -710,6 +710,208 @@ test.describe("passages", () => {
       expect(first).toMatch(/^\(1\) An assured tenancy cannot be brought to an end by the landlord except by—$/);
       expect(rest.join("\n")).toContain("under section 7 [repealed: or 21] and");
       expect(passage).not.toMatch(/\]\[|\[repealed: \.*\]/);
+    });
+
+    test("each part of a long repealed paragraph is marked as repealed, and nothing that stands is", async () => {
+      answerWith({ ...housingAct, "/ukpga/1988/50/section/14/data.xml": sample("legislation-long-repeal.xml") });
+      const passageFor = async (words: string) =>
+        (await search(legislationSearch, `Housing Act 1988 section 14 ${words}`)).results[0].passage!;
+      const passages = await Promise.all(
+        ["", "tenant refers notice", "billing authority served", "undue hardship", "chairman", "chairman land valuation"].map(passageFor)
+      );
+      for (const passage of passages) {
+        expect(passage.length).toBeLessThanOrEqual(CHAT_LIMITS.passageChars);
+        // Every line closes the brackets it opens, whether or not the paragraph goes on.
+        for (const line of passage.split("\n").slice(1)) {
+          expect(line.split("[").length, line).toBe(line.split("]").length);
+          expect(line).not.toMatch(/\[repealed:\s*[….]?\]/);
+        }
+      }
+      // Subsection (7) is one repealed sentence of 700 characters.
+      expect(passages[3]).toMatch(/\n\(7\) \[repealed: Where a notice under section 13\(2\) above has been referred [^\]]*may direct\.\]/);
+      // In subsection (1), new words stand beside the repealed ones.
+      expect(passages[1]).toMatch(/\(1\) \[repealed: Where, under [^\]]*that section,\] Where an application is made/);
+    });
+
+    test("sentences and cut passages keep the bracket round repealed words", async () => {
+      const repeal = (text: string) => `<Repeal RetainText="true">${text}</Repeal>`;
+      const passageOf = async (paragraph: string, words: string) => {
+        const page = `<Body><P1><Pnumber>14</Pnumber><P1para><Text>${paragraph}</Text></P1para></P1></Body>`;
+        answerWith({ ...housingAct, "/ukpga/1988/50/section/14/data.xml": () => new Response(page) });
+        return (await search(legislationSearch, `Housing Act 1988 section 14 ${words}`)).results[0].passage!;
+      };
+      const filler = "The usual words come first and say little of use. ".repeat(12);
+      const late = await passageOf(
+        `It stands. ${repeal(`${filler}A badger must give notice; the otter [or stoat] need not.`)} The heron still may.`,
+        "badger heron"
+      );
+      expect(late.split("\n").slice(-3)).toEqual([
+        "[repealed: A badger must give notice;]",
+        "[repealed: the otter [or stoat] need not.]",
+        "The heron still may.",
+      ]);
+      // One sentence longer than a passage.
+      const long = await passageOf(repeal(`the badger ${"and the badger ".repeat(100)}`), "badger");
+      expect(long.length).toBeLessThanOrEqual(CHAT_LIMITS.passageChars);
+      expect(long).toMatch(/\n\[repealed: the badger [^\]]* …\]$/);
+      const whole = await passageOf(`${"and the badger ".repeat(100)}`, "badger");
+      expect(whole).not.toContain("repealed");
+      expect(whole).toMatch(/ …$/);
+    });
+
+    test.describe("a number with a point", () => {
+      const rules = {
+        "data.feed": () =>
+          new Response(
+            `<feed><entry><title>The Civil Procedure Rules 1998</title><link href="http://www.legislation.gov.uk/uksi/1998/3132"/></entry></feed>`
+          ),
+        "/uksi/1998/3132/contents/data.xml": sample("legislation-point-contents.xml"),
+        "/uksi/1998/3132/rule/3.4/data.xml": sample("legislation-point-rule.xml"),
+      };
+      for (const query of [
+        "Civil Procedure Rules 1998 rule 3.4",
+        "rule 3.4(2)(a) of the Civil Procedure Rules 1998",
+        "Civil Procedure Rules 1998 rule 3.4 and 3.5",
+      ]) {
+        test(query, async () => {
+          answerWith(rules);
+          const { results } = await search(legislationSearch, query);
+          expect(searches().join()).not.toMatch(/3\.4|%203\b|\.4/);
+          expect(results[0].passage).toMatch(/^3\.4\. Power to strike out a statement of case\n\(1\) In this rule/);
+        });
+      }
+
+      test("a number that isn't there gives nothing, and never a shorter one", async () => {
+        const item = `<Contents><ContentsItem DocumentURI="http://www.legislation.gov.uk/uksi/1998/3132/rule/3"><ContentsNumber>3</ContentsNumber><ContentsTitle>Another rule</ContentsTitle></ContentsItem></Contents>`;
+        for (const contents of [rules["/uksi/1998/3132/contents/data.xml"], () => new Response(item)]) {
+          answerWith({ ...rules, "/uksi/1998/3132/contents/data.xml": contents });
+          for (const number of ["3.99", "3.4.2", "3.4x"]) {
+            const { results } = await search(legislationSearch, `Civil Procedure Rules 1998 rule ${number}`);
+            expect(results[0].noPassage, number).toContain("No part of this page fits");
+          }
+        }
+        answerWith(rules);
+        const { results } = await search(legislationSearch, "Civil Procedure Rules 1998 rule 3");
+        expect(results[0].noPassage).toContain("No part of this page fits");
+      });
+    });
+
+    test.describe("an article in a schedule", () => {
+      const feed = (title: string, path: string) => () =>
+        new Response(`<feed><entry><title>${title}</title><link href="http://www.legislation.gov.uk/${path}"/></entry></feed>`);
+      const ACT = "/ukpga/1998/42";
+      const rights = {
+        "data.feed": feed("Human Rights Act 1998", "ukpga/1998/42"),
+        [`${ACT}/contents/data.xml`]: sample("legislation-schedule-contents.xml"),
+        [`${ACT}/section/8/data.xml`]: () =>
+          new Response(`<Body><P1><Pnumber>8</Pnumber><Text>A court may grant such relief as it considers just.</Text></P1></Body>`),
+        [`${ACT}/schedule/1/part/I/chapter/7/data.xml`]: sample("legislation-schedule-article.xml"),
+        // Its pages all have this shape.
+        [`${ACT}/schedule/1/part/I/chapter/2/data.xml`]: () =>
+          new Response(`<Chapter><Number>Article 3</Number><Title>Prohibition of torture</Title><P><Text>No one shall be subjected to torture.</Text></P></Chapter>`),
+        [`${ACT}/schedule/1/part/II/chapter/3/data.xml`]: () =>
+          new Response(`<Chapter><Number>Article 3</Number><Title>Right to free elections</Title><P><Text>Free elections shall be held.</Text></P></Chapter>`),
+      };
+      const first = async (query: string) => (await search(legislationSearch, query)).results[0];
+
+      for (const query of [
+        "Human Rights Act 1998 article 8",
+        "Human Rights Act article 8",
+        "article 8 of Schedule 1 to the Human Rights Act 1998",
+        "Human Rights Act 1998, Schedule 1, article 8",
+      ]) {
+        test(query, async () => {
+          answerWith(rights);
+          expect((await first(query)).passage).toMatch(
+            /^Article 8\. Right to respect for private and family life \(Schedule 1: The Articles, Part I: The Convention\)\n\(1\) Everyone has the right to respect for his private and family life, his home and his correspondence\.\n\(2\) There shall be/
+          );
+        });
+      }
+
+      test("a section of the same number is still the section", async () => {
+        answerWith(rights);
+        expect((await first("Human Rights Act 1998 section 8")).passage).toBe(
+          "8. Judicial remedies.\nA court may grant such relief as it considers just."
+        );
+      });
+
+      test("a number that is there more than once gives none, and says which there are", async () => {
+        answerWith(rights);
+        expect((await first("Human Rights Act 1998 article 3")).noPassage).toBe(
+          "This law has more than one article with this number in its schedules, and the search doesn't say which: " +
+            "“Prohibition of torture” (Schedule 1: The Articles, Part I: The Convention); " +
+            "“Right to free elections” (Schedule 1: The Articles, Part II: The First Protocol)."
+        );
+        expect(asked.some((url) => url.includes("/schedule/"))).toBe(false);
+      });
+
+      test("unless the search says which", async () => {
+        answerWith(rights);
+        expect((await first("Human Rights Act 1998 article 3 prohibition of torture")).passage).toContain("subjected to torture");
+        for (const query of ["Human Rights Act 1998 article 3 of the First Protocol", "Human Rights Act 1998 protocol 1 article 3"]) {
+          expect((await first(query)).passage, query).toContain("Free elections shall be held");
+        }
+      });
+
+      for (const query of [
+        "Human Rights Act 1998 article 13",
+        // Another protocol, or another schedule, than the one that has this number.
+        "Human Rights Act 1998 article 8 of Protocol 7",
+        "article 8 of Schedule 2 to the Human Rights Act 1998",
+        "section 8 of Schedule 1 to the Human Rights Act 1998",
+      ]) {
+        test(`nothing for ${query}`, async () => {
+          answerWith(rights);
+          expect((await first(query)).noPassage).toContain("No part of this page fits");
+        });
+      }
+
+      test("the same number in two schedules, one of them in Roman figures or only in part, gives none", async () => {
+        const schedule = (n: number, heading: string) =>
+          `<ContentsSchedule DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/${n}"><ContentsNumber>SCHEDULE ${n}</ContentsNumber><ContentsTitle>Convention ${n}</ContentsTitle>
+          <ContentsPblock DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/${n}/crossheading/a"><ContentsTitle>${heading}</ContentsTitle></ContentsPblock></ContentsSchedule>`;
+        for (const other of ["Article IV", "Article 4 — paragraphs 4 and 5", "Article 4. Scope"]) {
+          const contents = () => new Response(`<Contents>${schedule(1, "Article 4")}${schedule(2, other)}</Contents>`);
+          answerWith({ ...rights, [`${ACT}/contents/data.xml`]: contents });
+          expect((await first("Human Rights Act 1998 article 4")).noPassage, other).toMatch(/more than one article.*Convention 1.*Convention 2/);
+        }
+      });
+
+      test("a heading about another law's article, or a page with several, gives nothing", async () => {
+        const contents = (heading: string) => () =>
+          new Response(
+            `<Contents><ContentsSchedule DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1"><ContentsNumber>SCHEDULE 1</ContentsNumber>
+            <ContentsPblock DocumentURI="http://www.legislation.gov.uk/ukpga/1998/42/schedule/1/crossheading/a"><ContentsTitle>${heading}</ContentsTitle></ContentsPblock></ContentsSchedule></Contents>`
+          );
+        const page = () =>
+          new Response("<Pblock><Title>Article 5</Title><P><Text>One.</Text></P><Title>Article 6</Title><P><Text>Two.</Text></P></Pblock>");
+        for (const heading of ["Article 5 of the 1995 Order", "Article 5(1)", "Article 5"]) {
+          answerWith({ ...rights, [`${ACT}/contents/data.xml`]: contents(heading), "/crossheading/a/data.xml": page });
+          expect((await first("Human Rights Act 1998 article 5")).noPassage, heading).toContain("No part of this page fits");
+        }
+      });
+
+      test("an article in the body of an order comes before one in its schedules", async () => {
+        const path = "uksi/2005/1541";
+        const url = `http://www.legislation.gov.uk/${path}`;
+        const contents = `<Contents><ContentsItem DocumentURI="${url}/article/3"><ContentsNumber>3</ContentsNumber><ContentsTitle>Meaning</ContentsTitle></ContentsItem>
+          <ContentsSchedule DocumentURI="${url}/schedule/1"><ContentsNumber>SCHEDULE 1</ContentsNumber><ContentsPart DocumentURI="${url}/schedule/1/part/1"><ContentsNumber>Article 3</ContentsNumber></ContentsPart></ContentsSchedule></Contents>`;
+        answerWith({
+          "data.feed": feed("The Fire Order 2005", path),
+          "/contents/data.xml": () => new Response(contents),
+          "/article/3/data.xml": () => new Response("<P1><Pnumber>3</Pnumber><Text>In the body.</Text></P1>"),
+          "/schedule/1/part/1/data.xml": () => new Response("<Part><Number>Article 3</Number><P><Text>In the schedule.</Text></P></Part>"),
+        });
+        expect((await first("Fire Order 2005 article 3")).passage).toBe("3. Meaning\nIn the body.");
+        expect((await first("article 3 of Schedule 1 to the Fire Order 2005")).passage).toBe("Article 3 (Schedule 1)\nIn the schedule.");
+      });
+
+      test("only a law that is named has its schedules read", async () => {
+        answerWith(rights);
+        const result = await first("UK GDPR article 8 private family life");
+        expect(result.passage).toBeUndefined();
+        expect(asked.some((url) => url.includes("/schedule/"))).toBe(false);
+      });
     });
 
     test("finds the Landlord and Tenant Act 1985 by its section", async () => {

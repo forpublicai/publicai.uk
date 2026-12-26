@@ -102,7 +102,15 @@ function cut(text: string, max: number): string {
   if (text.length <= max) return text;
   const kept = text.slice(0, max - 2);
   const lastSpace = kept.lastIndexOf(" ");
-  return `${kept.slice(0, lastSpace > 0 ? lastSpace : undefined)} …`;
+  const start = kept.slice(0, lastSpace > 0 ? lastSpace : undefined).replace(/\s*\[repealed:$/, "");
+  return `${start} …${endsInRepeal(start) ? "]" : ""}`;
+}
+
+/** Whether a text stops before the bracket round its repealed words closes. The law can have brackets of its own. */
+function endsInRepeal(text: string): boolean {
+  const from = text.lastIndexOf("[repealed: ");
+  const count = (bracket: string) => text.slice(from).split(bracket).length;
+  return from >= 0 && count("[") > count("]");
 }
 
 /** Splits HTML into sections at its headings, and each section into paragraphs, items and rows. */
@@ -147,24 +155,43 @@ const PARTLY_REPEALED = "Parts shown as [repealed: …] may still apply to some 
 const isRepealed = (text: string) =>
   (/<P1\b[^>]*>\s*<Pnumber\b[^>]*>([\s\S]*?)<\/Pnumber>/.exec(text)?.[1] ?? "").includes("<Repeal");
 
-/** Puts brackets round the repealed words of a section that still stands without them. */
+// Each stands for one end of a bracket round repealed words, until the text has been split up. No one types them.
+const REPEAL_START = "\uf8f0";
+const REPEAL_END = "\uf8f1";
+
+/** Gives each piece of a text its own marks, where its repealed words run on from one piece to the next. */
+function markEach(pieces: string[]): string[] {
+  let isOpen = false;
+  return pieces.map((piece) => {
+    const text = (isOpen ? REPEAL_START : "") + piece;
+    isOpen = text.lastIndexOf(REPEAL_START) > text.lastIndexOf(REPEAL_END);
+    return (text + (isOpen ? REPEAL_END : ""))
+      // One run of words can be marked in several pieces, some holding only dots.
+      .replace(/\uf8f1(\s*)\uf8f0/g, "$1")
+      .replace(/\uf8f0[\s.]*\uf8f1/g, "");
+  });
+}
+
+const withBrackets = (text: string) => text.replaceAll(REPEAL_START, "[repealed: ").replaceAll(REPEAL_END, "]");
+
+/** Marks the repealed words of a section that still stands without them. */
 function showRepeals(text: string): string {
   const open: boolean[] = [];
   return text
     .replace(/<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/g, (number) => number.replace(/<\/?Repeal\b[^>]*>/g, ""))
     .replace(/<Repeal\b[^>]*\/>|<Repeal\b[^>]*>|<\/Repeal>/g, (tag) => {
       if (tag.endsWith("/>")) return "";
-      if (tag === "</Repeal>") return open.pop() ? "]" : "";
+      if (tag === "</Repeal>") return open.pop() ? REPEAL_END : "";
       open.push(tag.includes('RetainText="true"') && !open.includes(true));
-      return open.at(-1) ? "[repealed: " : "";
-    })
-    // One run of words can be marked in several pieces, some holding only dots.
-    .replace(/\](\s*)\[repealed: /g, "$1")
-    .replace(/\[repealed: [\s.]*\]/g, "");
+      return open.at(-1) ? REPEAL_START : "";
+    });
 }
 
-/** The lines of one section of a law, each with its number, as in "(1)" or "(a)". */
-function lawLines(text: string): Line[] {
+/**
+ * The lines of one section of a law, each with its number, as in "(1)" or "(a)". An article in a
+ * schedule has no number of its own there, only those of its paragraphs.
+ */
+function lawLines(text: string, isArticleInSchedule = false): Line[] {
   const lines: Line[] = [];
   let lead: string | undefined;
   let number = "";
@@ -175,12 +202,12 @@ function lawLines(text: string): Line[] {
     .replace(/<\/(?:\w+:)?t[dh]>\s*(?=<(?:\w+:)?t[dh]\b)/g, " | ")
     .replace(/<(Title|Number|Reference)\b[^>]*>[\s\S]*?<\/\1>|<CommentaryRef\b[^>]*>/g, "")
     // The section's own number is in its heading.
-    .replace(/(<P1\b[^>]*>\s*)<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/g, "$1")
+    .replace(/(<P1\b[^>]*>\s*)<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>/g, isArticleInSchedule ? "$&" : "$1")
     .split(/(<Pnumber\b[^>]*>[\s\S]*?<\/Pnumber>)|<\/Text>|(?=<P2\b|<(?:\w+:)?tr\b)/);
-  for (const piece of pieces) {
-    const words = plain(piece ?? "");
+  const texts = markEach(pieces.map((piece) => plain(piece ?? "")));
+  for (const [i, words] of texts.entries()) {
     if (!words) continue;
-    if (piece.startsWith("<Pnumber")) {
+    if (pieces[i].startsWith("<Pnumber")) {
       number += `(${words}) `;
       continue;
     }
@@ -217,7 +244,9 @@ function beyondTitle(words: string[], title: string[]): string[] {
 const sentences = (line: Line, max: number): Line[] =>
   line.text.length <= max
     ? [line]
-    : (line.text.match(/.+?(?:[.;:](?=\s)|$)\s*/g) ?? [line.text]).map((text) => ({ text: text.trim() }));
+    : markEach((line.text.match(/.+?(?:[.;:]\uf8f1?(?=\s)|$)\s*/g) ?? [line.text]).map((text) => text.trim()))
+        .filter(Boolean)
+        .map((text) => ({ text }));
 
 /** A section's own lines, then those of the sections under it, as far as a passage could reach. */
 function withSectionsBelow(sections: Section[], index: number): Line[] {
@@ -244,6 +273,7 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
     isAsked: isOnlyOf(wordsOf(section.ownHeading), words),
     lines: withSectionsBelow(sections, i)
       .flatMap((line) => sentences(line, max / 2))
+      .map(({ text, lead }) => ({ text: withBrackets(text), lead: lead && withBrackets(lead) }))
       .map((line) => ({ ...line, words: new Set(wordsOf(line.text)) })),
   }));
   const weights = weigh(words, read.flatMap((s) => s.lines.map((l) => l.words)));
@@ -341,6 +371,83 @@ function provisionsIn(xml: string): Provision[] {
   });
 }
 
+/** An article of an agreement that a schedule sets out, as in the Human Rights Act 1998. */
+interface ScheduleArticle extends Provision {
+  /** The number of its schedule, or nothing when the law has only one. */
+  schedule: string;
+  /** Where it is, as in "Schedule 1: The Articles, Part II: The First Protocol". */
+  place: string;
+  /** Whether its heading is that of a whole article, and not "Article 4 — paragraphs 4 and 5". */
+  isWhole: boolean;
+}
+
+const ARTICLE_HEADING = /^article\s+(\d+[a-z]*|[ivxl]+)\b[.:]?\s*(.*)$/i;
+
+/** The number of an article from its heading, as asked for: "3" for "Article 3" and "Article III". */
+function articleNumber(heading: string): string | undefined {
+  const number = ARTICLE_HEADING.exec(heading)?.[1].toLowerCase();
+  if (!number || /^\d/.test(number)) return number;
+  const values = [...number].map((letter) => ({ i: 1, v: 5, x: 10, l: 50 })[letter]!);
+  return String(values.reduce((sum, value, i) => sum + (value < (values[i + 1] ?? 0) ? -value : value), 0));
+}
+
+/** The articles with one number in a law's schedules. Each is a part, chapter or heading there, not an item. */
+function scheduleArticles(xml: string, number: string): ScheduleArticle[] {
+  interface Entry { kind: string; address: string; number: string; title: string; above: Entry[] }
+  const entries: Entry[] = [];
+  let open: Entry[] = [];
+  const tags = xml.matchAll(
+    /<Contents(Number|Title)\b([^>]*)(?<!\/)>([\s\S]*?)<\/Contents\1>|<(\/?)Contents(?!Number|Title)(\w*)\b([^>]*)>/g
+  );
+  for (const [, field, fieldAttributes, text, isEnd, kind, attributes] of tags) {
+    if (field) {
+      const entry = open.at(-1);
+      // One the site made up is the first words of the text.
+      if (entry && !fieldAttributes.includes('Generated="true"')) entry[field === "Number" ? "number" : "title"] = plain(text);
+    } else if (isEnd) {
+      open = open.slice(0, -1);
+    } else if (!attributes.endsWith("/")) {
+      const address = decode(/\bDocumentURI="([^"]*)"/.exec(attributes)?.[1] ?? "");
+      const entry = { kind, address, number: "", title: "", above: open };
+      entries.push(entry);
+      open = [...open, entry];
+    }
+  }
+  const found = entries.flatMap(({ address, number: ownNumber, title, above }) => {
+    const inSchedule = above.slice(above.findIndex((e) => e.kind === "Schedule"));
+    if (!address || !above.some((e) => e.kind === "Schedule")) return [];
+    // The number can stand in the title: "Article 2. Definitions".
+    const isTitled = !ownNumber;
+    const heading = isTitled ? title : ownNumber;
+    const [, written, rest] = ARTICLE_HEADING.exec(heading) ?? [];
+    if (articleNumber(heading) !== number) return [];
+    const isOfProtocol = /^of the \w+ protocol$/i.test(rest);
+    const names = inSchedule.map((e) => [smallLetters(e.number), e.title].filter(Boolean).join(": "));
+    const isWhole = !rest || isOfProtocol || (isTitled && /^\p{Lu}/u.test(rest));
+    return [{
+      number: `Article ${written}`,
+      title: !isTitled ? title : isWhole ? rest : "",
+      address,
+      schedule: ordinal(inSchedule[0].number.replace(/\bschedule\b/i, "").trim()),
+      place: [...names, isOfProtocol ? smallLetters(rest.replace(/^of /i, "")) : ""].filter(Boolean).join(", "),
+      isWhole,
+    }];
+  });
+  return found.filter((a, i) => found.findIndex((b) => b.address === a.address) === i);
+}
+
+/** "SCHEDULE 1" as "Schedule 1", and "PART II" as "Part II" */
+const smallLetters = (heading: string) =>
+  heading.replace(/\b[A-Z]{3,}\b/g, (word) => (/^[IVXL]+$/.test(word) ? word : word[0] + word.slice(1).toLowerCase()));
+
+const ORDINALS = [
+  "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
+  "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth",
+];
+/** "1", "1st" and "first" all as "1" */
+const ordinal = (word: string) =>
+  String(ORDINALS.indexOf(word.toLowerCase()) + 1 || word.toLowerCase().replace(/^(\d+)(?:st|nd|rd|th)$/, "$1"));
+
 /** The provision whose title has the most of the words, if any has half of them. */
 function provisionAbout(provisions: Provision[], words: string[], wordsOf: WordsOf): Provision | undefined {
   const titles = provisions.map((p) => new Set(wordsOf(p.title)));
@@ -357,11 +464,11 @@ function provisionAbout(provisions: Provision[], words: string[], wordsOf: Words
 
 const LAW_WORD = "(?:act|order|regulations?|rules|measure)";
 const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
-/** A provision's number, which is not a year: "Regulation 2019" is a law. */
-const NUMBER = String.raw`(?!${YEAR})\d+[a-z]*\b`;
+/** A provision's number, as in "21", "4A" or "3.7A1". It is not a year: "Regulation 2019" is a law. */
+const NUMBER = String.raw`(?!${YEAR})\d[a-z\d]*(?:\.\d[a-z\d]*)*\b(?!\.\d)`;
 const SUBSECTIONS = String.raw`(?:\s*\(\w{1,5}\))*`;
 
-/** "Section 21", "s.21", "section 21(1)(b)", "regulation 4A" or "sections 11 and 12", of which the first is read. */
+/** "Section 21", "s.21", "section 21(1)(b)", "regulation 4A", "rule 3.4" or "sections 11 and 12", of which the first is read. */
 const NUMBERED = new RegExp(
   String.raw`(?<!['’])\b(sections?|regulation|articles?|rule|ss?|reg|art)\.?\s*(${NUMBER})${SUBSECTIONS}` +
     String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUBSECTIONS})*`,
@@ -736,13 +843,64 @@ const ASKS_NAME_OR_START =
 
 /**
  * Whether a provision is what was asked for: article 8 in the Human Rights Act 1998 is not its
- * section 8. Those in schedules are numbered apart, and are not looked for.
+ * section 8. Those in schedules are numbered apart.
  */
 function isOfKind({ address }: Provision, kind: string): boolean {
   const asked = kind.toLowerCase();
   const name = asked.startsWith("s") ? "section" : asked.startsWith("a") ? "article" : asked === "rule" ? "rule" : "regulation";
   return !address.includes("/schedule") && address.includes(`/${name}/`);
 }
+
+/** The schedule a provision is said to be in: "article 8 of Schedule 1". Empty for "the Schedule", null for none. */
+function scheduleNamed(query: string): string | null {
+  const after = new RegExp(
+    String.raw`${NUMBERED.source},?\s+(?:of|in|to)\s+(?:the\s+)?(?:part\s+\w+\s+(?:of|in)\s+(?:the\s+)?)?(?:(\w+)\s+)?sch(?:edule)?\b\.?\s*(\d+[a-z]*\b)?`,
+    "i"
+  ).exec(query);
+  if (after) return after[4]?.toLowerCase() ?? (after[3] ? ordinal(after[3]) : "");
+  // For a section, "Schedule 2, section 8" may be two things.
+  return /\bsch(?:edule)?\.?\s*(\d+[a-z]*)[\s,:]+(?:part\s+\w+[\s,:]+)?art(?:icle)?\b/i.exec(query)?.[1].toLowerCase() ?? null;
+}
+
+/** The protocols a text names, as "1" for "the First Protocol" or "Protocol No. 1". Empty for one without a number or name. */
+const protocolsIn = (text: string): string[] =>
+  [...text.matchAll(/(?:\b(\w+)\s+)?\bprotocol\b(?:\s+(?:no\.?\s*)?(\d{1,2})\b)?/gi)].map(([, before = "", number]) =>
+    number ?? (/^(the|a|its|this|that)?$/i.test(before) || JOINS_NAMES.test(before) ? "" : ordinal(before))
+  );
+
+/** Those of the articles with one number that a search can mean, by the schedule, protocol or title it names. */
+function articlesMeant(articles: ScheduleArticle[], query: string, schedule: string | null): ScheduleArticle[] {
+  const inSchedule = schedule ? articles.filter((a) => a.schedule === schedule) : articles;
+  // An article 4 of Protocol 7 is not the article 4 of the agreement itself.
+  const [asked] = protocolsIn(query.replace(NUMBERED, " "));
+  const inProtocol = asked === undefined
+    ? inSchedule
+    : inSchedule.filter((a) => protocolsIn(a.place).some((p) => !asked || p === asked));
+  const titled = inProtocol.filter((a) => a.title && letters(query).includes(letters(a.title)));
+  return titled.length > 0 ? titled : inProtocol;
+}
+
+const moreThanOne = (articles: ScheduleArticle[]): Passage => ({
+  noPassage: cut(
+    `This law has more than one article with this number in its schedules, and the search doesn't say which: ${articles
+      .map(({ title, place }) => (title ? `“${title}” (${place})` : place))
+      .join("; ")}.`,
+    500
+  ),
+});
+
+/** Whether a page holds this article and no other. */
+function isOnlyArticle(text: string, number: string): boolean {
+  const headings = [...text.matchAll(/<(Number|Title)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => plain(m[2]));
+  const numbers = headings.flatMap((heading) => articleNumber(heading) ?? []);
+  return numbers.length === 1 && numbers[0] === number;
+}
+
+/** The same as isRepealed, for an article in a schedule, where the number is in the heading. */
+const isArticleRepealed = (text: string) =>
+  [...text.matchAll(/<(Number|Title)\b[^>]*>([\s\S]*?)<\/\1>/g)].some(
+    ([, , heading]) => ARTICLE_HEADING.test(plain(heading)) && heading.includes("<Repeal")
+  );
 
 /** A law can run to hundreds of pages, so only its list of contents and one section are read. */
 async function lawPassage(
@@ -770,20 +928,33 @@ async function lawPassage(
   const asked = number || beyondName.length > 0 ? beyondName : words;
 
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
-  const provisions = provisionsIn(await readPage(`${law}/contents/data.xml`, signal));
+  const contents = await readPage(`${law}/contents/data.xml`, signal);
+  const provisions = provisionsIn(contents);
+  const schedule = number ? scheduleNamed(query) : null;
+  const inBody =
+    schedule === null ? provisions.find((p) => p.number.toLowerCase() === number && isOfKind(p, kind)) : undefined;
+  let article: ScheduleArticle | undefined;
+  // "Article 8" of an Act is in a schedule. Without a named law, it could be of any agreement.
+  if (number && !inBody && isNamed && /^a/i.test(kind)) {
+    const articles = articlesMeant(scheduleArticles(contents, number), query, schedule);
+    if (articles.length > 1) return moreThanOne(articles);
+    article = articles.find((a) => a.isWhole);
+  }
   const chosen = number
-    ? provisions.find((p) => p.number.toLowerCase() === number && isOfKind(p, kind))
+    ? (inBody ?? article)
     : ASKS_NAME_OR_START.test(query)
       ? (provisionAbout(provisions, asked, wordsOf) ?? provisions.find((p) => givesNameOrStart(p.title)))
       : provisionAbout(provisions.filter((p) => !givesNameOrStart(p.title)), asked, wordsOf);
   if (!chosen) return NO_MATCH;
 
   const text = lawText(await readPage(`${chosen.address}/data.xml`, signal));
-  const isGone = isRepealed(text);
-  const lines = lawLines(isGone ? text : showRepeals(text));
-  const isPartlyGone = !isGone && lines.some((l) => l.text.includes("[repealed: "));
+  if (article && number && !isOnlyArticle(text, number)) return NO_MATCH;
+  const isGone = article ? isArticleRepealed(text) : isRepealed(text);
+  const lines = lawLines(isGone ? text : showRepeals(text), article !== undefined);
+  const isPartlyGone = !isGone && lines.some((l) => l.text.includes(REPEAL_START));
   const mark = isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : "";
-  const heading = mark + [chosen.number, chosen.title].filter(Boolean).join(". ");
+  const heading =
+    mark + [chosen.number, chosen.title].filter(Boolean).join(". ") + (article ? ` (${article.place})` : "");
   if (number && !isNamed) {
     const all = new Set([heading, ...lines.map((l) => l.text)].flatMap(wordsOf));
     if (asked.filter((w) => all.has(w)).length < enough(asked)) return NO_MATCH;
