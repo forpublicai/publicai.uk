@@ -20,6 +20,7 @@ const NOT_READ = { noPassage: "This page could not be read." };
 const TOO_SLOW = { noPassage: "This page took too long to read." };
 const OTHER_LAW = { noPassage: "The search asks for a section of another law." };
 const ONLY_NAMED = { noPassage: "The search gives the name of this law, not what to find in it." };
+const WHICH_YEAR = { noPassage: "The search names a law without its year, and more than one could be meant." };
 const NOT_OPENED = { noPassage: "This page was not opened." };
 
 /** The words of a text that say something about its topic, each in one form for all its endings. */
@@ -445,6 +446,102 @@ export function lawSearches(query: string, wordsOf: WordsOf): { title: string; t
 /** An Act named without its year. Only capitals tell it from the verb. */
 const ACT_WITHOUT_YEAR = /(?<=\p{Lu}[\p{L}'’-]*\)?\s)Act\b/u;
 
+// ─── Laws named loosely ──────────────────────────────────────────────────────
+
+// A section of the wrong law looks right to the model, so a year is only filled in by these rules.
+// Anything else named without its year gets no section:
+// 1. A year said before the name counts: "the 1988 Housing Act".
+// 2. A name in YEARS means that one law.
+// 3. Several Housing Acts are in use. Sections 8 and 21 of "the Housing Act" are those of 1988, which
+//    landlords use to end a tenancy.
+// 4. Those two sections with no law, in a question about renting, are of the same Act.
+
+/** The Act that sections 8 and 21 are known from */
+const RENTING_ACT = "Housing Act 1988";
+/** It ends section 21 of the Act above, so a question about both is hardly ever about its own section 21. */
+const CHANGES_RENTING = "Renters' Rights Act 2025";
+
+/** A name without its year, the same whatever its capitals and apostrophes */
+const bareName = (name: string) => letters(name.replace(/['’]/g, "")).trim();
+const isLaw = (name: string | undefined, law: string) => name !== undefined && bareName(name) === bareName(law);
+
+/**
+ * Laws people name without a year. No other law of the same name is one they could mean: the Equality
+ * Act 2006 set up a commission, and the older Data Protection Acts are repealed. The Employment
+ * Rights Acts of 1996 and 2025 are both in use, so that name isn't here.
+ */
+const YEARS = new Map(
+  [
+    "Consumer Rights Act 2015",
+    "Data Protection Act 2018",
+    "Equality Act 2010",
+    "Freedom of Information Act 2000",
+    "Human Rights Act 1998",
+    "Protection from Eviction Act 1977",
+    CHANGES_RENTING,
+    "Tenant Fees Act 2019",
+  ].map((law) => [bareName(law.slice(0, -5)), law])
+);
+
+const oneSpace = (text: string) => text.replace(/\s+/g, " ");
+const ANY_NUMBERED = new RegExp(NUMBERED, "gi");
+const ANY_ACT = new RegExp(String.raw`\bact\b( ${YEAR})?`, "gi");
+const YEAR_FIRST = new RegExp(String.raw`^(${YEAR}) (.+)$`);
+/** Before a year, these make it a date: "In 1988 Housing Act tenancies began". */
+const BEFORE_DATE =
+  /\b(in|since|from|by|until|till|before|after|during|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+const EARLIER_ONE = /\b(old|older|previous|former|earlier|original|first)$/i;
+
+/** The text with the year of each Act that rules 1 and 2 settle, and which of them rule 2 did. */
+function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Set<string> } {
+  const text = oneSpace(tidyNames(query));
+  const assumed = new Set<string>();
+  let done = "";
+  let from = 0;
+  for (const { 0: act, 1: year, index } of text.matchAll(ANY_ACT)) {
+    const end = index + act.length;
+    const piece = text.slice(from, end);
+    from = end;
+    const name = year ? null : lawNameIn(piece.replace(ANY_NUMBERED, " the "), wordsOf, /\bact$/i);
+    if (!name || !piece.endsWith(name)) {
+      done += piece;
+      continue;
+    }
+    const before = piece.slice(0, -name.length);
+    const [, yearFirst, nameAfter] = YEAR_FIRST.exec(name) ?? [];
+    const isDate = BEFORE_DATE.test(before.trim());
+    if (yearFirst && !isDate) {
+      done += `${before}${nameAfter} ${yearFirst}`;
+      continue;
+    }
+    const law = EARLIER_ONE.test(before.trim()) ? undefined : YEARS.get(bareName(nameAfter ?? name));
+    if (law) assumed.add(law);
+    // With capitals, it can be told from the verb.
+    const written = law ?? (bareName(nameAfter ?? name) === "housing act" ? "Housing Act" : (nameAfter ?? name));
+    done += `${before}${yearFirst ? `${yearFirst} ` : ""}${written}`;
+  }
+  return { text: done + text.slice(from), assumed };
+}
+
+/** Section 8 or 21, but not article 8 or section 21A */
+function isRentingSection(section: string): boolean {
+  const [, kind = "", number = ""] = NUMBERED.exec(section) ?? [];
+  return /^s/i.test(kind) && /^(8|21)$/.test(number);
+}
+
+const RENTING =
+  /\b(landlords?|landlady|landladies|tenan(t|ts|cy|cies)|rent(s|ed|ing|al|ers?)?|evict\w*|lettings?|shorthold|lodgers?|repossess\w*)\b/i;
+/** Laws of their own, with a section 8 or 21 that a question about a home could mean */
+const NOT_THAT_ACT =
+  /\b(police|warrants?|pace|vouchers?|commercial|business|scotland|scottish|northern ireland|equality|discriminat\w*|act)\b/i;
+
+/** Whether a question is about renting a home, so that rule 4 holds for it and those that follow. */
+export const isAboutRenting = (question: string) => RENTING.test(question);
+/** Whether a law is the one that ends section 21 of the Housing Act 1988. */
+export const isRentersRightsAct = (law: string) => isLaw(law, CHANGES_RENTING);
+/** Section 8 of the Misuse of Drugs Act 1971 is on what goes on in someone's premises. */
+const DRUGS = /\b(drugs?|cannabis)\b/i;
+
 export interface LawReference {
   /** The law's name, with its year if it was given. Empty when no law is named. */
   law: string;
@@ -452,6 +549,15 @@ export interface LawReference {
   section: string;
   /** A section named beside a law that it isn't said to be in, as in "Did the 2025 Act end section 21?" */
   otherSection: string;
+  /** Whether the year in `law` was left out, and is the one that name nearly always means */
+  isYearAssumed: boolean;
+  /**
+   * Set when `law` is only known from the section's number, as in "a section 21 notice". It is
+   * "likely" when just the subject says so: a law named earlier in the conversation comes first.
+   */
+  byNumber?: "certain" | "likely";
+  /** The law the question names beside a section known by its number. Empty when it names none. */
+  lawBeside: string;
   /** Whether a section named without a law is part of a thing's name, as in "section 21 evictions" */
   isThing: boolean;
   /** The question without the names of laws and the numbers of their sections */
@@ -471,8 +577,8 @@ const JOINED: { pattern: RegExp; isLawFirst: boolean }[] = [
   { pattern: new RegExp(`${SECTION},? (?:of|in|under|from) (?:the )?${LAW}`, "i"), isLawFirst: false },
   // "Housing Act 1988 section 21", "Housing Act 1988 (s.21)"
   { pattern: new RegExp(`${LAW}(?: ?['’]s?)?[ (]*${SECTION}`), isLawFirst: true },
-  // "Housing Act 1988, s.21", but not "Since the Renters' Rights Act 2025, section 21 evictions"
-  { pattern: new RegExp(`${LAW} ?, ?${SECTION}(?= ?(?:$|[.,;:?!)]|(?:say|mean|and|on|about)\\b))`, "i"), isLawFirst: true },
+  // "Housing Act 1988, s.21" or "Housing Act 1988: s.21", but not "Since the Renters' Rights Act 2025, section 21 evictions"
+  { pattern: new RegExp(`${LAW} ?[,:] ?${SECTION}(?= ?(?:$|[.,;:?!)]|(?:say|mean|and|on|about)\\b))`, "i"), isLawFirst: true },
   // "s.21 Housing Act 1988"
   { pattern: new RegExp(`${SECTION}[ ,(]+${LAW}`), isLawFirst: false },
   // "Under the Equality Act 2010, what does section 20 say?"
@@ -486,13 +592,60 @@ function isThingNamed(text: string, wordsOf: WordsOf): boolean {
   return wordsOf(next).length > 0 && !/^(does|do|did|can|could|will|would|must|should|may)$/i.test(before);
 }
 
-/** The law a question names, and the section of it. A search can only be for one, so the first that go together. */
-export function lawReference(question: string, wordsOf: WordsOf): LawReference {
+/** "What does the Housing Act 1988 say about section 21?" An Act that changes others may mean theirs. */
+const SAYS_ABOUT = new RegExp(`${LAW} (?:say|says|said) (?:about|on|in) ${SECTION}(?= ?(?:$|[.,;:?!)]))`, "i");
+/** "Section 21 under the Renters' Rights Act 2025", or that Act and then "section 21 is banned" */
+const CHANGED_BY = new RegExp(
+  `${SECTION},? (?:under|from) (?:the )?${LAW}|${LAW}(?: ?['’]s?)?[ (]*${SECTION}(?! ?(?:$|[.,;:?!)]|(?:say|says|mean|means|cover|covers|about|on)\\b))`,
+  "i"
+);
+
+/** What follows a section that is known by its number: "section 21 notice". Possession alone can be of drugs. */
+const KNOWN_THING = /^ (?:notices?|evictions?|possession (?:orders?|claims?|notices?|proceedings|hearings?))\b/i;
+/** What follows one that isn't: "section 8 of my contract", "section 8 order" */
+const OTHER_THING = /^,? (?:of|in (?:my|our|the|this|his|her|their|an?)|orders?|warrants?|agreements?|housing|vouchers?)\b/i;
+const IN_A_CONTRACT = /\b(?:agreement|contract|lease)(?:['’]s)?,?(?: says?)?(?: in)? $/i;
+
+const EVICTING = /\b(evict\w*|repossess\w*)\b/i;
+/** "Can my landlord use section 21?" */
+const USED = /\b(?:us(?:e[ds]?|ing)|serv(?:e[ds]?|ing)|issu(?:e[ds]?|ing)|rel(?:y|ies|ied|ying) on)(?: me| us)?(?: an?)? $/i;
+
+/** The section 8 or 21 that rule 4 ties to its Act, if the question has one. */
+function sectionByNumber(
+  text: string,
+  sections: string[],
+  laws: string[],
+  isRentingTalk: boolean
+): { section: string; byNumber: "certain" | "likely" } | undefined {
+  const isOfRenting = (law: string) =>
+    [RENTING_ACT, CHANGES_RENTING, "Housing Act"].some((name) => isLaw(law, name));
+  for (const [i, section] of sections.entries()) {
+    const at = text.indexOf(String.fromCharCode(FIRST_SECTION + i));
+    const after = text.slice(at + 1);
+    if (!isRentingSection(section) || OTHER_THING.test(after)) continue;
+    if (KNOWN_THING.test(after)) {
+      // "A section 21 notice under the Landlord and Tenant Act 1987" is something else.
+      const [, under] = new RegExp(`^(?: \\p{L}+){1,2} (?:under|of|in|from) (?:the )?${LAW}`, "iu").exec(after) ?? [];
+      if (!under || isOfRenting(laws[under.charCodeAt(0) - FIRST_LAW])) return { section, byNumber: "certain" };
+    } else if (laws.length > 0) {
+      if (laws.every(isOfRenting)) return { section, byNumber: "certain" };
+    } else if (!NOT_THAT_ACT.test(text) && !IN_A_CONTRACT.test(text.slice(0, at))) {
+      const isEviction = EVICTING.test(text) || (isAboutRenting(text) && USED.test(text.slice(0, at)));
+      if (isEviction) return { section, byNumber: "certain" };
+      if ((isRentingTalk || isAboutRenting(text)) && !DRUGS.test(text)) return { section, byNumber: "likely" };
+    }
+  }
+}
+
+/**
+ * The law a question names, and the section of it. A search can only be for one, so the first that go
+ * together. `isRentingTalk` says that the questions before it were about renting.
+ */
+export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk = false): LawReference {
   const sections: string[] = [];
   const laws: string[] = [];
-  const oneSpace = (text: string) => text.replace(/\s+/g, " ");
-  let text = oneSpace(tidyNames(question.replace(/[\ue000-\uefff]/g, " ")));
-  text = text.replace(new RegExp(NUMBERED, "gi"), (section) =>
+  const { text: named, assumed } = withYears(question.replace(/[\ue000-\uefff]/g, " "), wordsOf);
+  let text = named.replace(ANY_NUMBERED, (section) =>
     String.fromCharCode(FIRST_SECTION + sections.push(section) - 1)
   );
   for (const ending of [LAW_NAME, ACT_WITHOUT_YEAR]) {
@@ -507,24 +660,65 @@ export function lawReference(question: string, wordsOf: WordsOf): LawReference {
     }
   }
 
-  const rest = oneSpace(text.replace(/[\ue000-\uefff]/g, " "));
   const [firstSection = ""] = sections;
-  if (laws.length === 0) {
-    return { law: "", section: firstSection, otherSection: "", isThing: isThingNamed(text, wordsOf), rest };
+  const lawAt = (mark = "") => laws[mark.charCodeAt(0) - FIRST_LAW];
+  const sectionAt = (mark = "") => sections[mark.charCodeAt(0) - FIRST_SECTION];
+  const found: LawReference = {
+    law: laws[0] ?? "",
+    section: "",
+    otherSection: "",
+    isYearAssumed: assumed.has(laws[0]),
+    lawBeside: "",
+    isThing: false,
+    rest: oneSpace(text.replace(/[\ue000-\uefff]/g, " ")),
+  };
+
+  const joined = JOINED.flatMap(({ pattern, isLawFirst }) => {
+    const match = pattern.exec(text);
+    if (!match) return [];
+    const [law, section] = isLawFirst ? [match[1], match[2]] : [match[2], match[1]];
+    return [{ law: lawAt(law), section: sectionAt(section), words: match[0] }];
+  }).find(({ law, section, words }) => {
+    if (!isLaw(law, CHANGES_RENTING) || !isRentingSection(section)) return true;
+    // Matched again in the whole text, as what comes after counts.
+    const changed = CHANGED_BY.exec(text);
+    return !changed || !(words.includes(changed[1] ?? changed[4]) && words.includes(changed[2] ?? changed[3]));
+  });
+  if (joined) {
+    const { law, section } = joined;
+    if (law === "Housing Act" && isRentingSection(section)) {
+      return { ...found, law: RENTING_ACT, section, isYearAssumed: true };
+    }
+    return { ...found, law, section, isYearAssumed: assumed.has(law) };
   }
-  for (const { pattern, isLawFirst } of JOINED) {
-    const [, one, two] = pattern.exec(text) ?? [];
-    if (!one) continue;
-    const [law, section] = isLawFirst ? [one, two] : [two, one];
-    return {
-      law: laws[law.charCodeAt(0) - FIRST_LAW],
-      section: sections[section.charCodeAt(0) - FIRST_SECTION],
-      otherSection: "",
-      isThing: false,
-      rest,
-    };
+
+  const known = sectionByNumber(text, sections, laws, isRentingTalk);
+  if (known) {
+    const [named = ""] = laws.filter((law) => !isLaw(law, RENTING_ACT) && law !== "Housing Act").concat(laws);
+    const lawBeside = named === "Housing Act" ? RENTING_ACT : named;
+    return { ...found, ...known, law: RENTING_ACT, isYearAssumed: false, lawBeside };
   }
-  return { law: laws[0], section: "", otherSection: firstSection, isThing: false, rest };
+  const [, saysMark, aboutMark] = SAYS_ABOUT.exec(text) ?? [];
+  const says = lawAt(saysMark);
+  const about = sectionAt(aboutMark);
+  const isOwn = [...YEARS.values()].some((law) => isLaw(says, law)) && !isLaw(says, CHANGES_RENTING);
+  if (isLaw(says, RENTING_ACT) || (isOwn && !isRentingSection(about))) {
+    return { ...found, law: says, section: about, isYearAssumed: assumed.has(says) };
+  }
+  if (laws.length === 0) return { ...found, section: firstSection, isThing: isThingNamed(text, wordsOf) };
+  return { ...found, otherSection: firstSection };
+}
+
+/**
+ * A search with the year of a law it names loosely, as in "Housing Act 1988 section 21 notice" for
+ * "Housing Act section 21 notice". One that has a year already, or names no law, stays as it is: what
+ * only the question can tell is settled before the search.
+ */
+export function withLawYear(query: string, wordsOf: WordsOf): string {
+  if (LAW_NAME.test(tidyNames(query))) return query;
+  const { law, section, byNumber, rest } = lawReference(query, wordsOf);
+  if (byNumber || !LAW_NAME.test(law)) return query;
+  return [law, section, ...rest.split(" ").filter((word) => wordsOf(word).length > 0)].filter(Boolean).join(" ");
 }
 
 /** Whether a law named without its year, such as "the Housing Act", can be this one. */
@@ -564,6 +758,7 @@ async function lawPassage(
   const number = askedNumber?.toLowerCase();
   // Most laws have a section 21, and each is about something else.
   if (number && !isNamed && LAW_NAME.test(query)) return OTHER_LAW;
+  if (number && !isNamed && (ACT_WITHOUT_YEAR.test(query) || /\bhousing act\b/i.test(query))) return WHICH_YEAR;
 
   const inTitle = wordsOf(title);
   const words = wordsOf(query.replace(NUMBERED, " "));

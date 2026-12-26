@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, addPassages, lawSearches, lawsNamed } from "./passages";
+import { USER_AGENT, addPassages, lawSearches, lawsNamed, withLawYear } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -726,7 +726,8 @@ export const legislationSearch = tool({
   execute: async ({ query }) => {
     try {
       // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
-      const { title, text } = lawSearches(query, topicWords);
+      const dated = withLawYear(query, topicWords);
+      const { title, text } = lawSearches(dated, topicWords);
       const { values: feeds, failure } = await readAll([
         readLegislationFeed("title", title),
         readLegislationFeed("text", text),
@@ -744,12 +745,12 @@ export const legislationSearch = tool({
         });
       }
       const all = [...byUrl.values()];
-      const named = lawsNamed(query, all.map((r) => r.title));
+      const named = lawsNamed(dated, all.map((r) => r.title));
       const results = [
         ...all.filter((r) => named.has(r.title)),
         ...all.filter((r) => !named.has(r.title)),
       ].slice(0, MAX_RESULTS);
-      const withPassages = await addPassages(query, results, topicWords);
+      const withPassages = await addPassages(dated, results, topicWords);
       return foundOrFailed(query, withPassages, "legislation.gov.uk API", failure);
     } catch (err) {
       return failed(query, "legislation.gov.uk", err);
