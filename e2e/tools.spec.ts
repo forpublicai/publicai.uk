@@ -1473,6 +1473,47 @@ test.describe("passages", () => {
         });
       }
 
+      const rent = { "data.feed": feed("Rent Act 1977", "/ukpga/1977/42"), "/ukpga/1977/42/schedule/15/data.xml": sample("legislation-rent-schedule-15.xml") };
+      const vat = { "data.feed": feed("Value Added Tax Act 1994", "/ukpga/1994/23"), "/ukpga/1994/23/schedule/9/data.xml": sample("legislation-vat-schedule-9.xml") };
+      for (const [law, query, start] of [
+        [rent, "Rent Act 1977 schedule 15 case 1", / \(Case 1, in Part I: .*\)\nWhere any rent lawfully due/],
+        [rent, "Case 1 of Schedule 15 to the Rent Act 1977", / \(Case 1, in Part I: .*\)\nWhere any rent lawfully due/],
+        [rent, "Rent Act 1977 schedule 15 case one subletting", / \(Case 1, in Part I: /],
+        [rent, "Rent Act 1977 schedule 15 case 10A", / \(Case 10A, in Part I: /],
+        [vat, "Value Added Tax Act 1994 schedule 9 group 6", /^Schedule 9: Exemptions \(Group 6— Education, in Part II: The Groups\)\n/],
+        [vat, "Value Added Tax Act 1994 schedule 9 group 12", / \(Group 12—Fund-Raising/i],
+        [vat, "Value Added Tax Act 1994 schedule 9 group 6 item 2", /^Schedule 9, paragraph 2: Exemptions \(Group 6— Education, .*\)\nThe supply of private tuition/],
+      ] as const) {
+        test(`"${query}" gives that one, and not a longer one`, async () => {
+          answerWith(law);
+          expect((await first(query)).passage).toMatch(start);
+        });
+      }
+
+      for (const [law, query, why] of [
+        [rent, "Rent Act 1977 schedule 15 case 99", "Schedule 15 of this law has no Case 99."],
+        [rent, "Rent Act 1977 schedule 15 case 10", "Schedule 15 of this law has no Case 10."],
+        [rent, "Rent Act 1977 schedule 15 case 7", "Case 7 of Schedule 15 of this law has been repealed, and its words are no longer given."],
+        [vat, "Value Added Tax Act 1994 schedule 9 group 99", "Schedule 9 of this law has no Group 99."],
+      ] as const) {
+        test(`nothing for "${query}"`, async () => {
+          answerWith(law);
+          const result = await first(query);
+          expect(result.noPassage).toBe(why);
+          expect(result.passage).toBeUndefined();
+        });
+      }
+
+      test("an item that several groups have needs the group", async () => {
+        const group = (n: string, text: string) => `<Chapter DocumentURI="@/chapter/${n}"><Number>Group ${n}— ${text}</Number>${paragraph("1", `On ${text}.`, `/chapter/${n}`)}</Chapter>`;
+        answerWith(lawWith(["1", "SCHEDULE 1", "Exemptions", group("1", "otters") + group("2", "herons")]));
+        expect((await first("Otter Act 2001 schedule 1 group 2 item 1")).passage).toBe("Schedule 1, paragraph 1: Exemptions (Group 2— herons)\nOn herons.");
+        expect((await first("Otter Act 2001 schedule 1 item 1")).noPassage).toBe(
+          "Schedule 1 of this law has more than one paragraph 1, and the search doesn't say which: Group 1— otters; Group 2— herons."
+        );
+        expect((await first("Otter Act 2001 schedule 1 group 2 item 5")).noPassage).toBe("Schedule 1 of this law has no paragraph 5 in Group 2.");
+      });
+
       test("one that is repealed gives nothing, and says so", async () => {
         answerWith({ "data.feed": feed("Equality Act 2010", "/ukpga/2010/15"), "/ukpga/2010/15/schedule/20/data.xml": sample("legislation-schedule-repealed.xml") });
         expect((await first("Equality Act 2010 schedule 20")).noPassage).toBe("Schedule 20 of this law has been repealed, and its words are no longer given.");

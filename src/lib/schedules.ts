@@ -11,9 +11,12 @@ export interface ScheduleAsked {
   number: string;
   part?: string;
   paragraph?: string;
-  /** The ground of a schedule that lists grounds for possession */
-  ground?: string;
+  /** A ground, case or group, in a schedule that lists those under headings such as "Case 1" */
+  entry?: { name: keyof typeof ENTRIES; number: string };
 }
+
+/** What a schedule can list by number, as a search gives it */
+const ENTRIES = { ground: "ground", case: "Case", group: "Group" };
 
 const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
 /** As in "2", "2ZA" and "B1", but not "3rd" */
@@ -23,8 +26,9 @@ const SUBS = String.raw`(?:\s*\(\w{1,5}\))*`;
 const MORE = String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUBS})*`;
 
 const PIECES = {
-  paragraph: String.raw`\bpara(?:graph)?s?\b\.?\s*(${NUMBER})${SUBS}${MORE}`,
-  ground: String.raw`\bgrounds?\s*(${NUMBER})${MORE}`,
+  // The paragraphs of a group are called items.
+  paragraph: String.raw`\b(?:para(?:graph)?|item)s?\b\.?\s*(${NUMBER})${SUBS}${MORE}`,
+  entry: String.raw`\b(?:${Object.keys(ENTRIES).join("|")})s?\b\s*(?:(?:no\b\.?|number)\s*)?(${NUMBER}|(?:${CARDINALS.join("|")})\b)${MORE}`,
   part: String.raw`\bpart\s+(${NUMERAL})`,
 };
 const PIECE = `(?:${Object.values(PIECES).join("|")})`;
@@ -78,6 +82,15 @@ const pieceIn = (kind: keyof typeof PIECES, text: string) => {
   return number && numeral(number);
 };
 
+const entryIn = (text: string): ScheduleAsked["entry"] => {
+  const [written, number] = new RegExp(PIECES.entry, "i").exec(text) ?? [];
+  const name = (Object.keys(ENTRIES) as (keyof typeof ENTRIES)[]).find((n) => written?.toLowerCase().startsWith(n));
+  return name && number ? { name, number: numeral(number) } : undefined;
+};
+
+/** "Case 1", as a search gives it */
+export const entryName = ({ name, number }: NonNullable<ScheduleAsked["entry"]>): string => `${ENTRIES[name]} ${number.toUpperCase()}`;
+
 /** The first schedule a text asks for by number, or null. */
 export function scheduleIn(text: string): ScheduleAsked | null {
   let found = "";
@@ -91,25 +104,25 @@ export function scheduleIn(text: string): ScheduleAsked | null {
     // "Part 7" somewhere else can be of the law, or of another.
     part: pieceIn("part", found),
     paragraph: pieceIn("paragraph", found) ?? pieceIn("paragraph", rest),
-    ground: pieceIn("ground", found) ?? pieceIn("ground", rest),
+    entry: entryIn(found) ?? entryIn(rest),
   };
 }
 
-/** A text without the schedule it asks for, nor the paragraph or ground of it. */
+/** A text without the schedule it asks for, nor the paragraph, ground, case or group of it. */
 export const withoutSchedule = (text: string, by = " "): string =>
-  swapSchedules(text, () => by).replace(new RegExp(`${PIECES.paragraph}|${PIECES.ground}`, "gi"), " ");
+  swapSchedules(text, () => by).replace(new RegExp(`${PIECES.paragraph}|${PIECES.entry}`, "gi"), " ");
 
 /** A text where "schedule 2 viewings" has lost the word that would look like a schedule's name once other words are gone. */
 export const withoutPlan = (text: string): string =>
   scheduleIn(text) ? text : text.replace(new RegExp(String.raw`\bsch(?:edule)?s?\b\.?(?=\s*${NUMERAL})`, "gi"), " ");
 
 /** As a search gives it: "Schedule 2 Part 1 paragraph 3" */
-export const scheduleName = ({ number, part, paragraph, ground }: ScheduleAsked): string =>
+export const scheduleName = ({ number, part, paragraph, entry }: ScheduleAsked): string =>
   [
     `Schedule ${number.toUpperCase()}`,
     part && `Part ${part.toUpperCase()}`,
     paragraph && `paragraph ${paragraph.toUpperCase()}`,
-    ground && `ground ${ground.toUpperCase()}`,
+    entry && entryName(entry),
   ]
     .filter(Boolean)
     .join(" ");
@@ -117,9 +130,10 @@ export const scheduleName = ({ number, part, paragraph, ground }: ScheduleAsked)
 /** The schedule asked for before, when a question goes on to another part of it: "And paragraph 4?" */
 export function samePlaceIn(before: string, question: string): string | null {
   const schedule = scheduleIn(before);
-  const [part, paragraph, ground] = (["part", "paragraph", "ground"] as const).map((kind) => pieceIn(kind, question));
-  if (!schedule || !(part || paragraph || ground)) return null;
-  return scheduleName({ number: schedule.number, part: part ?? schedule.part, paragraph, ground });
+  const [part, paragraph] = (["part", "paragraph"] as const).map((kind) => pieceIn(kind, question));
+  const entry = entryIn(question);
+  if (!schedule || !(part || paragraph || entry)) return null;
+  return scheduleName({ number: schedule.number, part: part ?? schedule.part, paragraph, entry });
 }
 
 // ─── Reading a schedule ──────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
 import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
 import { CARDINALS, ORDINALS, numeral } from "./numerals";
-import { readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
+import { entryName, readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -1836,28 +1836,30 @@ function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf
   if (!read || scheduleNumber(titleIn(read.number)) !== asked.number) return null;
   const name = `Schedule ${asked.number.toUpperCase()}`;
   const schedule = { number: name, title: titleIn(read.title) };
-  const { part, paragraph, ground } = asked;
+  const { part, paragraph, entry } = asked;
 
   let units = read.units;
   if (part !== undefined) {
     units = units.filter((u) => u.holders.some((h) => partIn(titleIn(h.number)) === part));
     if (units.length === 0) return paragraph ? null : { noPassage: `${name} of this law has no Part ${part.toUpperCase()}.` };
   }
-  if (ground !== undefined) {
-    const isAsked = (h: Holder) => new RegExp(`^ground ${ground}$`, "i").test(titleIn(h.title).replace(/\.$/, ""));
-    units = units.filter((u) => u.holders.some(isAsked));
-    if (units.length === 0) return { noPassage: `${name} of this law has no ground ${ground.toUpperCase()}.` };
+  if (entry) {
+    // "Case 1", "Group 6— Education" or "GROUP 21", but not "Case 10A" for "Case 10"
+    const heading = new RegExp(`^${entry.name} ${entry.number}(?![\\da-z])`, "i");
+    units = units.filter((u) => u.holders.some((h) => heading.test(titleIn(h.number)) || heading.test(titleIn(h.title))));
+    if (units.length === 0) return { noPassage: `${name} of this law has no ${entryName(entry)}${part ? ` in Part ${part.toUpperCase()}` : ""}.` };
   }
   if (paragraph !== undefined) {
     units = units.filter((u) => titleIn(u.number).replace(/\.$/, "").toLowerCase() === paragraph);
-    const parts = new Set(units.map((u) => u.holders.find((h) => h.kind === "Part")));
+    const parts = new Set(units.map((u) => u.holders.findLast((h) => /^(?:Part|Chapter)$/.test(h.kind))));
     if (parts.size > 1) return severalParagraphs(asked, [...parts].map((p) => (p ? nameOfHolder(p) : schedule.title)));
     if (units.length === 0) return null;
   }
 
   const all = units.map(readUnit).filter((u) => u.lines.length > 0);
   if (all.length === 0) {
-    const what = paragraph ? `Paragraph ${paragraph.toUpperCase()} of ${name}` : name;
+    const within = paragraph ? `paragraph ${paragraph.toUpperCase()}` : entry ? entryName(entry) : "";
+    const what = within ? `${within[0].toUpperCase()}${within.slice(1)} of ${name}` : name;
     const isRepealed = /(?:\.\s*){3}|<Repeal\b/.test(units.map((u) => u.xml).join("") || read.number);
     return { noPassage: isRepealed ? `${what} of this law has been repealed, and its words are no longer given.` : `The site has no text for ${what} of this law.` };
   }
@@ -1926,8 +1928,9 @@ async function passageOfSchedule(
 ): Promise<Passage> {
   const name = `Schedule ${asked.number.toUpperCase()}`;
   const schedulePath = `/schedule/${asked.number.toUpperCase()}`;
+  const isOnlyParagraph = asked.paragraph && !asked.part && !asked.entry;
   // Its number is in its address, so its page is asked for at once, and that of one paragraph is much smaller.
-  const ownPath = asked.paragraph && !asked.part ? `${schedulePath}/paragraph/${asked.paragraph.toUpperCase()}` : schedulePath;
+  const ownPath = isOnlyParagraph ? `${schedulePath}/paragraph/${asked.paragraph!.toUpperCase()}` : schedulePath;
   const ownPage = pageAt(law + ownPath);
   const passageOn = (page: string) => scheduleOn(page, asked, words, wordsOf);
   const fromNumber = async (): Promise<Passage> => {
@@ -1944,9 +1947,10 @@ async function passageOfSchedule(
     // Its own page may not be that of the schedule asked for, or fail.
     const isParagraph = (e: ContentsEntry) => e.number.replace(/\.$/, "").toLowerCase() === asked.paragraph;
     const paragraphs = inSchedule.filter((e) => e.kind === "Item" && !e.isNumberMadeUp && isParagraph(e));
-    const address = paragraphs.length === 1 && !asked.part ? paragraphs[0].address : entry.address;
+    const address = paragraphs.length === 1 && isOnlyParagraph ? paragraphs[0].address : entry.address;
     const passage = passageOn(await (address.endsWith(ownPath) ? ownPage : pageAt(address)));
-    return passage ?? { noPassage: asked.paragraph ? `${name} of this law has no paragraph ${asked.paragraph.toUpperCase()}${asked.part ? ` in Part ${asked.part.toUpperCase()}` : ""}.` : NO_MATCH.noPassage };
+    const within = asked.entry ? ` in ${entryName(asked.entry)}` : asked.part ? ` in Part ${asked.part.toUpperCase()}` : "";
+    return passage ?? { noPassage: asked.paragraph ? `${name} of this law has no paragraph ${asked.paragraph.toUpperCase()}${within}.` : NO_MATCH.noPassage };
   };
   return Promise.any([fromNumber(), fromContents()]);
 }
