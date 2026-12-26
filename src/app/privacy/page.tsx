@@ -8,8 +8,8 @@ import { OPERATOR } from "@/lib/operator";
 // Every statement here describes what the code does. If you change the chat route, the tools, the
 // model, the cookie or what gets logged, check this page in the same change.
 //
-// Still missing, and not to be guessed: a contact email, any special data terms agreed with whoever
-// runs the model, and a legal read of the whole page.
+// Still missing, and not to be guessed: any special data terms agreed with whoever runs the model,
+// and a legal read of the whole page.
 
 // Read the settings on each visit, as the chat route does, so the page can't name an old host.
 export const dynamic = "force-dynamic";
@@ -57,7 +57,11 @@ function WhoRunsThis() {
       <p>
         {OPERATOR.project} runs this site. It is a fiscally sponsored project of{" "}
         {OPERATOR.organisation}, a nonprofit in the United States, which is responsible for the
-        personal data described on this page. You can write to it here:
+        personal data described on this page.
+      </p>
+      <p>
+        For questions about your personal data, email{" "}
+        <OutsideLink href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</OutsideLink>, or write to:
       </p>
       <address className="not-italic text-stone-900">
         {[OPERATOR.organisation, ...OPERATOR.address].map((line) => (
