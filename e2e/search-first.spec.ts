@@ -481,6 +481,34 @@ test.describe("what is searched for", () => {
     ["Civil Procedure Rules 1998 rule 3.4", "What does rule 3.4 of the Civil Procedure Rules 1998 say?"],
     ["Civil Procedure Rules 1998 rule 3.5", "What does rule 3.4 of the Civil Procedure Rules 1998 say?", "And rule 3.5?"],
     ["Human Rights Act 1998 article 8", "What does article 8 of the Human Rights Act say?"],
+    ["Human Rights Act 1998 article 3 torture", "What does article 3 of the Human Rights Act say about torture?"],
+    ["Human Rights Act 1998 article 2 right life", "What is article 2 right to life in the Human Rights Act?"],
+    ["Human Rights Act 1998 Article 3 prohibition torture", "What does Article 3 (prohibition of torture) of the Human Rights Act say?"],
+    ["Human Rights Act 1998 article 2 education", "What does the Human Rights Act say in article 2 about education?"],
+    ["Human Rights Act 1998 UK GDPR right", "What does article 6 of the UK GDPR say about the right to privacy under the Human Rights Act?"],
+    // The protocol, part or schedule is a part of an article's number
+    ["Human Rights Act 1998 article 3 of Protocol 1", "What does article 3 of the First Protocol to the Human Rights Act say?"],
+    ["Human Rights Act 1998 Article 1 of Protocol 1", "What is Article 1, Protocol 1 of the Human Rights Act?"],
+    ["Human Rights Act 1998 article 1 of Protocol 1", "What is A1P1 of the Human Rights Act 1998?"],
+    ["Human Rights Act 1998 article 2 of Protocol 1", "Under the First Protocol to the Human Rights Act, what does article 2 say?"],
+    ["Human Rights Act 1998 article 2 of Protocol 1 school breach child", "Does my school breach my child's rights under article 2 of protocol 1 of the Human Rights Act?"],
+    ["Human Rights Act 1998 article 3 of Part 2 of Schedule 1", "What does article 3 of Part II of Schedule 1 to the Human Rights Act say?"],
+    ["Human Rights Act 1998 article 2 hospital safety protocol breach", "Does the hospital's safety protocol breach article 2 of the Human Rights Act?"],
+    ["Human Rights Act 1998 article 2 of Protocol 1", "What does article 3 of the First Protocol to the Human Rights Act say?", "And article 2?"],
+    ["Human Rights Act 1998 article 2 of Protocol 1", "What does article 2 of the Human Rights Act say?", "And in the First Protocol?"],
+    ["Human Rights Act 1998 article 1 of Protocol 13", "What does article 1 of the First Protocol to the Human Rights Act say?", "And article 1 of the thirteenth protocol?"],
+    ["Human Rights Act 1998 article 3 torture", "What does article 3 of the First Protocol to the Human Rights Act say?", "What does article 3 say about torture?"],
+    // but not one of another law, or of nothing named
+    ["Human Rights Act 1998 article 8 apply evicted ground", "Does article 8 of the Human Rights Act apply if I am evicted under ground 8 of Schedule 2 to the Housing Act 1988?"],
+    ["Human Rights Act 1998 article 8 homeless", "Does article 8 of the Human Rights Act help if I am homeless under Part 7 of the Housing Act 1996?"],
+    ["Human Rights Act 1998 article 6 apply", "Under Part 3 of the Children Act 1989, does article 6 of the Human Rights Act apply?"],
+    ["Human Rights Act 1998 article 6 apply offers", "Does article 6 of the Human Rights Act apply to Part 36 offers?"],
+    ["Human Rights Act 1998 article 5 detention", "Is detention under Part 2 of the Mental Health Act 1983 against article 5 of the Human Rights Act?"],
+    ["Human Rights Act 1998 article 2 differ", "How does article 2 of the Human Rights Act differ from article 3 of the First Protocol?"],
+    // The word that tells which article 2 or 3 is meant can come late
+    ["Human Rights Act 1998 article 2 son school respect right education", "Does my son's school have to respect his right to education under article 2 of the Human Rights Act?"],
+    ["Human Rights Act 1998 article 3 prisoners stopped voting elections", "Can prisoners be stopped from voting in elections under article 3 of the Human Rights Act?"],
+    ["Human Rights Act 1998 section 6", "What does article 3 of the First Protocol to the Human Rights Act say?", "What about section 6?"],
     // Everyday words, in the law's own
     ["Employment Rights Act 1996 dismissed pregnant", "Can I be sacked for being pregnant under the Employment Rights Act 1996?"],
     ["Protection from Eviction Act 1977 landlord evict", "Can my landlord change the locks under the Protection from Eviction Act 1977?"],
@@ -511,7 +539,7 @@ test.describe("what is searched for", () => {
     });
   });
 
-  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "rent will be ", "put up the rent ", "kick me out ", "how long "]) {
+  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "article 3 of the ", "article 3 right to ", "part 1 of schedule 1 ", "Human Rights Act 1998 article 3 right ", "a1p1", "rent will be ", "put up the rent ", "kick me out ", "how long "]) {
     test(`a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();
