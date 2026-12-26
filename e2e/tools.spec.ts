@@ -8,6 +8,7 @@ import {
   clearNewsCache,
   govGuidanceSearch,
   legislationSearch,
+  planningLawSearch,
   planningSearch,
 } from "../src/lib/tools";
 
@@ -529,6 +530,150 @@ test.describe("legislation search", () => {
   test("a web page in place of the feed is a failure, not an empty answer", async () => {
     answerWith({ "": () => new Response("<html><body><p>Search</p></body></html>") });
     expectFailure(await search(legislationSearch, "landlord repairs"), "not a feed");
+  });
+});
+
+test.describe("the law search of the planning mode", () => {
+  const PLANNING = "/ukpga/1990/8";
+  const HIGHWAYS = "/ukpga/1980/66";
+  const entry = (title: string, address: string) =>
+    `<entry><title>${title}</title><link href="http://www.legislation.gov.uk${address}"/></entry>`;
+  const section = (number: string, title: string, text: string) => () =>
+    new Response(
+      `<P1group><Title>${title}</Title><P1><Pnumber>${number}</Pnumber><P1para><Text>${text}</Text></P1para></P1></P1group>`
+    );
+  const OBLIGATIONS = "106. Planning obligations.\nAny person interested in land may enter into an agreement.";
+  const laws = {
+    "data.feed": () =>
+      new Response(
+        `<feed>${entry("Highways Act 1980", HIGHWAYS)}${entry("Town and Country Planning Act 1990", PLANNING)}</feed>`
+      ),
+    [`${PLANNING}/section/106/data.xml`]: section("106", "Planning obligations.", "Any person interested in land may enter into an agreement."),
+    [`${PLANNING}/section/171B/data.xml`]: sample("legislation-planning-171B.xml"),
+    [`${PLANNING}/contents/data.xml`]: () =>
+      new Response(
+        readFileSync(path.join(__dirname, "fixtures", "legislation-planning-contents.xml"), "utf8").replace(
+          "<ContentsPart",
+          `<ContentsItem DocumentURI="http://www.legislation.gov.uk${PLANNING}/section/106"><ContentsNumber>106</ContentsNumber><ContentsTitle>Planning obligations.</ContentsTitle></ContentsItem>$&`
+        )
+      ),
+    [`${HIGHWAYS}/section/106/data.xml`]: section("106", "Agreement on bridges.", "An agreement on a bridge over a river."),
+  };
+
+  for (const query of [
+    "section 106 agreement",
+    "section 106",
+    "s106 planning obligations",
+    "TCPA 1990 s106",
+    "section 106 of the TCPA",
+    "Town and Country Planning Act section 106",
+    "Town and Country Planning Act 1990 section 106 agreement",
+  ]) {
+    test(`"${query}" gives that section of the planning Act, and no other law`, async () => {
+      answerWith(laws);
+      const { results, resultCount, query: asked } = await search(planningLawSearch, query);
+      expect(results.map((r) => r.title)).toEqual(["Town and Country Planning Act 1990"]);
+      expect(results[0].url).toBe(`https://www.legislation.gov.uk${PLANNING}`);
+      expect(results[0].passage).toBe(OBLIGATIONS);
+      expect(resultCount).toBe(1);
+      expect(asked).toBe(query);
+    });
+  }
+
+  for (const query of [
+    "section 106 of the highways act",
+    "section 106 agreement Scotland",
+    "section 106 order",
+    "section 278 agreement",
+    "section 78 notice dangerous building",
+    "article 4 direction",
+  ]) {
+    test(`"${query}" doesn't say which law, so none is searched`, async () => {
+      answerWith(laws);
+      const { results, note, error } = await search(planningLawSearch, query);
+      expect(results).toEqual([]);
+      expect(error).toBeUndefined();
+      expect(note).toContain("not the law it is in");
+      expect(asked).toEqual([]);
+    });
+  }
+
+  test("a section of a law that is named is that law's", async () => {
+    answerWith(laws);
+    const { results } = await search(planningLawSearch, "Highways Act 1980 section 106");
+    expect(results.map((r) => r.title)).toEqual(["Highways Act 1980"]);
+    expect(results[0].passage).toContain("Agreement on bridges");
+  });
+
+  const WIND_FARM = "/uksi/2026/138";
+  const feedOf = (...entries: string[]) => () => new Response(`<feed>${entries.join("")}</feed>`);
+  for (const [query, name] of [
+    ["Party Wall Act apply extension", "no year"],
+    ["Fake Gardens Act 2019 sheds", "a year"],
+  ]) {
+    test(`laws that only share a word with one named with ${name} are left out`, async () => {
+      answerWith({ "data.feed": feedOf(entry("Outer Dowsing Offshore Wind Farm Order 2026", WIND_FARM), entry("Highways Act 1980", HIGHWAYS)) });
+      expectNothing(await search(planningLawSearch, query));
+      // One that can't be read, too, and then a failed search is still an error.
+      answerWith({ "data.feed?title": status(503), "data.feed": feedOf(entry("Highways Act 1980", HIGHWAYS)) });
+      expectFailure(await search(planningLawSearch, query), "legislation.gov.uk returned 503");
+    });
+  }
+
+  test("a law with no text for the question is given by itself", async () => {
+    answerWith(laws);
+    const { results } = await search(planningLawSearch, "Town and Country Planning Act 1990 submarines");
+    expect(results.map((r) => [r.title, r.noPassage])).toEqual([
+      ["Town and Country Planning Act 1990", "No part of this page fits the search words."],
+    ]);
+  });
+
+  test("laws of the name asked for are kept with a reason that helps", async () => {
+    answerWith({
+      "data.feed": feedOf(
+        entry("Town and Country Planning (Scotland) Act 1997", "/ukpga/1997/8"),
+        entry("Town and Country Planning (Amendment) Act 1985", "/ukpga/1985/52"),
+        entry("Town and Country Planning Act 1990", PLANNING)
+      ),
+    });
+    const { results } = await search(planningLawSearch, "Town and Country Planning Act section 75 Scotland");
+    expect(results.map((r) => r.title)).toEqual(["Town and Country Planning (Scotland) Act 1997", "Town and Country Planning Act 1990"]);
+    expect(results[0].noPassage).toContain("without its year");
+
+    // The site has already taken the place from an earlier message
+    const settled = (await planningLawSearch.execute!(
+      { query: "Town and Country Planning Act section 75" },
+      { isSettled: true } as never
+    )) as { results: { title: string }[] };
+    expect(settled.results.map((r) => r.title)).toEqual(["Town and Country Planning (Scotland) Act 1997", "Town and Country Planning Act 1990"]);
+  });
+
+  test("a law can be named by the end of its name", async () => {
+    const ORDER = "/uksi/2015/596";
+    answerWith({
+      "data.feed": feedOf(entry("Highways Act 1980", HIGHWAYS), entry("The Town and Country Planning (General Permitted Development) (England) Order 2015", ORDER)),
+      [`${ORDER}/contents/data.xml`]: status(500),
+    });
+    const { results } = await search(planningLawSearch, "General Permitted Development Order 2015 lofts");
+    expect(results.map((r) => [r.url.split(".uk").at(-1), r.noPassage])).toEqual([[ORDER, "This page could not be read."]]);
+  });
+
+  test("without the planning mode, a section 106 agreement isn't tied to an Act", async () => {
+    answerWith(laws);
+    await search(legislationSearch, "section 106 agreement");
+    expect(new URL(searches()[0]).searchParams.get("title")).toBe("agreement");
+  });
+
+  test("how long enforcement can take is in the section on time limits under that heading", async () => {
+    answerWith(laws);
+    const { results } = await search(planningLawSearch, "Town and Country Planning Act period enforcement");
+    expect(results[0].passage).toMatch(/^171B\. Time limits\./);
+  });
+
+  test("is the one the mode has, under the name the page knows", () => {
+    expect(modes.planning.tools.legislation_search).toBe(planningLawSearch);
+    expect(modes.justice.tools.legislation_search).toBe(legislationSearch);
+    expect(modes.planning.systemPrompt).toContain("legislation_search");
   });
 });
 

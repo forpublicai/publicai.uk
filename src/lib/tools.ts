@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, addPassages, lawKnownFor, lawSearches, lawsNamed, withLawYear } from "./passages";
+import { USER_AGENT, addPassages, lawKnownFor, lawSearches, lawsNamed, lawsOfUse, withLawYear, withPlanningAct } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -798,6 +798,41 @@ export interface LawSearchOptions {
   isSettled?: boolean;
 }
 
+async function searchLegislation(query: string, isSettled = false, isOnlyOfUse = false) {
+  try {
+    // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
+    const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords, isSettled)].filter(Boolean).join(" ");
+    const { title, text } = lawSearches(dated, topicWords);
+    const { values: feeds, failure } = await readAll([
+      readLegislationFeed("title", title),
+      readLegislationFeed("text", text),
+    ]);
+    const byUrl = new Map<string, SearchResult>();
+    for (const entry of feeds.flat()) {
+      const url = legislationPage(entry);
+      if (!url || byUrl.has(url)) continue;
+      byUrl.set(url, {
+        title: textOf(entry.title).slice(0, 120),
+        url,
+        summary: textOf(entry.summary).slice(0, 200),
+        published: textOf(entry.published) || textOf(entry.updated),
+        source: "legislation.gov.uk",
+      });
+    }
+    const all = [...byUrl.values()];
+    const named = lawsNamed(dated, all.map((r) => r.title));
+    const results = [
+      ...all.filter((r) => named.has(r.title)),
+      ...all.filter((r) => !named.has(r.title)),
+    ].slice(0, MAX_RESULTS);
+    const withPassages = await addPassages(dated, results, topicWords);
+    const shown = isOnlyOfUse ? lawsOfUse(dated, withPassages, topicWords) : withPassages;
+    return foundOrFailed(query, shown, "legislation.gov.uk API", failure);
+  } catch (err) {
+    return failed(query, "legislation.gov.uk", err);
+  }
+}
+
 export const legislationSearch = tool({
   description:
     "Search legislation.gov.uk for UK Acts of Parliament, statutory instruments, and regulations. Use for questions about legal rights, statutes, and legislation. " +
@@ -807,39 +842,30 @@ export const legislationSearch = tool({
       .string()
       .describe("The name of an Act with its year, and a section or schedule if you know it, as in 'Housing Act 1988 section 21'. Or two or three key words: every word has to appear, so keep it short"),
   }),
+  execute: ({ query }, options) => searchLegislation(query, ((options ?? {}) as LawSearchOptions).isSettled),
+});
+
+/** The same search for the planning mode, where a "section 106 agreement" is under one Act. */
+export const planningLawSearch = tool({
+  description:
+    "Search legislation.gov.uk for the text of a planning law. Use when the question names a law or a section of one, such as a section 106 agreement. " +
+    PASSAGE_NOTE,
+  parameters: z.object({
+    query: z
+      .string()
+      .describe("The name of an Act with its year, and a section or schedule if you know it, as in 'Town and Country Planning Act 1990 section 106'"),
+  }),
   execute: async ({ query }, options) => {
     const { isSettled } = (options ?? {}) as LawSearchOptions;
-    try {
-      // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
-      const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords, isSettled)].filter(Boolean).join(" ");
-      const { title, text } = lawSearches(dated, topicWords);
-      const { values: feeds, failure } = await readAll([
-        readLegislationFeed("title", title),
-        readLegislationFeed("text", text),
-      ]);
-      const byUrl = new Map<string, SearchResult>();
-      for (const entry of feeds.flat()) {
-        const url = legislationPage(entry);
-        if (!url || byUrl.has(url)) continue;
-        byUrl.set(url, {
-          title: textOf(entry.title).slice(0, 120),
-          url,
-          summary: textOf(entry.summary).slice(0, 200),
-          published: textOf(entry.published) || textOf(entry.updated),
-          source: "legislation.gov.uk",
-        });
-      }
-      const all = [...byUrl.values()];
-      const named = lawsNamed(dated, all.map((r) => r.title));
-      const results = [
-        ...all.filter((r) => named.has(r.title)),
-        ...all.filter((r) => !named.has(r.title)),
-      ].slice(0, MAX_RESULTS);
-      const withPassages = await addPassages(dated, results, topicWords);
-      return foundOrFailed(query, withPassages, "legislation.gov.uk API", failure);
-    } catch (err) {
-      return failed(query, "legislation.gov.uk", err);
+    const search = isSettled ? query : withPlanningAct(query, topicWords);
+    if (search !== null) {
+      // Laws that only share a word would push the guidance out of sight.
+      return { ...(await searchLegislation(search, isSettled, true)), query };
     }
+    return {
+      ...found(query, [], "legislation.gov.uk API"),
+      note: "Nothing was searched, as the search has a section's number but not the law it is in. Search again with the law's name and year.",
+    };
   },
 });
 

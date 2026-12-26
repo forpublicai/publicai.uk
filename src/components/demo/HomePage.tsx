@@ -43,7 +43,7 @@ const tourStepsFor = (model: AnsweringModel): { id: TourStepId; title: string; b
     id: "planning",
     title: "Planning assistant: clarity for residents",
     body:
-      "Planning is high-volume and politically salient. This demo shows a bounded assistant that explains the process, timelines and options using GOV.UK guidance. It cannot look up individual applications.",
+      "Planning is high-volume and politically salient. This demo shows a bounded assistant that explains the process, timelines and options using GOV.UK guidance, and legislation.gov.uk when you ask about a law. It cannot look up individual applications.",
   },
   {
     id: "trust",
@@ -564,7 +564,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
                 Explain how applications, objections and permitted development work in plain
-                language, using GOV.UK guidance.
+                language, using GOV.UK guidance and legislation.gov.uk.
               </p>
             </div>
           </div>
@@ -676,8 +676,8 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
                 This prototype explains how the process works and how to respond, using GOV.UK
-                guidance. It cannot look up a specific application or your council&apos;s own
-                policies.
+                guidance, and legislation.gov.uk when you ask about a law. It cannot look up a
+                specific application or your council&apos;s own policies.
               </p>
               <button
                 type="button"

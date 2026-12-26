@@ -761,6 +761,83 @@ test.describe("what is searched for", () => {
     });
   }
 
+  const PLANNING_ACT = "Town and Country Planning Act 1990";
+  const planningLaws: [query: string, ...questions: string[]][] = [
+    [`${PLANNING_ACT} section 171B`, "What does section 171B of the Town and Country Planning Act 1990 say?"],
+    [`${PLANNING_ACT} section 171B`, "What does section 171B of the Town and Country Planning Act say?"],
+    [`${PLANNING_ACT} section 171B`, "What does section 171B of the TCPA say?"],
+    [`${PLANNING_ACT} s106`, "What does TCPA 1990 s106 say?"],
+    [`${PLANNING_ACT} section 106 agreement`, "What is a section 106 agreement?"],
+    [`${PLANNING_ACT} section 106`, "What is section 106?"],
+    [`${PLANNING_ACT} section 215 neighbour notice garden`, "My neighbour got a section 215 notice about their garden. What does that mean?"],
+    [`${PLANNING_ACT} section 73 application refused`, "Can a section 73 application be refused?"],
+    [`${PLANNING_ACT} section 106 replace agreements`, "Does the Planning Act 2008 replace section 106 agreements?"],
+    ["Localism Act 2011 neighbourhood plans", "What does the Localism Act 2011 say about neighbourhood plans?"],
+    ["Highways Act 1980 section 106", "What does section 106 of the Highways Act 1980 say?"],
+    // Follow-ups
+    [`${PLANNING_ACT} section 106`, "What does section 171B of the Town and Country Planning Act 1990 say?", "And section 106?"],
+    [`${PLANNING_ACT} section 73 agreement`, "What is a section 106 agreement?", "And section 73?"],
+    [`${PLANNING_ACT} section 106 agreement`, "What is a section 106 agreement?", "How long does it last?"],
+    ["Highways Act 1980 section 78", "What does section 38 of the Highways Act 1980 say?", "And section 78?"],
+    [`${PLANNING_ACT} section 106 agreement`, "What does the Highways Act 1980 say?", "What is a section 106 agreement?"],
+    // Scotland has an Act of its own
+    ["Town and Country Planning Act section 75", "I live in Scotland.", "What does section 75 of the Town and Country Planning Act say?"],
+    [`${PLANNING_ACT} section 75`, "I live in Scotland.", "What does section 75 of the Town and Country Planning Act 1990 say?"],
+  ];
+  for (const [query, ...asked] of planningLaws) {
+    test(`in planning, "${asked.join('" then "')}" searches the law for "${query}"`, async () => {
+      const { calls } = await ask("planning", ...asked);
+      expect(calls.map((c) => c.toolName)).toEqual(["legislation_search", "planning_search", "gov_guidance_search"]);
+      expect(queries(calls).legislation_search).toBe(query);
+    });
+  }
+
+  for (const asked of [
+    ...modes.planning.suggestedPrompts.filter((prompt) => !prompt.includes("section 106")).map((prompt) => [prompt]),
+    ["Can I claim unfair dismissal?"],
+    ["What is an article 4 direction?"],
+    ["What is a section 278 agreement?"],
+    ["What does section 106 of the highways act say?"],
+    ["What does section 106 of my lease mean?"],
+    ["Is a section 21 notice valid?"],
+    ["What is a section 106 agreement?", "And in Scotland?"],
+    ["What is a section 106 agreement?", "Do I need planning permission for a garden shed?"],
+  ]) {
+    test(`in planning, "${asked.join('" then "')}" searches GOV.UK alone`, async () => {
+      const { calls } = await ask("planning", ...asked);
+      expect(calls.map((c) => c.toolName)).toEqual(["planning_search", "gov_guidance_search"]);
+      expect(searched.filter((url) => url.href.startsWith(LAW))).toEqual([]);
+    });
+  }
+
+  test("in planning, GOV.UK is searched for the same words as without the law", async () => {
+    const section = await ask("planning", "What is a section 106 agreement?");
+    expect(queries(section.calls).planning_search).toBe("section 106 agreement");
+    const act = await ask("planning", "What does the Town and Country Planning Act say about trees?");
+    expect(queries(act.calls).gov_guidance_search).toBe("Town and Country Planning Act trees");
+  });
+
+  test("in planning, GOV.UK stands alone when the law named isn't found", async () => {
+    sources[LAW] = `<feed><entry><title>Outer Dowsing Offshore Wind Farm Order 2026</title><link href="${LAW}uksi/2026/138"/></entry></feed>`;
+    await ask("planning", "Does the Party Wall Act apply to my extension?");
+    expect(received[0].messages[1].content).toMatch(/^Search results:\n\n\[1\] County court judgments \(gov\.uk\)/);
+    expect(received[0].messages[1].content).not.toContain("legislation.gov.uk");
+  });
+
+  test("a planning section reaches the model with its text and link", async () => {
+    const ACT = `${LAW}ukpga/1990/8`;
+    sources = {
+      [`${ACT}/section/171B/data.xml`]: readFileSync(path.join(__dirname, "fixtures", "legislation-planning-171B.xml"), "utf8"),
+      [`${LAW}all/data.feed`]: `<feed><entry><title>${PLANNING_ACT}</title><link href="${ACT}"/></entry></feed>`,
+      [GOV]: GUIDANCE,
+    };
+    reply.pieces = ['QUOTE: [1] "Time limits"\nANSWER: There are time limits [1].'];
+    const { answer } = await ask("planning", "What does section 171B of the Town and Country Planning Act 1990 say?");
+    expect(received[0].messages[1].content).toContain(`[1] ${PLANNING_ACT} (legislation.gov.uk)\n\n171B. Time limits.`);
+    expect(received[0].messages[1].content).toContain("[2] County court judgments (gov.uk)");
+    expect(answer).toBe(`There are time limits [[1]](${ACT}).${closing("planning")}`);
+  });
+
   test("a law's name doesn't use up the key words, and goes to GOV.UK too", async () => {
     const { calls } = await ask(
       "justice",
@@ -777,6 +854,15 @@ test.describe("what is searched for", () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();
       await ask("justice", question, question, question);
+      expect(Date.now() - before).toBeLessThan(2_000);
+    });
+  }
+
+  for (const run of ["TCPA ", "section 106 TCPA ", "section 106 agreement under ", "section 106 of the town "]) {
+    test(`in planning, a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
+      const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
+      const before = Date.now();
+      await ask("planning", question, question, question);
       expect(Date.now() - before).toBeLessThan(2_000);
     });
   }

@@ -2,6 +2,7 @@ import {
   bbcNewsSearch,
   govGuidanceSearch,
   legislationSearch,
+  planningLawSearch,
   planningSearch,
 } from "./tools";
 
@@ -105,11 +106,13 @@ Important disclaimer: add this at the end of every answer:
 
 Always use the planning_search and gov_guidance_search tools to ground your answers in official planning guidance and policy. Draw on the National Planning Policy Framework (NPPF) and Planning Portal guidance where relevant.
 
+When the question names a law or a section of one, also use the legislation_search tool, and say what the law's own text says. Search for the law's name with its year and the section. Most planning law for England and Wales is in the Town and Country Planning Act 1990: for a section 106 agreement, search for "Town and Country Planning Act 1990 section 106".
+
 ${NOTHING_FOUND_RULE}
 
 Format your answers clearly:
 - Give a direct explanation of the planning rules or process
-- Cite the specific guidance documents with titles and URLs
+- Cite the specific guidance documents and laws with titles and URLs
 - Explain what residents can do next (object, appeal, apply)
 - Keep language plain — planning jargon should always be explained
 
@@ -121,6 +124,7 @@ Note: planning rules can vary by local authority. Always recommend checking with
     closingLine:
       "*Planning rules can vary by local authority. Check with your local planning department about a specific application.*",
     tools: {
+      legislation_search: planningLawSearch,
       planning_search: planningSearch,
       gov_guidance_search: govGuidanceSearch,
     },
