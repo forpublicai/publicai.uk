@@ -7,8 +7,13 @@ export const USER_AGENT = "PublicAI-Demo/1.0 (publicai.uk)";
 
 /** For all the pages of one search together, so a slow page never holds up the answer for longer. */
 const PASSAGES_TIME_MS = 3000;
-/** A law's data starts with a list of changes to it, which alone can pass 100 KB. */
+/** What is kept of one page, and so held in the chat route's memory. In characters for a law. */
 const PAGE_BYTES = 2_000_000;
+/**
+ * What is read of one law, with the list of changes at its start, which is dropped as it arrives. That
+ * list is 2 MB of the 2.5 MB of contents of the Town and Country Planning Act 1990.
+ */
+const LAW_BYTES = 5_000_000;
 const MAX_REDIRECTS = 3;
 const HOSTS = ["www.gov.uk", "www.legislation.gov.uk"];
 
@@ -60,11 +65,50 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
       void res.body?.cancel().catch(() => {});
       throw new Error(`The page returned ${res.status}`);
     }
-    const text = await readBodyText(res, PAGE_BYTES);
+    const isLaw = url.hostname === "www.legislation.gov.uk";
+    const text = await (isLaw ? readLaw(res) : readBodyText(res, PAGE_BYTES));
     if (text === null) throw new Error("The page is too large");
     return text;
   }
   throw new Error("The page is not on a site that may be read");
+}
+
+const CHANGES_START = "<ukm:Metadata";
+const CHANGES_END = "</ukm:Metadata>";
+
+/**
+ * A law's data without the list of changes at its start, of which no more than one chunk is held at a
+ * time. Null as soon as the whole passes `LAW_BYTES`, or what is kept of it `PAGE_BYTES`.
+ */
+async function readLaw({ body }: Response): Promise<string | null> {
+  if (!body) return "";
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  /** Where the list starts in the text. After its end, nothing more is looked for. */
+  let start = -1;
+  let isOver = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    // Either mark can be split between two chunks.
+    const from = Math.max(0, text.length - CHANGES_START.length);
+    text += decoder.decode(value, { stream: true });
+    if (!isOver) {
+      if (start < 0) start = text.indexOf(CHANGES_START, from);
+      const end = start < 0 ? -1 : text.indexOf(CHANGES_END, start);
+      isOver = end >= 0;
+      if (isOver) text = text.slice(0, start) + text.slice(end + CHANGES_END.length);
+      else if (start >= 0) text = text.slice(0, start) + text.slice(Math.max(start, text.length - CHANGES_END.length));
+    }
+    if (bytes > LAW_BYTES || text.length > PAGE_BYTES) {
+      // Not awaited, for the same reason as in readBodyText.
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+  }
 }
 
 // ─── From markup to lines ────────────────────────────────────────────────────
@@ -144,9 +188,8 @@ function htmlSections(html: string, title: string): Section[] {
   return sections.filter((s) => s.lines.length > 0);
 }
 
-/** The text of a law's data. Before it comes a list of changes to the law, and after it notes and other versions. */
-const lawText = (xml: string) =>
-  xml.replace(/^[\s\S]*<\/ukm:Metadata>/, "").replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
+/** The text of a law's data, without the notes and other versions that come after it. */
+const lawText = (xml: string) => xml.replace(/<(Commentaries|Versions|Resources)\b[\s\S]*$/, "");
 
 const REPEALED = "Repealed for at least some cases, and may still apply to others: ";
 const PARTLY_REPEALED = "Parts shown as [repealed: …] may still apply to some cases: ";
@@ -1567,35 +1610,66 @@ async function lawPassage(
   // Without a named law, a number says too little: other words have to fit as well.
   if (number && !isNamed && beyondName.length === 0) return NO_MATCH;
 
-  const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
-  const entries = contentsEntries(await readPage(`${law}/contents/data.xml`, signal));
-  const provisions = provisionsIn(entries);
-  if (!number) return passageAbout(provisions, query, terms, new Set(inTitle), isNamed, wordsOf, signal);
-
   const schedule = scheduleNamed(query);
-  const inBody =
-    schedule === null ? provisions.find((p) => p.number.toLowerCase() === number && isOfKind(p, kind)) : undefined;
-  let article: ScheduleArticle | undefined;
-  // "Article 8" of an Act is in a schedule. Without a named law, it could be of any agreement.
-  if (!inBody && isNamed && /^a/i.test(kind)) {
-    const articles = articlesMeant(scheduleArticles(entries, number), query, schedule, beyondName, wordsOf);
-    if (articles.length > 1) return moreThanOne(articles);
-    article = articles.find((a) => a.isWhole);
-  }
-  const chosen = inBody ?? article;
-  if (!chosen) return NO_MATCH;
+  const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
+  const contents = readPage(`${law}/contents/data.xml`, signal);
+  const pageAt = async (address: string) => lawText(await readPage(`${address}/data.xml`, signal));
+  if (!number) return passageAbout(provisionsIn(contentsEntries(await contents)), query, terms, new Set(inTitle), isNamed, wordsOf, signal);
 
-  const text = lawText(await readPage(`${chosen.address}/data.xml`, signal));
-  if (article && !isOnlyArticle(text, number)) return NO_MATCH;
-  const section = readSection(text, chosen, article);
-  if (!isNamed) {
-    const all = new Set([section.heading, ...section.lines.map((l) => l.text)].flatMap(wordsOf));
-    if (beyondName.filter((w) => all.has(w)).length < enough(beyondName)) return NO_MATCH;
-  }
-  // All of an article is about its title, so those words don't say which part of it to give.
-  const titleWords = article ? wordsOf(article.title) : [];
-  const passage = sectionPassage(section, beyondName.filter((w) => !titleWords.includes(w)), wordsOf);
-  return passage ? { passage } : NO_MATCH;
+  // A section has its number in its address, so its page is asked for at once.
+  const ownPath = `/section/${number.toUpperCase()}`;
+  const ownPage = isNamed && schedule === null && /^s/i.test(kind) ? pageAt(law + ownPath) : undefined;
+  const fromContents = async (): Promise<Passage> => {
+    const entries = contentsEntries(await contents);
+    const provisions = provisionsIn(entries);
+    const inBody =
+      schedule === null ? provisions.find((p) => p.number.toLowerCase() === number && isOfKind(p, kind)) : undefined;
+    let article: ScheduleArticle | undefined;
+    // "Article 8" of an Act is in a schedule. Without a named law, it could be of any agreement.
+    if (!inBody && isNamed && /^a/i.test(kind)) {
+      const articles = articlesMeant(scheduleArticles(entries, number), query, schedule, beyondName, wordsOf);
+      if (articles.length > 1) return moreThanOne(articles);
+      article = articles.find((a) => a.isWhole);
+    }
+    const chosen = inBody ?? article;
+    if (!chosen) return NO_MATCH;
+
+    const text = await (ownPage && chosen.address.endsWith(ownPath) ? ownPage : pageAt(chosen.address));
+    if (article && !isOnlyArticle(text, number)) return NO_MATCH;
+    const section = readSection(text, chosen, article);
+    if (!isNamed) {
+      const all = new Set([section.heading, ...section.lines.map((l) => l.text)].flatMap(wordsOf));
+      if (beyondName.filter((w) => all.has(w)).length < enough(beyondName)) return NO_MATCH;
+    }
+    // All of an article is about its title, so those words don't say which part of it to give.
+    const titleWords = article ? wordsOf(article.title) : [];
+    const passage = sectionPassage(section, beyondName.filter((w) => !titleWords.includes(w)), wordsOf);
+    return passage ? { passage } : NO_MATCH;
+  };
+  if (!ownPage) return fromContents();
+
+  // Whichever says enough first. The contents can take the site many seconds, and so can saying that there is no such section.
+  const fromNumber = async (): Promise<Passage> => {
+    const text = await ownPage;
+    const own = sectionOn(text);
+    const passage = own?.number.toLowerCase() === number && sectionPassage(readSection(text, own), beyondName, wordsOf);
+    if (!passage) throw new Error("The page doesn't show that it is the section");
+    return { passage };
+  };
+  return Promise.any([fromNumber(), fromContents()]);
+}
+
+/**
+ * The number and title of the one section a page holds. Null when they can't be told from it, or the
+ * title has repealed words: the law's list of contents gives it without them.
+ */
+function sectionOn(text: string): { number: string; title: string } | null {
+  const [group, ...others] = text.match(/<P1group\b[\s\S]*?<\/P1group>/g) ?? [];
+  if (!group || others.length > 0) return null;
+  const heading = /^<P1group\b[^>]*>\s*<Title\b[^>]*>([\s\S]*?)<\/Title>/.exec(group)?.[1] ?? "";
+  const numbers = [...group.matchAll(/<P1\b[^>]*>\s*<Pnumber\b[^>]*>([\s\S]*?)<\/Pnumber>/g)].map((m) => plain(m[1]));
+  const title = plain(heading);
+  return title && !heading.includes("<Repeal") && numbers.length === 1 ? { number: numbers[0], title } : null;
 }
 
 interface ReadSection {

@@ -15,7 +15,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-*, -schedule-* and -everyday-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-*, -planning-* and -everyday-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -701,6 +701,114 @@ test.describe("passages", () => {
         );
       });
     }
+
+    test.describe("a law with a very long list of contents", () => {
+      const PLANNING = "/ukpga/1990/8";
+      const SECTION_171B = "171B. Time limits.\n(1) Where there has been a breach of planning control";
+      const planningAct = {
+        "data.feed?title=": () =>
+          new Response(
+            `<feed><entry><title>Town and Country Planning Act 1990</title><link href="http://www.legislation.gov.uk${PLANNING}"/></entry></feed>`
+          ),
+        "data.feed": empty,
+        [`${PLANNING}/section/171B/data.xml`]: sample("legislation-planning-171B.xml"),
+      };
+      const contents = readFileSync(path.join(__dirname, "fixtures", "legislation-planning-contents.xml"), "utf8");
+      /** The contents with so many characters of changes in the list at the start, as real ones have. */
+      const withChanges = (length: number) => {
+        const change = `<ukm:UnappliedEffect Type="words substituted" Notes="§"/>`;
+        return contents.replace("<ukm:Metadata>", (tag) => tag + change.repeat(Math.ceil(length / change.length)));
+      };
+      /** An answer that arrives in pieces of one size. Counts what was taken of it. */
+      const inPieces = (text: string, size: number, taken = { bytes: 0 }) => () => {
+        const bytes = new TextEncoder().encode(text);
+        let at = 0;
+        return new Response(
+          new ReadableStream({
+            pull(controller) {
+              if (at >= bytes.length) return controller.close();
+              controller.enqueue(bytes.slice(at, (at += size)));
+              taken.bytes = Math.min(at, bytes.length);
+            },
+          })
+        );
+      };
+      const enforcement = "Town and Country Planning Act 1990 enforcement time limits";
+
+      test("is read when most of it is the list of changes", async () => {
+        const long = withChanges(2_400_000);
+        expect(long.length).toBeGreaterThan(2_400_000);
+        answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(long, 65_536) });
+        expect((await search(legislationSearch, enforcement)).results[0].passage).toContain(SECTION_171B);
+      });
+
+      test("is read the same wherever its pieces are split", async () => {
+        for (const size of [1, 7, 14, 15, 16, 1_000]) {
+          answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(withChanges(500), size) });
+          expect((await search(legislationSearch, enforcement)).results[0].passage, `${size}`).toContain(SECTION_171B);
+        }
+      });
+
+      for (const [what, page, most] of [
+        ["what is kept of it", contents.replace("</Contents>", (tag) => " ".repeat(2_000_000) + tag), 2_200_000],
+        ["its list of changes", withChanges(6_000_000), 5_200_000],
+      ] as const) {
+        test(`is given up as soon as ${what} is too large`, async () => {
+          const taken = { bytes: 0 };
+          answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(page, 65_536, taken) });
+          const { results } = await search(legislationSearch, enforcement);
+          expect(results[0].noPassage).toBe("This page could not be read.");
+          expect(taken.bytes).toBeLessThan(most);
+        });
+      }
+
+      for (const query of [
+        "Town and Country Planning Act 1990 section 171B",
+        "Town and Country Planning Act 1990 s.171b(1)",
+      ]) {
+        test(`isn't waited for when the section's number is given: ${query}`, async () => {
+          answerSlowly("/contents/", planningAct);
+          expect((await search(legislationSearch, query)).results[0].passage).toContain(SECTION_171B);
+        });
+      }
+
+      test("says at once that a section isn't in the contents, however long its own page takes", async () => {
+        answerSlowly("/section/", { ...planningAct, [`${PLANNING}/contents/data.xml`]: () => new Response(contents) });
+        const { results } = await search(legislationSearch, "Town and Country Planning Act 1990 section 999");
+        expect(results[0].noPassage).toBe("No part of this page fits the search words.");
+      });
+
+      test("a page of another section, or of several, isn't taken for the one asked for", async () => {
+        const section = readFileSync(path.join(__dirname, "fixtures", "legislation-planning-171B.xml"), "utf8");
+        const twice = section.replaceAll("171B", "171C").replace(/<P1group>[\s\S]*<\/P1group>/, "$&$&");
+        for (const page of [section, twice]) {
+          answerWith({
+            ...planningAct,
+            [`${PLANNING}/section/171C/data.xml`]: () => new Response(page),
+            [`${PLANNING}/contents/data.xml`]: () => new Response("<Legislation/>"),
+          });
+          const { results } = await search(legislationSearch, "Town and Country Planning Act 1990 section 171C");
+          expect(results[0].noPassage).toBe("No part of this page fits the search words.");
+        }
+      });
+
+      test("a title with repealed words comes from the contents, which leave them out", async () => {
+        answerWith({
+          ...housingAct,
+          "/ukpga/1988/50/contents/data.xml": () =>
+            new Response(
+              `<Contents><ContentsItem DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/13"><ContentsNumber>13</ContentsNumber><ContentsTitle>Increases of rent under tenancies.</ContentsTitle></ContentsItem></Contents>`
+            ),
+          "/ukpga/1988/50/section/13/data.xml": () =>
+            new Response(
+              `<P1group><Title>Increases of rent under <Repeal RetainText="true">periodic tenancies</Repeal> tenancies.</Title><P1><Pnumber>13</Pnumber><P1para><Text>The landlord may serve a notice.</Text></P1para></P1></P1group>`
+            ),
+        });
+        const { results } = await search(legislationSearch, "Housing Act 1988 section 13");
+        expect(results[0].passage).toBe("13. Increases of rent under tenancies.\nThe landlord may serve a notice.");
+        expect(asked.filter((url) => url.endsWith("/section/13/data.xml"))).toHaveLength(1);
+      });
+    });
 
     test("a section that still stands is not called repealed, only its repealed words are", async () => {
       answerWith({ ...housingAct, "/ukpga/1988/50/section/5/data.xml": sample("legislation-partly-repealed.xml") });
