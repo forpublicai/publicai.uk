@@ -177,18 +177,25 @@ function stem(word: string): string {
 interface Word {
   text: string;
   stem: string;
+  /** Whether a comma, a full stop or the like comes before it. */
+  isAfterBreak?: boolean;
 }
 
-/** The words of a text. "US", "IT" and "WHO" in capitals are kept apart from us, it and who. */
+/** "US", "IT" and "WHO" in capitals are kept apart from us, it and who. */
+function wordOf(token: string): Word {
+  if (/^(US|IT|WHO)$/.test(token)) return { text: token, stem: token };
+  // "MPs" is a plural. "GPS" in capitals is not one of GP.
+  if (/^\p{Lu}{2,}s$/u.test(token)) return { text: token, stem: token.slice(0, -1).toLowerCase() };
+  return { text: token, stem: token === "GPS" ? "GPS" : stem(token.toLowerCase()) };
+}
+
 function wordsOf(text: string): Word[] {
   const joined = JOINED_NAMES.reduce((t, [name, word]) => t.replace(name, word), text);
-  const tokens = joined.replace(/['’]s\b/gi, "").replace(/['’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
-  return tokens.map((token) => {
-    if (/^(US|IT|WHO)$/.test(token)) return { text: token, stem: token };
-    // "MPs" is a plural. "GPS" in capitals is not one of GP.
-    if (/^\p{Lu}{2,}s$/u.test(token)) return { text: token, stem: token.slice(0, -1).toLowerCase() };
-    return { text: token, stem: token === "GPS" ? "GPS" : stem(token.toLowerCase()) };
-  });
+  const plain = joined.replace(/['’]s\b/gi, "").replace(/['’]/g, "");
+  return [...plain.matchAll(/([^\p{L}\p{N}]*)([\p{L}\p{N}]+)/gu)].map(([, before, token]) => ({
+    ...wordOf(token),
+    isAfterBreak: /[.,;:?!()/]/.test(before),
+  }));
 }
 
 const stems = (words: string) => new Set(wordsOf(words).map((w) => w.stem));
@@ -315,6 +322,21 @@ const RELATED = new Map(
   }).map(([topic, related]) => [wordsOf(topic).map((w) => w.stem).join(" "), patterns(related)])
 );
 
+/** Words for what something costs. "Rate" and "bill" have other senses too, as in "crime rates" and a bill in Parliament. */
+const PRICE_WORDS = stems("price cost rate fee fare bill");
+
+/** Words that stories swap freely: a "vet fee" is a "vet cost". */
+const SAME_SENSE = ["price cost fee fare", "wait queue delay backlog"].map((group) => [...stems(group)]);
+
+/** What else counts for a word, but only beside something else the question asks about. */
+const LOOSER = new Map<string, string[][]>();
+const addLooser = (word: string, other: string[]) => LOOSER.set(word, [...(LOOSER.get(word) ?? []), other]);
+for (const group of SAME_SENSE) {
+  for (const word of group) group.filter((other) => other !== word).forEach((other) => addLooser(word, [other]));
+}
+// RELATED the other way round: the NHS for a hospital, France for Paris.
+for (const [topic, related] of RELATED) related.forEach((words) => addLooser(words.join(" "), topic.split(" ")));
+
 type Kind = "topic" | "broad" | "weak";
 const WEIGHT: Record<Kind, number> = { topic: 3, broad: 2.5, weak: 1.7 };
 
@@ -323,8 +345,14 @@ interface Concept {
   kind: Kind;
   words: string[];
   related: string[][];
+  /** What counts for it only beside something else the question asks about. */
+  looser: string[][];
+  /** Looser words that the question has itself, as in "NHS hospital". They count once, for the word itself. */
+  echoes: string[][];
   /** A name such as a place or a person. A story without it is about something else. */
   isName: boolean;
+  /** The words right beside it: "food" in "hospital food", and none for "flu" in "flu this winter". */
+  beside: string[];
 }
 
 const isCapitalised = (text: string) => /^\p{Lu}/u.test(text);
@@ -338,8 +366,23 @@ const standsAlone = (s: string) =>
 
 function conceptsOf(query: Word[], names: Map<string, boolean>): Concept[] {
   const concepts: Concept[] = [];
-  const add = (kind: Kind, words: string[], isName: boolean, related: string[][] = []) =>
-    concepts.push({ kind, words, isName, related: [...related, ...(RELATED.get(words.join(" ")) ?? [])] });
+  /** Whether a word that says something about the topic is right beside another, with nothing between. */
+  const isJoined = (left: number) =>
+    left >= 0 && left + 1 < query.length && !query[left + 1].isAfterBreak &&
+    !isIgnored(query[left].stem) && !isIgnored(query[left + 1].stem);
+  const add = (at: number, kind: Kind, words: string[], isName: boolean, related: string[][] = []) =>
+    concepts.push({
+      kind,
+      words,
+      isName,
+      beside: [
+        ...(isJoined(at - 1) ? [query[at - 1].stem] : []),
+        ...(isJoined(at + words.length - 1) ? [query[at + words.length].stem] : []),
+      ],
+      related: [...related, ...(RELATED.get(words.join(" ")) ?? [])],
+      looser: LOOSER.get(words.join(" ")) ?? [],
+      echoes: [],
+    });
   // In a question written all in capitals or Title Case, a capital letter says nothing.
   const capitalsMatter = query.length <= 2 || query.some((w) => /^\p{Ll}/u.test(w.text));
 
@@ -347,7 +390,7 @@ function conceptsOf(query: Word[], names: Map<string, boolean>): Concept[] {
     const { text, stem: word } = query[i];
     const phrase = KNOWN_PHRASES.find((p) => p.every((s, k) => query[i + k]?.stem === s));
     if (phrase) {
-      add("topic", phrase, false);
+      add(i, "topic", phrase, false);
       i += phrase.length - 1;
       continue;
     }
@@ -361,14 +404,22 @@ function conceptsOf(query: Word[], names: Map<string, boolean>): Concept[] {
     if (capitalsMatter && isPair && !standsAlone(word) && !standsAlone(next.stem)) {
       const isOrdinary = WEAK_WORDS.has(next.stem) || names.get(next.stem) === false;
       const surname = kind === "topic" && !isOrdinary ? [[next.stem]] : [];
-      add("topic", [word, next.stem], true, surname);
+      add(i, "topic", [word, next.stem], true, surname);
       i += 1;
       continue;
     }
     const isWrittenAsName = capitalsMatter && i > 0 && isCapitalised(text);
-    add(kind, [word], isWrittenAsName || NATION_NAMES.has(word) || names.get(word) === true);
+    add(i, kind, [word], isWrittenAsName || NATION_NAMES.has(word) || names.get(word) === true);
   }
-  return concepts;
+  // One word of a story counts once. In "NHS hospital waits", "hospital" is not also a mention of the NHS.
+  const own = new Set(concepts.map((c) => c.words.join(" ")));
+  const isOwn = (words: string[]) => own.has(words.join(" "));
+  return concepts.map((c) => ({
+    ...c,
+    related: c.related.filter((words) => !isOwn(words)),
+    looser: c.looser.filter((words) => !isOwn(words)),
+    echoes: c.looser.filter(isOwn),
+  }));
 }
 
 /** Whether all the words are in the text, close together, in any order. */
@@ -507,7 +558,9 @@ async function readBbcStories(sections: BbcSection[]): Promise<{ stories: Story[
  */
 function namesIn(stories: Story[]): Map<string, boolean> {
   const isName = new Map<string, boolean>();
-  for (const word of stories.flatMap((s) => [...s.title.slice(1), ...s.summary.slice(1)])) {
+  // One all in capitals, such as "PM", is a name there too.
+  const isTelling = ({ text }: Word, i: number) => i > 0 || /^\p{Lu}{2,}$/u.test(text);
+  for (const word of stories.flatMap((s) => [...s.title.filter(isTelling), ...s.summary.filter(isTelling)])) {
     isName.set(word.stem, isCapitalised(word.text) && isName.get(word.stem) !== false);
   }
   return isName;
@@ -516,13 +569,24 @@ function namesIn(stories: Story[]): Map<string, boolean> {
 const isInTitle = (story: Story, { words, related }: Concept) =>
   [words, ...related].some((w) => holds(story.titleStems, w));
 
+const mentions = (story: Story, words: string[]) =>
+  holds(story.titleStems, words) || holds(story.summaryStems, words);
+
+/** Whether a title opens with the concept, as a story about it does: "Total eclipse to be visible from Spain". */
+const isOpening = (story: Story, { words }: Concept) =>
+  holds(story.titleStems.filter((s) => !STOP_WORDS.has(s)).slice(0, words.length + 1), words);
+
+/** How much a story covers a concept by its looser words. */
+const LOOSER_COVER = 0.4;
+
 /** How well a story covers one concept, from 0 to 1. The title counts for more than the summary. */
 function coverage(story: Story, concept: Concept): number {
-  const { words, related } = concept;
+  const { words, related, looser } = concept;
   if (holds(story.titleStems, words)) return 1;
   const isFiledThere = [...story.sections].some((s) => words.length === 1 && s.names.has(words[0]));
   if (isFiledThere || holds(story.summaryStems, words) || isInTitle(story, concept)) return 0.8;
-  return related.some((r) => holds(story.summaryStems, r)) ? 0.6 : 0;
+  if (related.some((r) => holds(story.summaryStems, r))) return 0.6;
+  return looser.some((w) => mentions(story, w)) ? LOOSER_COVER : 0;
 }
 
 /** Stories this far below the best one share only part of the question with it. */
@@ -545,22 +609,32 @@ function storiesOn(query: Word[], stories: Story[]): Story[] {
 
   let matching: Scored[];
   if (topics.length > 0) {
-    // Two of the question's own words when it has that many, so a name of two words is enough by
-    // itself. One word alone may be half of a name, or used in another sense.
+    // One shared word is not enough when the question has more: "hospital waiting times" is not
+    // about every story with a hospital in it. A name of two words is enough by itself.
     const wordCount = (list: Concept[]) => list.reduce((sum, c) => sum + c.words.length, 0);
-    const needed = Math.min(wordCount(topics), 2);
-    matching = scored.filter((s) => wordCount(topics.filter((c) => s.cover.get(c)! > 0)) >= needed);
+    const covered = (s: Scored) => concepts.filter((c) => s.cover.get(c)! > 0);
+    const needed = Math.min(wordCount(concepts), 2);
+    matching = scored.filter((s) => {
+      const shared = covered(s);
+      const isOnlyLooser = shared.every((c) => s.cover.get(c)! <= LOOSER_COVER);
+      const isOnTopic = topics.some((c) => shared.includes(c) || c.echoes.some((w) => mentions(s.story, w)));
+      return isOnTopic && wordCount(shared) >= needed && !isOnlyLooser;
+    });
     if (matching.length === 0) {
-      // No story has two. One will do if it is rare, and is a name or the only one in any story.
-      const sharing = (c: Concept) => scored.filter((s) => s.cover.get(c)! > 0);
-      const present = topics.filter((c) => sharing(c).length > 0);
-      const names = present.filter((c) => c.isName);
-      const candidates = names.length > 0 || present.length > 1 ? names : present;
-      const enough = candidates.filter((c) => sharing(c).length <= rareLimit(stories));
-      matching = scored.filter((s) => enough.some((c) => s.cover.get(c)! >= (c.isName ? 0.6 : 1)));
+      // No story has two. One will do if it is rare, and is a name or a subject of its own.
+      const sharing = (c: Concept) => scored.filter((s) => s.cover.get(c)! > LOOSER_COVER);
+      const names = topics.filter((c) => c.isName && sharing(c).length > 0);
+      const enough = (names.length > 0 ? names : topics).filter((c) => sharing(c).length <= rareLimit(stories));
+      // When other stories do have the word beside it, as in "hospital food", this one is not on that.
+      // A price word says nothing here: some story always has one, and "lenders cut deals" is about mortgage rates.
+      const isUsed = (word: string) => !PRICE_WORDS.has(word) && stories.some((s) => mentions(s, [word]));
+      const isSubject = (s: Scored, c: Concept) =>
+        s.cover.get(c)! === 1 &&
+        (c.beside.length === 0 || (!c.beside.some(isUsed) && isOpening(s.story, c)));
+      matching = scored.filter((s) => enough.some((c) => (c.isName ? s.cover.get(c)! >= 0.6 : isSubject(s, c))));
     }
   } else if (broad.length > 0) {
-    matching = scored.filter((s) => broad.some((c) => s.cover.get(c)! > 0));
+    matching = scored.filter((s) => broad.some((c) => s.cover.get(c)! > LOOSER_COVER));
   } else {
     // Only everyday words: two that stand together in the question have to do so in the story.
     const pairs = concepts.slice(1).map((c, i) => [...concepts[i].words, ...c.words]);
@@ -569,9 +643,13 @@ function storiesOn(query: Word[], stories: Story[]): Story[] {
     );
   }
   const best = Math.max(0, ...matching.map((s) => s.score));
+  // On equal scores, "prison places" puts the story that also has "places" first.
+  const asked = new Set(query.map((w) => w.stem).filter((s) => !STOP_WORDS.has(s)));
+  const shared = ({ story }: Scored) =>
+    [...asked].filter((w) => mentions(story, [w])).length;
   return matching
     .filter((s) => s.score >= best * KEEP_ABOVE)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.score - a.score || shared(b) - shared(a))
     .map((s) => s.story);
 }
 
