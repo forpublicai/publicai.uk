@@ -21,6 +21,7 @@ const TOO_SLOW = { noPassage: "This page took too long to read." };
 const OTHER_LAW = { noPassage: "The search asks for a section of another law." };
 const ONLY_NAMED = { noPassage: "The search gives the name of this law, not what to find in it." };
 const WHICH_YEAR = { noPassage: "The search names a law without its year, and more than one could be meant." };
+const FITS_LESS = { noPassage: "Another of these laws fits the search better." };
 const NOT_OPENED = { noPassage: "This page was not opened." };
 
 /** The words of a text that say something about its topic, each in one form for all its endings. */
@@ -54,7 +55,8 @@ async function readPage(address: string, signal: AbortSignal): Promise<string> {
       url = allowedAddress(res.headers.get("location") ?? "", url.href);
       continue;
     }
-    if (!res.ok) {
+    // A busy legislation.gov.uk sends 202 and nothing else, which would read as a law with no words.
+    if (res.status !== 200) {
       void res.body?.cancel().catch(() => {});
       throw new Error(`The page returned ${res.status}`);
     }
@@ -286,6 +288,8 @@ function bestPassage(sections: Section[], words: string[], wordsOf: WordsOf, orS
     for (let start = 0; start < lines.length; start++) {
       if (start > 0 && !words.some((w) => lines[start].words.has(w))) continue;
       const { lead } = lines[start];
+      // The first item of a list says little without the line before it.
+      if (lead !== undefined && lines[start - 1]?.text === lead) continue;
       const isMidList = lead !== undefined && lines[start - 1]?.lead === lead;
       let text = label + (isMidList ? `${cut(lead, 300)}\n…\n` : "");
       const covered = new Set(isMidList ? wordsOf(lead) : []);
@@ -358,21 +362,68 @@ interface Provision {
   number: string;
   title: string;
   address: string;
+  /** The titles of what it is in, the nearest last. A group of sections is smaller than a part or chapter. */
+  headings: { title: string; isGroup: boolean }[];
+  isInSchedule: boolean;
+  /** Whether the site made its title up from the first words of its text. */
+  isTitleMadeUp: boolean;
+}
+
+interface ContentsEntry {
+  /** Such as "Part", "Chapter", "Pblock" for a group of sections, "Item" or "Schedule" */
+  kind: string;
+  address: string;
+  number: string;
+  title: string;
+  isNumberMadeUp: boolean;
+  isTitleMadeUp: boolean;
+  above: ContentsEntry[];
+}
+
+/** Everything in a law's list of contents, each with what it is in. */
+function contentsEntries(xml: string): ContentsEntry[] {
+  const entries: ContentsEntry[] = [];
+  let open: ContentsEntry[] = [];
+  const tags = xml.matchAll(
+    /<Contents(Number|Title)\b([^>]*)(?<!\/)>([\s\S]*?)<\/Contents\1>|<(\/?)Contents(?!Number|Title)(\w*)\b([^>]*)>/g
+  );
+  for (const [, field, fieldAttributes, text, isEnd, kind, attributes] of tags) {
+    if (field) {
+      const entry = open.at(-1);
+      const isMadeUp = fieldAttributes.includes('Generated="true"');
+      if (entry && field === "Number") Object.assign(entry, { number: plain(text), isNumberMadeUp: isMadeUp });
+      else if (entry) Object.assign(entry, { title: plain(text), isTitleMadeUp: isMadeUp });
+    } else if (isEnd) {
+      open = open.slice(0, -1);
+    } else if (!attributes.endsWith("/")) {
+      const address = decode(/\bDocumentURI="([^"]*)"/.exec(attributes)?.[1] ?? "");
+      const entry = { kind, address, number: "", title: "", isNumberMadeUp: false, isTitleMadeUp: false, above: open };
+      entries.push(entry);
+      open = [...open, entry];
+    }
+  }
+  return entries;
 }
 
 /** The sections, regulations and schedules in a law's list of contents. */
-function provisionsIn(xml: string): Provision[] {
-  const entries = xml.matchAll(
-    /<Contents(?:Item|Schedule)\b([^>]*)>\s*(?:<ContentsNumber\b[^>]*>([\s\S]*?)<\/ContentsNumber>)?\s*<ContentsTitle\b[^>]*>([\s\S]*?)<\/ContentsTitle>/g
-  );
-  return [...entries].flatMap(([, attributes, number = "", title]) => {
-    const address = /\bDocumentURI="([^"]*)"/.exec(attributes)?.[1];
-    return address ? [{ number: plain(number).replace(/\.$/, ""), title: plain(title), address: decode(address) }] : [];
-  });
-}
+const provisionsIn = (entries: ContentsEntry[]): Provision[] =>
+  entries
+    .filter(({ kind, address, title }) => /^(Item|Schedule)$/.test(kind) && address && title)
+    .map(({ number, title, address, isTitleMadeUp, above }) => ({
+      number: number.replace(/\.$/, ""),
+      title,
+      address,
+      // The first is the title of the law itself.
+      headings: above.filter((e) => e.kind && e.title).map((e) => ({ title: e.title, isGroup: !/^(Part|Chapter)$/.test(e.kind) })),
+      isInSchedule: above.some((e) => e.kind === "Schedule"),
+      isTitleMadeUp,
+    }));
 
 /** An article of an agreement that a schedule sets out, as in the Human Rights Act 1998. */
-interface ScheduleArticle extends Provision {
+interface ScheduleArticle {
+  number: string;
+  title: string;
+  address: string;
   /** The number of its schedule, or nothing when the law has only one. */
   schedule: string;
   /** Where it is, as in "Schedule 1: The Articles, Part II: The First Protocol". */
@@ -392,28 +443,13 @@ function articleNumber(heading: string): string | undefined {
 }
 
 /** The articles with one number in a law's schedules. Each is a part, chapter or heading there, not an item. */
-function scheduleArticles(xml: string, number: string): ScheduleArticle[] {
-  interface Entry { kind: string; address: string; number: string; title: string; above: Entry[] }
-  const entries: Entry[] = [];
-  let open: Entry[] = [];
-  const tags = xml.matchAll(
-    /<Contents(Number|Title)\b([^>]*)(?<!\/)>([\s\S]*?)<\/Contents\1>|<(\/?)Contents(?!Number|Title)(\w*)\b([^>]*)>/g
-  );
-  for (const [, field, fieldAttributes, text, isEnd, kind, attributes] of tags) {
-    if (field) {
-      const entry = open.at(-1);
-      // One the site made up is the first words of the text.
-      if (entry && !fieldAttributes.includes('Generated="true"')) entry[field === "Number" ? "number" : "title"] = plain(text);
-    } else if (isEnd) {
-      open = open.slice(0, -1);
-    } else if (!attributes.endsWith("/")) {
-      const address = decode(/\bDocumentURI="([^"]*)"/.exec(attributes)?.[1] ?? "");
-      const entry = { kind, address, number: "", title: "", above: open };
-      entries.push(entry);
-      open = [...open, entry];
-    }
-  }
-  const found = entries.flatMap(({ address, number: ownNumber, title, above }) => {
+function scheduleArticles(entries: ContentsEntry[], number: string): ScheduleArticle[] {
+  // A number or title the site made up is the first words of the text.
+  const numberOf = (e: ContentsEntry) => (e.isNumberMadeUp ? "" : e.number);
+  const titleOf = (e: ContentsEntry) => (e.isTitleMadeUp ? "" : e.title);
+  const found = entries.flatMap((entry) => {
+    const { address, above } = entry;
+    const [ownNumber, title] = [numberOf(entry), titleOf(entry)];
     const inSchedule = above.slice(above.findIndex((e) => e.kind === "Schedule"));
     if (!address || !above.some((e) => e.kind === "Schedule")) return [];
     // The number can stand in the title: "Article 2. Definitions".
@@ -422,13 +458,13 @@ function scheduleArticles(xml: string, number: string): ScheduleArticle[] {
     const [, written, rest] = ARTICLE_HEADING.exec(heading) ?? [];
     if (articleNumber(heading) !== number) return [];
     const isOfProtocol = /^of the \w+ protocol$/i.test(rest);
-    const names = inSchedule.map((e) => [smallLetters(e.number), e.title].filter(Boolean).join(": "));
+    const names = inSchedule.map((e) => [smallLetters(numberOf(e)), titleOf(e)].filter(Boolean).join(": "));
     const isWhole = !rest || isOfProtocol || (isTitled && /^\p{Lu}/u.test(rest));
     return [{
       number: `Article ${written}`,
       title: !isTitled ? title : isWhole ? rest : "",
       address,
-      schedule: ordinal(inSchedule[0].number.replace(/\bschedule\b/i, "").trim()),
+      schedule: ordinal(numberOf(inSchedule[0]).replace(/\bschedule\b/i, "").trim()),
       place: [...names, isOfProtocol ? smallLetters(rest.replace(/^of /i, "")) : ""].filter(Boolean).join(", "),
       isWhole,
     }];
@@ -447,20 +483,6 @@ const ORDINALS = [
 /** "1", "1st" and "first" all as "1" */
 const ordinal = (word: string) =>
   String(ORDINALS.indexOf(word.toLowerCase()) + 1 || word.toLowerCase().replace(/^(\d+)(?:st|nd|rd|th)$/, "$1"));
-
-/** The provision whose title has the most of the words, if any has half of them. */
-function provisionAbout(provisions: Provision[], words: string[], wordsOf: WordsOf): Provision | undefined {
-  const titles = provisions.map((p) => new Set(wordsOf(p.title)));
-  const weights = weigh(words, titles);
-  let best: { score: number; provision?: Provision } = { score: 0 };
-  titles.forEach((title, i) => {
-    const shared = words.filter((w) => title.has(w));
-    if (shared.length < enough(words)) return;
-    const score = shared.reduce((sum, w) => sum + weights.get(w)!, 0);
-    if (score > best.score) best = { score, provision: provisions[i] };
-  });
-  return best.provision;
-}
 
 const LAW_WORD = "(?:act|order|regulations?|rules|measure)";
 const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
@@ -832,6 +854,255 @@ export function withLawYear(query: string, wordsOf: WordsOf): string {
 export const isShortFor = (name: string, law: string) =>
   !/\d{4}$/.test(name) && letters(law).startsWith(letters(name));
 
+// ─── Everyday words ──────────────────────────────────────────────────────────
+
+// Laws have words of their own: a landlord doesn't "put up the rent" but serves a notice "increasing" it.
+// Only expressions with one clear meaning are here, some only beside the word that gives it.
+
+const WHOSE = String.raw`(?:(?:the|my|our|your|his|her|their|a|someone['’]?s?)\s+)?`;
+const WHOM = String.raw`(?:(?:me|us|him|her|them|you|someone|people|tenants?|a tenant|my \w+)\s+)?`;
+
+/** Everyday expressions, each with the law's word for it, to put in its place. */
+const IN_LAW_WORDS: { said: RegExp; word: string; onlyIf?: (question: string) => boolean }[] = [
+  {
+    said: new RegExp(String.raw`\b(?:rais(?:e[sd]?|ing)|hik(?:e[sd]?|ing)|(?:put(?:s|ting)?|push(?:es|ed|ing)?|jack(?:s|ed|ing)?)\s+up)\s+(?=${WHOSE}(?:monthly\s+|weekly\s+)?rents?\b)`, "gi"),
+    word: "increase ",
+  },
+  {
+    said: new RegExp(String.raw`\bput(?:s|ting)?\s+(?=${WHOSE}rents?\s+up\b)`, "gi"),
+    word: "increase ",
+  },
+  {
+    said: /(?<=\brents?\s+(?:(?:be|being|been|is|was|to|can|will|keeps?)\s+){0,2})(?:go(?:es|ing)?\s+up|went\s+up|put\s+up|raised|rises?|rising|hikes?|hiked)\b/gi,
+    word: "increase",
+  },
+  { said: /\b(?:get(?:ting)?|got|given)\s+the\s+sack\b|\bsack(?:s|ed|ing)?\b/gi, word: "dismissed" },
+  { said: /(?<=\b(?:be|being|been|get|getting|got|was|were|am|i['’]m)\s+(?:\w+ly\s+)?)fired\b|\bfir(?:e[sd]?|ing)(?=\s+(?:me|him|her|them|someone|staff|an?\s+(?:employee|worker))\b)/gi, word: "dismissed" },
+  { said: /\bboss(?:es)?\b/gi, word: "employer" },
+  // And not of a car
+  { said: /\bhir(?:e[sd]?|ing)\s+(?=(?:me|us|him|her|them|someone|anyone|people|staff|wom[ae]n|m[ae]n)\b)/gi, word: "employ " },
+  { said: /(?<=\b(?:dogs?|animals?)\s+(?:(?:be|being|been|is|was|to|get|gets)\s+){0,2})put\s+(?:down|to\s+sleep)\b/gi, word: "destruction" },
+  {
+    said: new RegExp(
+      String.raw`\b(?:kick|throw|chuck|turf|boot)(?:s|n|ed|ing)?\s+${WHOM}out\b|\bchang(?:e[sd]?|ing)\s+(?:the|my|our)\s+locks?\b|\block(?:s|ed|ing)?\s+${WHOM}out\b`,
+      "gi"
+    ),
+    word: "evict",
+    onlyIf: (question) => isAboutRenting(question),
+  },
+  {
+    // Of a person, and not of their phone
+    said: /\b(?:hold(?:s|ing)?|held|ke(?:ep(?:s|ing)?|pt))\s+(?:(?:me|us|him|her|them|you|someone|anyone|people|a\s+(?:person|suspect))\b|(?=in\s+(?:police\s+)?custody\b|in\s+a\s+(?:police\s+)?cell\b))/gi,
+    word: "detain ",
+    onlyIf: (question) => /\bpolice\b|\bcustody\b|\bcell\b/i.test(question),
+  },
+];
+
+/** A question with its everyday expressions put as a law would put them, as in "increase the rent". */
+export const inLawWords = (question: string) =>
+  IN_LAW_WORDS.reduce(
+    (text, { said, word, onlyIf }) => (!onlyIf || onlyIf(question) ? text.replace(said, word) : text),
+    question
+  );
+
+/** What a law may call a thing people ask about, the likeliest first, and with a bar between those that are as likely. */
+const CALLED: { said: RegExp; names: string[]; onlyIf?: (question: string) => boolean }[] = [
+  { said: /\bunfair(?:ly)?\s+dismiss(?:al|als|ed)?\b|\bdismiss(?:al|ed)\s+unfairly\b/gi, names: ["unfair dismissal | unfairly dismissed | dismiss unfairly"] },
+  { said: /\bdismiss(?:al|als|ed|ing)?\b/gi, names: ["dismissal | dismissed"] },
+  { said: /\bredundan(?:t|cy|cies)\b/gi, names: ["redundancy | redundant"] },
+  { said: /\bpregnan(?:t|cy)\b/gi, names: ["pregnancy | pregnant | leave for family reasons", "maternity"] },
+  { said: /\b(?:pa(?:y|ys|id|ying)|payments?|wages?|salary)\b/gi, names: ["pay | payment | wages"] },
+  { said: /\bholidays?\b/gi, names: ["annual leave | holiday"] },
+  { said: /\bhow\s+many\s+hours\b|\bhours\b(?=.*\bwork)/gi, names: ["maximum weekly working time", "hours"] },
+  { said: /\b(?:lunch|tea|coffee|toilet)\s+breaks?\b/gi, names: ["rest breaks"] },
+  // A person can be charged with a crime, too.
+  { said: /\bcharg(?:es?|ed|ing)\b/gi, names: ["charge", "payment"], onlyIf: (question) => /\b(?:fees?|money|extra)\b|£/i.test(question) },
+  { said: /\b(?:wom[ae]n|m[ae]n|female|male)\b/gi, names: ["sex | women | men"] },
+  { said: /\bevict(?:s|ed|ing|ions?)?\b/gi, names: ["possession", "eviction | evict"] },
+  // What a buyer can do comes before what goods have to be like.
+  {
+    said: /\bfaulty\b|\bdefective\b|\bbroken\b(?!\s+(?:the|an?|any|into|down)\b)|\b(?:does|did|do|is|are|was)(?:n['’]?t|\s+not)\s+work(?:ing)?\b|\bstopped\s+working\b/gi,
+    names: ["enforce terms", "satisfactory quality", "remedies if statutory rights are not met", "repairing"],
+  },
+  // For goods, the law's word is "reject", and it keeps "refund" for digital content.
+  { said: /\brefund(?:s|ed)?\b|\bmoney\s+back\b/gi, names: ["right to reject", "refund", "reimbursement"] },
+  { said: /\bfix(?:es|ing)?\b|(?<=\b(?:be|get|getting|got)\s+)fixed\b|\bmend(?:s|ed|ing)?\b/gi, names: ["repair"] },
+  {
+    said: /\b(?:boilers?|heating|hot\s+water|radiators?|plumbing|gutters?|drains?)\b/gi,
+    names: ["repairing obligations", "repair"],
+    onlyIf: (question) => isAboutRenting(question),
+  },
+  { said: /\b(?:damp|mou?ld)\b/gi, names: ["fitness for human habitation", "repairing obligations"], onlyIf: (question) => isAboutRenting(question) },
+  { said: /\bprotect(?:s|ed|ing|ion)?\b/gi, names: ["requirements", "protection"], onlyIf: (question) => /\bdeposit/i.test(question) },
+  { said: /\bdetain(?:s|ed|ing)?\b|\bdetention\b/gi, names: ["detention | detained"] },
+];
+
+/** One thing a question asks for */
+interface Term {
+  /** The words of each name it can have in a law, and how well it fits, from 0 to 1. The best come first. */
+  names: { words: string[]; value: number }[];
+  /** Whether it says who is asking, or that they ask, and not what about. It then only decides between equals. */
+  isWeak: boolean;
+  /** The word as it was asked, without a plural "s". Two words can have one stem, as "parking" and "parks" do. */
+  said?: string;
+}
+
+const WEAK =
+  "landlord tenant employer employee worker consumer customer buyer buy bought seller trader shop company police someone right claim legal legally illegal illegally allowed ask want need";
+/** Asked of nearly anything, so it is weak too */
+const HOW_LONG = /\bhow\s+long\b|\bperiods?\b/gi;
+
+const plainWords = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? [];
+
+/** What a search asks for. `title` holds the words of the law's own title, which say nothing about a part of it. */
+function termsIn(search: string, title: string[], wordsOf: WordsOf): Term[] {
+  const terms: Term[] = [];
+  const weak = wordsOf(WEAK);
+  const namesFrom = (equals: string, i: number) =>
+    equals.split("|").map((name) => ({ words: wordsOf(name), value: 1 - i * 0.1 })).filter((name) => name.words.length > 0);
+  const take = (text: string, said: RegExp, names: string[], isWeak = false) => {
+    const rest = text.replace(said, " ");
+    if (rest !== text) terms.push({ names: names.flatMap(namesFrom), isWeak });
+    return rest;
+  };
+  const spaced = oneSpace(search);
+  const name = lawNameIn(spaced, wordsOf);
+  let text = inLawWords(name ? spaced.replace(name, " ") : spaced);
+  for (const { said, names, onlyIf } of CALLED) if (!onlyIf || onlyIf(spaced)) text = take(text, said, names);
+  text = take(text, HOW_LONG, ["period | limits | time"], true);
+
+  const left = wordsOf(text);
+  const beyondTitle = left.filter((w) => !title.includes(w) || weak.includes(w));
+  const words = terms.some((t) => !t.isWeak) || beyondTitle.length > 0 ? beyondTitle : left;
+  const saidOf = (word: string) => plainWords(text).find((said) => wordsOf(said).includes(word))?.replace(/s$/, "");
+  terms.push(...words.map((w) => ({ names: [{ words: [w], value: 1 }], isWeak: weak.includes(w), said: saidOf(w) })));
+  // "Housing Act 1988 landlord" asks about nothing else.
+  return terms.some((t) => !t.isWeak) ? terms : terms.map((t) => ({ ...t, isWeak: false }));
+}
+
+/** The name of a thing that is in some words. */
+const nameIn = ({ names }: Term, words: Set<string>) => names.find((name) => name.words.every((w) => words.has(w)));
+const nameValue = (term: Term, words: Set<string>) => nameIn(term, words)?.value ?? 0;
+
+/** Titles that leave it to the heading above to say what they are about, as section 94 of the Employment Rights Act 1996 does. */
+const TITLE_OF_NOTHING = /^(?:the right|general|introduct(?:ion|ory))\.?$/i;
+
+/**
+ * The provisions that may be about what is asked, best first. The headings they are under count too:
+ * the section on asking for flexible working has those words only in the heading of its part.
+ *
+ * One whose titles have only half of what is asked, or less, is left out if the law was not named, as
+ * "phone" alone would let in the Education Act. In a named law it is left out unless its title is
+ * nothing else, or has a word that is rare in the others.
+ */
+function provisionsAbout(
+  provisions: Provision[],
+  terms: Term[],
+  lawTitle: Set<string>,
+  isNamed: boolean,
+  wordsOf: WordsOf
+): Provision[] {
+  // The first words of a paragraph in a schedule say little about it.
+  const titled = provisions.filter((p) => !(p.isInSchedule && p.isTitleMadeUp));
+  const strong = terms.filter((t) => !t.isWeak);
+  const read = titled.map((provision) => {
+    const headings = provision.headings.map((h) => ({ ...h, words: new Set(wordsOf(h.title)) }));
+    const isEmpty = TITLE_OF_NOTHING.test(provision.title);
+    const above = headings.findLast((h) => !TITLE_OF_NOTHING.test(h.title));
+    const title = isEmpty && above ? above.words : new Set(wordsOf(provision.title));
+    const inTitle = terms.map((t) => nameValue(t, title));
+    // The heading right above says more than that of a whole part, such as "goods, digital content and services".
+    const inHeadings = terms.map((t) =>
+      Math.max(nameValue(t, lawTitle) * 0.4, ...headings.map((h, i) => nameValue(t, h.words) * (i === headings.length - 1 ? 0.6 : 0.4)))
+    );
+    /** Whether some words are the likeliest names of all that is asked, and little else: `most` times as many words. */
+    const isAllAsked = (words: Set<string>, most: number) => {
+      const names = strong.map((t) => nameIn(t, words));
+      const named = new Set(names.flatMap((name) => name?.words ?? []));
+      return names.every((name) => name?.value === 1) && words.size <= most * named.size;
+    };
+    const isOwnTitle = !provision.isInSchedule && !isEmpty && isAllAsked(title, 1);
+    // Its whole part or chapter is about what is asked.
+    const isTopic = !provision.isInSchedule && headings.some((h) => !h.isGroup && isAllAsked(h.words, 2));
+    // "Disability" is all of a title, whatever else is asked with it.
+    const inTitleOnly = new Set(strong.flatMap((t) => (t.said && nameIn(t, title)?.words) || []));
+    const isAllOfTitle = !provision.isInSchedule && !isEmpty && inTitleOnly.size === plainWords(provision.title).length;
+    return { provision, inTitle, inHeadings, isTopic, isOwnTitle, isAllOfTitle };
+  });
+  // A section headed "Disability" and nothing more says what that is, wherever else has a part on it. If
+  // there are several, as with "Flexible working", each is on one side of it.
+  const hasOneOwnTitle = read.filter((r) => r.isOwnTitle).length === 1;
+  // One that is in all titles says little.
+  const counts = terms.map((_, i) => read.filter((r) => r.inTitle[i] > 0).length);
+  const weights = terms.map((t, i) => Math.log(1 + titled.length / Math.max(1, counts[i])) * (t.isWeak ? 0.3 : 1));
+  /** Whether a word that was asked is in this title and at most one other, and not only one with the same stem. */
+  const isRare = (title: string, inTitle: number[]) =>
+    terms.some(
+      ({ isWeak, said }, i) =>
+        !isWeak && inTitle[i] > 0 && counts[i] <= 2 && (!said || plainWords(title).some((word) => word.startsWith(said)))
+    );
+  /** How many of the words asked are in a title, those that say who asks as well. */
+  const countIn = (inTitle: number[]) => inTitle.filter((value) => value > 0).length;
+  const most = Math.max(...read.map((r) => countIn(r.inTitle)));
+  const haveMost = read.filter((r) => countIn(r.inTitle) === most).length;
+  const needed = Math.ceil(strong.length / 2);
+  const scored = read.flatMap(({ provision, inTitle, inHeadings, isTopic, isAllOfTitle }) => {
+    const count = (values: (i: number) => number) => terms.filter((t, i) => !t.isWeak && values(i) > 0).length;
+    const covered = count((i) => inTitle[i] + inHeadings[i]) / strong.length;
+    const found = count((i) => inTitle[i]);
+    if (!isTopic && (found === 0 || (found < needed && covered < 1))) return [];
+    if (covered <= 0.5) {
+      if (!isNamed || countIn(inTitle) < most) return [];
+      const isAlone = most > 1 && haveMost === 1;
+      if (!isAlone && !isAllOfTitle && !isRare(provision.title, inTitle)) return [];
+    }
+    const extra = isTopic && !hasOneOwnTitle ? 0.5 : 0;
+    const score = weights.reduce(
+      (sum, weight, i) => sum + weight * (Math.max(inTitle[i], inHeadings[i]) + (terms[i].isWeak ? 0 : extra)),
+      0
+    );
+    // One that has all that is asked, even if some is only in its heading, comes before one with half.
+    return [{ provision, score: score * covered }];
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored.filter((s) => s.score >= scored[0].score * ABOUT_AS_WELL).map((s) => s.provision);
+}
+
+/** One this much worse than the best still fits about as well, for when the best is repealed. */
+const ABOUT_AS_WELL = 0.6;
+
+/** A section that only lets a minister make rules on something doesn't say what they are. */
+const ONLY_A_POWER =
+  /^(?:\(1\)\s*)?(?:The (?:Secretary of State|Lord Chancellor|Treasury|appropriate \w+(?: \w+)?) may,? by (?:regulations|order)|Regulations (?:under [^,.;]{1,40} )?may (?:make )?(?:provi(?:sion|de)))\b/;
+
+/** Nor does one that only sends the reader to a schedule, so it is only given when asked for by its title. */
+const ONLY_A_POINTER = /^(?:\(1\)\s*)?Schedules? \w+ .{0,200}\b(?:has|have) effect\.?$/;
+
+// ─── Laws asked for by their subject ─────────────────────────────────────────
+
+/** Subjects that one law is known for, as a search for the words alone finds others that only mention them. */
+const KNOWN_FOR: { subject: RegExp; law: string }[] = [
+  {
+    subject: /\bunfair(?:ly)?\s+dismiss(?:al|ed)?\b|\bdismissed\s+unfairly\b|\b(?:statutory\s+)?redundancy\s+pay(?:ments?)?\b|\bflexible\s+working\b/i,
+    law: "Employment Rights Act 1996",
+  },
+  { subject: /\bfaulty\s+(?:goods|products?|items?)\b/i, law: "Consumer Rights Act 2015" },
+];
+
+/**
+ * The law that the subject of a question is known from, when it names none itself. Anything else in
+ * the question, such as "in Northern Ireland" or "soldiers", may mean another law.
+ */
+export function lawKnownFor(question: string, wordsOf: WordsOf): string | undefined {
+  if (LAW_NAME.test(tidyNames(question)) || ACT_WITHOUT_YEAR.test(question) || NUMBERED.test(question)) return undefined;
+  const said = inLawWords(question);
+  const weak = wordsOf(WEAK);
+  return KNOWN_FOR.find(
+    ({ subject }) => subject.test(said) && wordsOf(said.replace(subject, " ")).every((word) => weak.includes(word))
+  )?.law;
+}
+
+
 /** A heading that promises only the law's name or start date, such as "Citation and commencement". */
 const NAME_OR_START_HEADING =
   /^(?=.*(?:citation|commencement|short title|into (?:force|operation))|title(?:,| and ))(?:(?:short|title|citation|commencement|extent|coming|entry|into|force|operation|and)\b[\s,.]*)+$/i;
@@ -921,49 +1192,114 @@ async function lawPassage(
   const inTitle = wordsOf(title);
   const words = wordsOf(query.replace(NUMBERED, " "));
   const beyondName = words.filter((w) => !inTitle.includes(w));
+  const terms = termsIn(query, inTitle, wordsOf);
   // "Housing Act 1988" asks for the law itself.
-  if (!number && isNamed && beyondName.length === 0) return ONLY_NAMED;
+  const isInTitle = ({ names }: Term) => names.every((name) => name.words.every((w) => inTitle.includes(w)));
+  if (!number && isNamed && beyondName.length === 0 && terms.every(isInTitle)) return ONLY_NAMED;
   // Without a named law, a number says too little: other words have to fit as well.
   if (number && !isNamed && beyondName.length === 0) return NO_MATCH;
-  const asked = number || beyondName.length > 0 ? beyondName : words;
 
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
-  const contents = await readPage(`${law}/contents/data.xml`, signal);
-  const provisions = provisionsIn(contents);
-  const schedule = number ? scheduleNamed(query) : null;
+  const entries = contentsEntries(await readPage(`${law}/contents/data.xml`, signal));
+  const provisions = provisionsIn(entries);
+  if (!number) return passageAbout(provisions, query, terms, new Set(inTitle), isNamed, wordsOf, signal);
+
+  const schedule = scheduleNamed(query);
   const inBody =
     schedule === null ? provisions.find((p) => p.number.toLowerCase() === number && isOfKind(p, kind)) : undefined;
   let article: ScheduleArticle | undefined;
   // "Article 8" of an Act is in a schedule. Without a named law, it could be of any agreement.
-  if (number && !inBody && isNamed && /^a/i.test(kind)) {
-    const articles = articlesMeant(scheduleArticles(contents, number), query, schedule);
+  if (!inBody && isNamed && /^a/i.test(kind)) {
+    const articles = articlesMeant(scheduleArticles(entries, number), query, schedule);
     if (articles.length > 1) return moreThanOne(articles);
     article = articles.find((a) => a.isWhole);
   }
-  const chosen = number
-    ? (inBody ?? article)
-    : ASKS_NAME_OR_START.test(query)
-      ? (provisionAbout(provisions, asked, wordsOf) ?? provisions.find((p) => givesNameOrStart(p.title)))
-      : provisionAbout(provisions.filter((p) => !givesNameOrStart(p.title)), asked, wordsOf);
+  const chosen = inBody ?? article;
   if (!chosen) return NO_MATCH;
 
   const text = lawText(await readPage(`${chosen.address}/data.xml`, signal));
-  if (article && number && !isOnlyArticle(text, number)) return NO_MATCH;
+  if (article && !isOnlyArticle(text, number)) return NO_MATCH;
+  const section = readSection(text, chosen, article);
+  if (!isNamed) {
+    const all = new Set([section.heading, ...section.lines.map((l) => l.text)].flatMap(wordsOf));
+    if (beyondName.filter((w) => all.has(w)).length < enough(beyondName)) return NO_MATCH;
+  }
+  const passage = sectionPassage(section, beyondName, wordsOf);
+  return passage ? { passage } : NO_MATCH;
+}
+
+interface ReadSection {
+  heading: string;
+  lines: Line[];
+  /** Whether all of it is repealed */
+  isGone: boolean;
+}
+
+/** What a section says, with its repealed words marked. */
+function readSection(text: string, { number, title }: { number: string; title: string }, article?: ScheduleArticle): ReadSection {
   const isGone = article ? isArticleRepealed(text) : isRepealed(text);
   const lines = lawLines(isGone ? text : showRepeals(text), article !== undefined);
   const isPartlyGone = !isGone && lines.some((l) => l.text.includes(REPEAL_START));
   const mark = isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : "";
-  const heading =
-    mark + [chosen.number, chosen.title].filter(Boolean).join(". ") + (article ? ` (${article.place})` : "");
-  if (number && !isNamed) {
-    const all = new Set([heading, ...lines.map((l) => l.text)].flatMap(wordsOf));
-    if (asked.filter((w) => all.has(w)).length < enough(asked)) return NO_MATCH;
-  }
-  const passage = bestPassage([{ heading, ownHeading: heading, level: 1, lines }], asked, wordsOf, true);
-  if (!passage) return NO_MATCH;
+  const heading = mark + [number, title].filter(Boolean).join(". ") + (article ? ` (${article.place})` : "");
+  return { heading, lines, isGone };
+}
+
+/** Where the first line that isn't repealed as a whole is */
+const firstStanding = (lines: Line[]) =>
+  Math.max(0, lines.findIndex(({ text }) => !/^(?:\(\w+\) )*\uf8f0[^\uf8f1]*\uf8f1$/.test(text)));
+
+/** The part of a section that fits best, or null when it has no words left. */
+function sectionPassage({ heading, lines }: ReadSection, words: string[], wordsOf: WordsOf): string | null {
+  const passage = bestPassage([{ heading, ownHeading: heading, level: 1, lines }], words, wordsOf, true);
+  if (!passage) return null;
   // The repealed words may all come after the part given.
   const showsRepeals = passage.replace(PARTLY_REPEALED, "").includes("[repealed: ");
-  return { passage: showsRepeals ? passage : passage.replace(PARTLY_REPEALED, "") };
+  return showsRepeals ? passage : passage.replace(PARTLY_REPEALED, "");
+}
+
+/** The passage of a law on what is asked. Of the sections that fit about as well, one that still stands comes first. */
+async function passageAbout(
+  provisions: Provision[],
+  query: string,
+  terms: Term[],
+  lawTitle: Set<string>,
+  isNamed: boolean,
+  wordsOf: WordsOf,
+  signal: AbortSignal
+): Promise<Passage> {
+  const asksNameOrStart = ASKS_NAME_OR_START.test(query);
+  const about = provisionsAbout(asksNameOrStart ? provisions : provisions.filter((p) => !givesNameOrStart(p.title)), terms, lawTitle, isNamed, wordsOf);
+  if (about.length === 0 && asksNameOrStart) about.push(...provisions.filter((p) => givesNameOrStart(p.title)).slice(0, 1));
+
+  const strong = terms.filter((t) => !t.isWeak);
+  const read = async (provision: Provision) => {
+    const section = readSection(lawText(await readPage(`${provision.address}/data.xml`, signal)), provision);
+    const titles = [lawTitle, ...[provision.title, ...provision.headings.map((h) => h.title)].map((t) => new Set(wordsOf(t)))];
+    const lines = section.lines.map((l) => new Set(wordsOf(l.text)));
+    // What its titles have, all of it is about. The rest says which part to give, or else it is read from the top.
+    const beyondTitles = strong.filter((t) => !titles.some((title) => nameIn(t, title)));
+    const inLines = beyondTitles.filter((t) => lines.some((line) => nameIn(t, line)));
+    const words = inLines.flatMap((t) => lines.flatMap((line) => nameIn(t, line)?.words ?? []));
+    // Read from the top, a section that still stands starts with what still stands.
+    if (words.length === 0 && !section.isGone) section.lines = section.lines.slice(firstStanding(section.lines));
+    const title = new Set(wordsOf(provision.title));
+    const isOnlyPointer =
+      section.lines.length === 1 && ONLY_A_POINTER.test(section.lines[0].text) && !strong.every((t) => nameIn(t, title));
+    const passage = isOnlyPointer ? null : sectionPassage(section, [...new Set(words)], wordsOf);
+    const isUseful = !section.isGone && !ONLY_A_POWER.test(section.lines[0]?.text ?? "");
+    return { passage, isUseful };
+  };
+  const [best, next, ...later] = about;
+  if (!best) return NO_MATCH;
+  // A part of a law is often repealed whole, so the last one read is from another part if one fits.
+  const elsewhere = later.find((p) => p.headings[0]?.title !== best.headings[0]?.title) ?? later[0];
+  const others = [next, elsewhere].filter((p) => p !== undefined);
+  const first = await read(best);
+  if (first.passage && first.isUseful) return { passage: first.passage };
+  const rest = await Promise.all(others.map((p) => read(p).catch(() => ({ passage: null, isUseful: false }))));
+  const chosen = rest.find((r) => r.passage && r.isUseful) ?? [first, ...rest].find((r) => r.passage);
+  return chosen?.passage ? { passage: chosen.passage } : NO_MATCH;
 }
 
 // ─── For a whole search ──────────────────────────────────────────────────────
@@ -1002,13 +1338,24 @@ export async function addPassages<T extends { title: string; url: string }>(
   };
 
   try {
-    return await Promise.all(
-      results.map(async (result, i) => ({
-        ...result,
-        ...(i < CHAT_LIMITS.passagesPerSearch ? await Promise.race([find(result), timeUp]) : NOT_OPENED),
-      }))
+    const finding = results.map((result, i) => (i < CHAT_LIMITS.passagesPerSearch ? find(result) : NOT_OPENED));
+    // Beside the law that was named, a passage of another, such as the Scottish one, only misleads.
+    const answered = new Promise<Passage>((resolve) => {
+      results.forEach(async ({ title }, i) => {
+        if (named.has(title) && "passage" in (await finding[i])) resolve(FITS_LESS);
+      });
+    });
+    const passages = await Promise.all(
+      results.map(({ title }, i) => Promise.race([finding[i], timeUp, ...(named.has(title) ? [] : [answered])]))
     );
+    const isAnswered = results.some(({ title }, i) => named.has(title) && "passage" in passages[i]);
+    return results.map((result, i) => ({
+      ...result,
+      ...(isAnswered && !named.has(result.title) && "passage" in passages[i] ? FITS_LESS : passages[i]),
+    }));
   } finally {
     clearTimeout(timer);
+    // Pages of laws that fit less may still be on their way.
+    stop.abort();
   }
 }

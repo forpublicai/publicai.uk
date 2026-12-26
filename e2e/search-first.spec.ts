@@ -361,7 +361,11 @@ test.describe("what is searched for", () => {
     ["Housing Act 1988 section 21", HOUSING],
     ["housing act 1988 section 21", "what does section 21 of the housing act 1988 say"],
     ["Landlord and Tenant Act 1985 section 11 repairs cover", REPAIRS],
-    ["Housing Act 1988 s.13 landlord rent", "Can my landlord put up the rent under the Housing Act, 1988 (s.13)?"],
+    ["Housing Act 1988 s.13 landlord increase rent", "Can my landlord put up the rent under the Housing Act, 1988 (s.13)?"],
+    ["claim unfair dismissal Northern", "Can I claim unfair dismissal in Northern Ireland?"],
+    ["soldiers flexible working", "Can soldiers ask for flexible working?"],
+    ["Dangerous Dogs Act 1991 dog destruction", "Can my dog be put down under the Dangerous Dogs Act 1991?"],
+    ["Equality Act 2010 company refuse employ", "Can a company refuse to hire me because I'm gay under the Equality Act 2010?"],
     [
       "Offences against the Person Act 1861 section 47",
       "What is section 47 of the Offences against the Person Act 1861?",
@@ -477,6 +481,12 @@ test.describe("what is searched for", () => {
     ["Civil Procedure Rules 1998 rule 3.4", "What does rule 3.4 of the Civil Procedure Rules 1998 say?"],
     ["Civil Procedure Rules 1998 rule 3.5", "What does rule 3.4 of the Civil Procedure Rules 1998 say?", "And rule 3.5?"],
     ["Human Rights Act 1998 article 8", "What does article 8 of the Human Rights Act say?"],
+    // Everyday words, in the law's own
+    ["Employment Rights Act 1996 dismissed pregnant", "Can I be sacked for being pregnant under the Employment Rights Act 1996?"],
+    ["Protection from Eviction Act 1977 landlord evict", "Can my landlord change the locks under the Protection from Eviction Act 1977?"],
+    ["Police and Criminal Evidence Act 1984 period detain", "How long can the police hold me under the Police and Criminal Evidence Act 1984?"],
+    ["Consumer Rights Act 2015 buy faulty", "What can I do if I buy faulty goods?"],
+    ["Employment Rights Act 1996 claim unfair dismissal", "Can I claim unfair dismissal?"],
     // Not follow-ups
     ["section 106 agreement", HOUSING, "What is a section 106 agreement?"],
     ["small claims court", HOUSING, "What is the small claims court and how do I use it?"],
@@ -501,7 +511,7 @@ test.describe("what is searched for", () => {
     });
   });
 
-  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 "]) {
+  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the ", "rule 3.4.", "article 1.1", "protocol 1 ", "rent will be ", "put up the rent ", "kick me out ", "how long "]) {
     test(`a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();
@@ -524,7 +534,7 @@ test.describe("what is searched for", () => {
       searched.map((url) => url.searchParams.get(field)).find(Boolean)
     );
     expect(title).toBe("Housing Act 1988");
-    expect(text).toBe("Housing Act 1988 landlord raise rent");
+    expect(text).toBe("Housing Act 1988 landlord increase rent");
   });
 
   test("the model sees the question that named the law", async () => {

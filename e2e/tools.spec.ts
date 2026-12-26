@@ -15,7 +15,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-* and -schedule-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-* and -everyday-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -926,6 +926,232 @@ test.describe("passages", () => {
         expect(results[0].title).toBe("Landlord and Tenant Act 1985");
         expect(results[0].passage).toMatch(/^11\. Repairing obligations in short leases/);
       }
+    });
+
+    test.describe("everyday words", () => {
+      const acts = {
+        housing: { title: "Housing Act 1988", path: "ukpga/1988/50" },
+        consumer: { title: "Consumer Rights Act 2015", path: "ukpga/2015/15" },
+        employment: { title: "Employment Rights Act 1996", path: "ukpga/1996/18" },
+      };
+      const address = (path: string) => `http://www.legislation.gov.uk/${path}`;
+      const feed = (...laws: { title: string; path: string }[]) => () =>
+        new Response(
+          `<feed>${laws.map((l) => `<entry><title>${l.title}</title><link href="${address(l.path)}"/></entry>`).join("")}</feed>`
+        );
+      const unions = { title: "Trade Union and Labour Relations (Consolidation) Act 1992", path: "ukpga/1992/52" };
+      /** The site itself for these laws. A section without a sample only repeats its number. */
+      const site = {
+        ...Object.fromEntries(
+          Object.entries(acts).flatMap(([name, act]) => [
+            [`data.feed?title=${encodeURIComponent(act.title)}&`, feed(act)],
+            [`/${act.path}/contents/data.xml`, sample(`legislation-everyday-${name}-contents.xml`)],
+          ])
+        ),
+        "data.feed?title=": empty,
+        "data.feed?text=": feed(unions, acts.employment),
+        "/ukpga/1992/52/contents/data.xml": () =>
+          new Response(
+            `<Contents><ContentsTitle>${unions.title}</ContentsTitle><ContentsItem DocumentURI="${address(unions.path)}/section/154"><ContentsNumber>154</ContentsNumber><ContentsTitle>Disapplication of qualifying period for unfair dismissal</ContentsTitle></ContentsItem></Contents>`
+          ),
+        "/ukpga/1988/50/section/13/data.xml": sample("legislation-everyday-housing-13.xml"),
+        "/ukpga/1988/50/section/14A/data.xml": sample("legislation-everyday-housing-14A.xml"),
+        "/ukpga/2015/15/section/19/data.xml": sample("legislation-everyday-consumer-19.xml"),
+        "/ukpga/1996/18/section/94/data.xml": sample("legislation-everyday-employment-94.xml"),
+        "/ukpga/1996/18/section/96/data.xml": sample("legislation-everyday-employment-96.xml"),
+        "/ukpga/1996/18/section/80F/data.xml": sample("legislation-everyday-employment-80F.xml"),
+        "/section/": () => new Response("<Body><P1><Pnumber>0</Pnumber><Text>Some words of a section.</Text></P1></Body>"),
+      };
+      const lawFor = async (query: string) => (await search(legislationSearch, query)).results[0];
+
+      for (const [query, heading] of [
+        ["Can my landlord raise the rent under the Housing Act 1988?", "13. Increases of rent"],
+        ["Can my landlord put up the rent under the Housing Act 1988?", "13. Increases of rent"],
+        ["Housing Act 1988 putting my rent up", "13. Increases of rent"],
+        ["Can the rent go up? Housing Act 1988", "13. Increases of rent"],
+        ["Housing Act 1988 rent increases", "13. Increases of rent"],
+        ["Housing Act 1988 keep a pet", "16A. Requesting consent to keep a pet"],
+        ["Can my landlord kick me out under the Housing Act 1988?", "7. Orders for possession"],
+        ["What are my rights on faulty goods under the Consumer Rights Act 2015?", "19. Consumer's rights to enforce terms about goods"],
+        ["What are my rights if I buy faulty goods?", "19. Consumer's rights to enforce terms about goods"],
+        ["Can I get a refund for something broken under the Consumer Rights Act 2015?", "20. Right to reject"],
+        // The law keeps the word itself for digital content.
+        ["Consumer Rights Act 2015 digital content refund", "45. Right to a refund"],
+        ["Can I claim unfair dismissal?", "94. The right."],
+        ["claim unfair dismissal", "94. The right."],
+        ["I was sacked unfairly", "94. The right."],
+        ["Employment Rights Act 1996 unfair dismissal", "94. The right."],
+        ["Can I get redundancy pay?", "135. The right."],
+        ["How much notice must my boss give me under the Employment Rights Act 1996?", "86. Rights of employer and employee to minimum notice"],
+        // Section 47E has these words as its title, and is on being treated badly for asking.
+        ["Can I ask for flexible working under the Employment Rights Act 1996?", "80F. Statutory right to request contract variation"],
+      ]) {
+        test(`${query} gives ${heading}`, async () => {
+          answerWith(site);
+          const { title, passage } = await lawFor(query);
+          expect(Object.values(acts).map((act) => act.title)).toContain(title);
+          expect(passage?.replace(/^Parts shown as .*? cases: /, "").startsWith(heading), passage).toBe(true);
+        });
+      }
+
+      test("a section is read from its first words that still stand", async () => {
+        answerWith(site);
+        const { passage } = await lawFor("Can my landlord raise the rent under the Housing Act 1988?");
+        expect(passage!.split("\n")[1]).toMatch(/^\(1\) This section applies to any assured tenancy/);
+        expect(passage).toContain("the landlord may serve on the tenant a notice");
+        const goods = await lawFor("Consumer Rights Act 2015 faulty goods");
+        expect(goods.passage).toContain("(3) If the goods do not conform to the contract");
+      });
+
+      test("a repealed section is given, and marked, only when no other fits about as well", async () => {
+        answerWith(site);
+        const { passage } = await lawFor("Housing Act 1988 interim rent increase council tax");
+        expect(passage).toMatch(/^Repealed for at least some cases, and may still apply to others: 14A\. Interim increase/);
+      });
+
+      test("when a whole part is repealed, another part is read too", async () => {
+        const item = (n: number, title: string) =>
+          `<ContentsItem DocumentURI="http://www.legislation.gov.uk/ukpga/1988/50/section/${n}"><ContentsNumber>${n}</ContentsNumber><ContentsTitle>${title}</ContentsTitle></ContentsItem>`;
+        const part = (title: string, items: string) => `<ContentsPart><ContentsTitle>${title}</ContentsTitle>${items}</ContentsPart>`;
+        const notices = [1, 2, 3, 4].map((n) => item(n, `Repair notice of kind ${n}`)).join("");
+        const contents = part("Repair notices", notices) + part("Tenants", item(5, "Right to have repairs carried out"));
+        const section = (text: string) => () => new Response(`<Body><P1><Pnumber>5</Pnumber><Text>${text}</Text></P1></Body>`);
+        answerWith({
+          "/ukpga/1988/50/contents/data.xml": () => new Response(`<Legislation><Contents>${contents}</Contents></Legislation>`),
+          "/section/5/": section("The landlord must carry out repairs."),
+          "/section/": section(". . . . . . . . ."),
+          "data.feed": feed(acts.housing),
+        });
+        const { passage } = await lawFor("Housing Act 1988 repairs");
+        expect(passage).toMatch(/^5\. Right to have repairs carried out/);
+        expect(asked.filter((url) => url.includes("/section/")).length).toBe(3);
+      });
+
+      test("a busy site is not taken for a law with no words, or a search that found nothing", async () => {
+        const busy = () => new Response("", { status: 202 });
+        const query = "Housing Act 1988 rent increases";
+        for (const page of ["/ukpga/1988/50/contents/data.xml", "/ukpga/1988/50/section/13/data.xml"]) {
+          answerWith({ ...site, [page]: busy });
+          const { passage, noPassage } = await lawFor(query);
+          expect(passage).toBeUndefined();
+          expect(noPassage).toBe("This page could not be read.");
+        }
+        answerWith({ "": busy });
+        expect((await search(legislationSearch, query)).error).toBeTruthy();
+      });
+
+      test("a section that only lets ministers make rules comes after one with a rule", async () => {
+        const section = (text: string) => () =>
+          new Response(`<Body><P1><Pnumber>1</Pnumber><Text>${text}</Text></P1></Body>`);
+        answerWith({
+          "/section/49D/": section("The Secretary of State may, by regulations, make provision about dismissal and pregnancy."),
+          "/section/99/": section("An employee who is dismissed for pregnancy is unfairly dismissed."),
+          ...site,
+        });
+        const { passage } = await lawFor("Can I be sacked for being pregnant under the Employment Rights Act 1996?");
+        expect(passage).toMatch(/^99\. Leave for family reasons/);
+      });
+
+      for (const query of [
+        "Housing Act 1988 parking permits",
+        "Can I get a parking ticket cancelled under the Housing Act 1988?",
+        "Consumer Rights Act 2015 speeding fines",
+        "Employment Rights Act 1996 raise a grievance",
+        "Can the police keep my phone under the Employment Rights Act 1996?",
+        "Who fired the gun? Employment Rights Act 1996",
+      ]) {
+        test(`says that nothing fits: ${query}`, async () => {
+          answerWith(site);
+          const { passage, noPassage } = await lawFor(query);
+          expect(passage).toBeUndefined();
+          expect(noPassage).toBe("No part of this page fits the search words.");
+        });
+      }
+
+      test("a title with only half of what is asked is not enough, unless the section has the rest", async () => {
+        const sections = (text: string) => ({
+          ...site,
+          "/section/": () => new Response(`<Body><P1><Pnumber>1</Pnumber><Text>${text}</Text></P1></Body>`),
+        });
+        const query = "Housing Act 1988 pet badgers";
+        answerWith(sections("Nothing of the kind."));
+        expect((await lawFor(query)).passage).toBeUndefined();
+        answerWith(sections("A tenant may keep badgers."));
+        expect((await lawFor(query)).passage).toContain("A tenant may keep badgers.");
+      });
+
+      test.describe("a title with half of what is asked", () => {
+        /** A law with these sections. Each says only what it is about, unless its text is given. */
+        const lawOf = (...sections: [title: string, text?: string][]) => ({
+          "/ukpga/1988/50/contents/data.xml": () =>
+            new Response(
+              `<Contents><ContentsTitle>Housing Act 1988</ContentsTitle>${sections
+                .map(([title], i) => `<ContentsItem DocumentURI="${address(acts.housing.path)}/section/${i + 1}"><ContentsNumber>${i + 1}</ContentsNumber><ContentsTitle>${title}</ContentsTitle></ContentsItem>`)
+                .join("")}</Contents>`
+            ),
+          ...Object.fromEntries(
+            sections.map(([, text], i) => [
+              `/section/${i + 1}/data.xml`,
+              () => new Response(`<Body><P1><Pnumber>${i + 1}</Pnumber><Text>${text ?? "This is a rule."}</Text></P1></Body>`),
+            ])
+          ),
+          "data.feed": feed(acts.housing),
+        });
+        const others: [string][] = [["Otters"], ["Herons"], ["Newts and toads"], ["Voles"]];
+
+        for (const [what, query, sections, heading] of [
+          ["is given when it is all of the title", "What counts as a badger", [["Badger"], ["Badger setts"], ["Badger watching"], ...others], "1. Badger"],
+          ["is given when the word is rare in the law", "Can they refuse because it costs too much", [["Exemption where cost exceeds the limit"], ...others], "1. Exemption"],
+          ["is given when it has most of the words", "Do cyclists have to stop for the police", [["Helmets for cyclists"], ["Power of police to stop vehicles"], ["Stop signs"], ["Stop notices"], ...others], "2. Power of police"],
+          ["is not given when others have the word too", "social services badgers", [["Support services"], ["Day services"], ["Night services", "Social workers help."], ...others], undefined],
+          ["is not given for another word with the same stem", "parking permits", [["Houses in National Parks"], ...others], undefined],
+        ] as [string, string, [string, string?][], string | undefined][]) {
+          test(what, async () => {
+            answerWith(lawOf(...sections));
+            const { passage } = await lawFor(`${query} Housing Act 1988`);
+            if (heading) expect(passage).toContain(heading);
+            else expect(passage).toBeUndefined();
+          });
+        }
+
+        test("is not given when no law was named", async () => {
+          answerWith({ "data.feed?title=": empty, ...lawOf(["Badgers in schools"], ...others) });
+          expect((await lawFor("badger stolen")).passage).toBeUndefined();
+          expect((await lawFor("badger schools")).passage).toContain("1. Badgers in schools");
+          expect((await lawFor("badger stolen Housing Act 1988")).passage).toContain("1. Badgers in schools");
+        });
+
+        test("a section that only points to a schedule is given only for its own title", async () => {
+          answerWith(lawOf(["Reasonable adjustments", "Schedule 21 (reasonable adjustments: supplementary) has effect."], ...others));
+          expect((await lawFor("Housing Act 1988 reasonable adjustments")).passage).toContain("Schedule 21");
+          expect((await lawFor("Housing Act 1988 badger adjustments")).passage).toBeUndefined();
+        });
+      });
+
+      test("a subject is only taken for the law it is known from when nothing points elsewhere", async () => {
+        for (const query of [
+          "Unfair dismissal in Northern Ireland",
+          "Can soldiers ask for flexible working?",
+          "unfair dismissal for joining a trade union",
+          "Employment Rights Act 2025 unfair dismissal",
+          "armed forces redundancy pay",
+        ]) {
+          asked = [];
+          answerWith(site);
+          await search(legislationSearch, query);
+          expect(searches().join(), query).not.toContain("Rights%20Act%201996");
+        }
+      });
+
+      test("the law that was named doesn't share its answer with others, or wait for them", async () => {
+        const scottish = { title: "Housing (Scotland) Act 1988", path: "asp/1988/43" };
+        answerSlowly("/asp/1988/43/", { ...site, "data.feed?title=Housing%20Act%201988&": feed(acts.housing, scottish) });
+        const before = Date.now();
+        const { results } = await search(legislationSearch, "Housing Act 1988 rent increases");
+        expect(Date.now() - before).toBeLessThan(2_000);
+        expect(results[0].passage).toContain("13. Increases of rent");
+        expect(results[1].noPassage).toBe("Another of these laws fits the search better.");
+      });
     });
 
     test("a law whose year is set apart is still told from others", async () => {

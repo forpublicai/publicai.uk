@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, addPassages, lawSearches, lawsNamed, withLawYear } from "./passages";
+import { USER_AGENT, addPassages, lawKnownFor, lawSearches, lawsNamed, withLawYear } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -53,7 +53,8 @@ async function fetchSource(
     signal: AbortSignal.timeout(timeout),
     next: { revalidate },
   });
-  if (!res.ok) throw new Error(`${name} returned ${res.status}`);
+  // A busy legislation.gov.uk sends 202 and nothing else, which is not the same as finding nothing.
+  if (!res.ok || res.status === 202) throw new Error(`${name} returned ${res.status}`);
   return res;
 }
 
@@ -633,7 +634,7 @@ export const bbcNewsSearch = tool({
 // ─── Passages, for GOV.UK and legislation ────────────────────────────────────
 
 /** The topic words of a text, once each. */
-const topicWords = (text: string) => [...stems(text)].filter((s) => s.length > 1 && !STOP_WORDS.has(s));
+export const topicWords = (text: string) => [...stems(text)].filter((s) => s.length > 1 && !STOP_WORDS.has(s));
 
 const PASSAGE_NOTE =
   "A result's passage is the part of that page that best fits the search words, and may be cut short where it shows '…'. A result with noPassage has only a description of the page, so do not state rules, time limits or amounts from it.";
@@ -726,7 +727,7 @@ export const legislationSearch = tool({
   execute: async ({ query }) => {
     try {
       // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
-      const dated = withLawYear(query, topicWords);
+      const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords)].filter(Boolean).join(" ");
       const { title, text } = lawSearches(dated, topicWords);
       const { values: feeds, failure } = await readAll([
         readLegislationFeed("title", title),
