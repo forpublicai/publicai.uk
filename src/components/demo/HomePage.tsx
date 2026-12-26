@@ -1,74 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { useChat } from "ai/react";
-import { type ToolInvocation } from "ai";
-import { ChatPanel } from "@/components/demo/ChatPanel";
-import { InChatPane } from "@/components/demo/InChatPane";
+import { useState, useSyncExternalStore } from "react";
+import { homeCopy, type TourStepId } from "@/components/demo/home-copy";
+import { LiveChat } from "@/components/demo/LiveChat";
+import { SampleChat } from "@/components/demo/SampleChat";
 import type { AnsweringModel } from "@/lib/chat-model";
-import { modes, type ModeId } from "@/lib/modes";
-import { predictMode } from "@/lib/predict-mode";
-import {
-  conversationLink,
-  decodeConversation,
-  packedInAddress,
-  type SharedMessage,
-} from "@/lib/share-link";
-
-const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
-
-type TourStepId = "hero" | "bbc" | "justice" | "planning" | "trust" | "technology";
-
-const tourStepsFor = (model: AnsweringModel): { id: TourStepId; title: string; body: string }[] => [
-  {
-    id: "hero",
-    title: "Public AI demo, for the UK public",
-    body:
-      "This is a prototype by Public AI. It shows what a UK sovereign public AI could feel like: help with the news, the courts and local planning, showing which public sources it checks.",
-  },
-  {
-    id: "bbc",
-    title: "News companion: news + context",
-    body:
-      "Here the prototype looks up stories in BBC News's public feed through a structured tool call, so answers can point back to the original articles. It is not a BBC service.",
-  },
-  {
-    id: "justice",
-    title: "Justice guide: procedure + rights",
-    body:
-      "This section reframes “access to justice” as an experience: plain-English guidance grounded in official sources, with clear disclaimers and signposting.",
-  },
-  {
-    id: "planning",
-    title: "Planning assistant: clarity for residents",
-    body:
-      "Planning is high-volume and politically salient. This demo shows a bounded assistant that explains the process, timelines and options using GOV.UK guidance, and legislation.gov.uk when you ask about a law. It cannot look up individual applications.",
-  },
-  {
-    id: "trust",
-    title: "Trust: how answers are sourced",
-    body:
-      "The prototype can look things up in three public sources: the BBC News feed, GOV.UK and legislation.gov.uk. The panel beside the chat shows which ones were checked. The model writes the answer and can still get things wrong, so check the original.",
-  },
-  {
-    id: "technology",
-    title: "Technology: the model behind it",
-    body:
-      `Finally, we name the model. Answers are written by ${model.name}${model.runBy ? `, called through ${possessive(model.runBy)} API,` : ""} using what the tools find in public UK sources.`,
-  },
-];
-
-const SESSION_LIMIT = 10;
-
-/** Answers a first question whose words don't point to any mode */
-const DEFAULT_MODE: ModeId = "bbc";
-
-const representativePrompts: Record<ModeId, string> = {
-  bbc: "What's happening with the BBC licence fee right now?",
-  justice: "I've received a county court judgment letter — what does it mean?",
-  planning: "There's a planning application for flats on my street — how do I object?",
-};
+import { packedInAddress } from "@/lib/share-link";
 
 /** Following a `#` link and going back or forward can change the address without a new page. */
 const onAddressChange = (onChange: () => void) => {
@@ -80,8 +18,12 @@ const onAddressChange = (onChange: () => void) => {
   };
 };
 
-/** The server can't see the whole address, so nothing is drawn until the browser has read it. */
-export function HomePage({ model }: { model: AnsweringModel }) {
+/**
+ * The home page. With no `model` it is only a demo, with made-up conversations to play.
+ *
+ * The server can't see the whole address, so nothing is drawn until the browser has read it.
+ */
+export function HomePage({ model }: { model: AnsweringModel | null }) {
   const address = useSyncExternalStore(
     onAddressChange,
     () => window.location.href,
@@ -112,16 +54,9 @@ function handlePartLink(e: React.MouseEvent) {
   part.focus({ preventScroll: true });
 }
 
-function HomeContent({ packed, model }: { packed: string | null; model: AnsweringModel }) {
-  const tourSteps = tourStepsFor(model);
-  // Unpacked once
-  const [{ shared, isBrokenLink }] = useState(() => {
-    const conversation = packed ? decodeConversation(packed) : null;
-    return { shared: conversation, isBrokenLink: Boolean(packed) && !conversation };
-  });
-  const [sharedMessages] = useState(() =>
-    (shared?.messages ?? []).map((m, i) => ({ id: String(i), ...m }))
-  );
+function HomeContent({ packed, model }: { packed: string | null; model: AnsweringModel | null }) {
+  const copy = homeCopy(model);
+  const { tourSteps } = copy;
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -141,147 +76,6 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
       setActiveStepIndex(index);
       setIsTourOpen(true);
     }
-  };
-
-  // ─── Demo chat state (moved from /demo into the homepage) ────────────────
-  /** The mode of the last question sent, or of the shared chat. Null in a new chat. */
-  const [activeMode, setActiveMode] = useState<ModeId | null>(shared?.mode ?? null);
-  /** What the address opened, until the visitor starts a new chat */
-  const [openedLink, setOpenedLink] = useState<"shared" | "broken" | null>(
-    shared ? "shared" : isBrokenLink ? "broken" : null
-  );
-  /** A suggested question put in the box but not sent yet */
-  const [suggestion, setSuggestion] = useState<{ mode: ModeId; text: string } | null>(null);
-  const [questionCount, setQuestionCount] = useState(
-    () => sharedMessages.filter((m) => m.role === "user").length
-  );
-  /** One for each question in the chat, in order: who was asked, and whether the answer is whole */
-  const [questions, setQuestions] = useState<{ mode: ModeId; isAnswered: boolean }[]>(() =>
-    shared
-      ? sharedMessages
-          .filter((m) => m.role === "user")
-          .map(() => ({ mode: shared.mode, isAnswered: true }))
-      : []
-  );
-  /** The last message of each answer that was cut short */
-  const [cutShortIds, setCutShortIds] = useState<string[]>([]);
-  /** The last error from a chat the visitor has since left, so it isn't shown in the new one */
-  const [clearedError, setClearedError] = useState<Error | undefined>(undefined);
-
-  const {
-    messages,
-    input,
-    setInput,
-    handleSubmit,
-    isLoading,
-    setMessages,
-    error,
-    reload,
-    stop,
-  } = useChat({
-    api: "/api/chat",
-    // "Try again" sends this, so it stays with the question that failed
-    body: { mode: activeMode ?? DEFAULT_MODE },
-    initialMessages: sharedMessages,
-    // Without this a failed question disappears from the chat
-    keepLastMessageOnError: true,
-    onFinish: (message, { finishReason }) => {
-      setQuestionCount((c) => c + 1);
-      // Anything else was cut short: by the length limit, by the model refusing to go on, or by a
-      // lost connection, which arrives as "unknown".
-      const isWhole = finishReason === "stop";
-      if (!isWhole) setCutShortIds((ids) => [...ids, message.id]);
-      // Not called when an answer fails or breaks off. "Try again" asks the last question again.
-      setQuestions((all) =>
-        all.map((q, i) => (i === all.length - 1 ? { ...q, isAnswered: isWhole } : q))
-      );
-    },
-  });
-
-  const hasError = Boolean(error) && error !== clearedError;
-
-  /** What a link would hold: all of it, but no question whose answer failed or was cut off */
-  const shareable = useMemo(() => {
-    const kept: SharedMessage[] = [];
-    let asked = 0;
-    for (const { role, content } of messages) {
-      if (role === "user") asked += 1;
-      if ((role === "user" || role === "assistant") && questions[asked - 1]?.isAnswered) {
-        kept.push({ role, content });
-      }
-    }
-    return kept;
-  }, [messages, questions]);
-  const hasAnswer = shareable.some((m) => m.role === "assistant" && m.content.trim());
-
-  const makeLink = () =>
-    conversationLink(window.location.origin, {
-      // A question left out of the link may have changed the active mode
-      mode: questions.findLast((q) => q.isAnswered)?.mode ?? DEFAULT_MODE,
-      messages: shareable,
-    });
-
-  const allToolInvocations: ToolInvocation[] = useMemo(
-    () =>
-      messages.flatMap((m) => (m.toolInvocations as ToolInvocation[] | undefined) ?? []),
-    [messages]
-  );
-
-  const hasAsked = useMemo(() => messages.some((m) => m.role === "user"), [messages]);
-
-  /** Where the question in the box will go. A suggestion says so itself, until it is edited. */
-  const currentMode = suggestion?.mode ?? activeMode;
-  const nextMode =
-    input === suggestion?.text
-      ? suggestion.mode
-      : (predictMode(input, currentMode) ?? currentMode ?? DEFAULT_MODE);
-  /** Before the first question, the label follows what is being typed */
-  const shownMode = hasAsked ? activeMode : input.trim() ? nextMode : null;
-
-  const handleInputChange = (text: string) => {
-    setInput(text);
-    if (!text.trim()) setSuggestion(null);
-  };
-
-  const sendQuestion = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (questionCount >= SESSION_LIMIT || !input.trim() || isLoading) return;
-    setActiveMode(nextMode);
-    setSuggestion(null);
-    setQuestions((all) => [...all, { mode: nextMode, isAnswered: false }]);
-    handleSubmit(e, { body: { mode: nextMode } });
-  };
-
-  /**
-   * Asks the last question again. Each step of an answer is its own message, and reload() drops only
-   * one, but the chat route takes nothing that doesn't end with a question.
-   */
-  const handleRetry = () => {
-    setMessages((all) => all.slice(0, all.findLastIndex((m) => m.role === "user") + 1));
-    reload();
-  };
-
-  const handleNewChat = () => {
-    stop();
-    setMessages([]);
-    setInput("");
-    setQuestionCount(0);
-    setQuestions([]);
-    setCutShortIds([]);
-    setActiveMode(null);
-    setSuggestion(null);
-    setClearedError(error);
-    setOpenedLink(null);
-  };
-
-  const handlePickExample = (mode: ModeId, text: string) => {
-    setSuggestion({ mode, text });
-    setInput(text);
-    setTimeout(() => {
-      document
-        .querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask a question"]')
-        ?.focus();
-    }, 0);
   };
 
   return (
@@ -356,7 +150,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 className="rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
                 onClick={() => setIsMenuOpen(false)}
               >
-                Live demo
+                {copy.demoName}
               </a>
               <a
                 href="#bbc"
@@ -417,83 +211,14 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
         >
           <div className="flex-1 flex flex-col justify-center w-full max-w-6xl mx-auto px-5 sm:px-10 md:px-14 lg:px-20 py-10 md:py-14 lg:py-20">
             <div className="rounded-[1.75rem] md:rounded-[2rem] shadow-[0_25px_80px_-12px_rgba(0,0,0,0.35)] shadow-stone-900/25 border border-[#3d2828]/80 bg-stone-900/5 overflow-hidden ring-1 ring-black/10">
-              <div className="flex flex-col md:flex-row md:items-stretch min-h-[min(560px,72vh)] w-full font-sans antialiased">
-                <aside
-                  id="demo-in-chat"
-                  className="relative z-10 min-h-0 w-full md:w-[200px] md:min-w-[200px] md:max-w-[220px] shrink-0 order-2 md:order-1 border-t md:border-t-0 md:border-r border-[#3d2828]"
-                >
-                  <InChatPane
-                    toolInvocations={allToolInvocations}
-                    isStreaming={isLoading}
-                    onSuggestedQuery={handlePickExample}
-                  />
-                </aside>
-
-                <div className="order-1 md:order-2 flex min-h-0 min-h-[min(380px,50vh)] flex-1 flex-col md:min-h-[min(560px,72vh)]">
-                  <form
-                    id="chat-form"
-                    className="flex h-full min-h-0 w-full flex-1 flex-col"
-                    onSubmit={sendQuestion}
-                  >
-                    <ChatPanel
-                      messages={messages}
-                      input={input}
-                      isLoading={isLoading}
-                      cutShortIds={cutShortIds}
-                      hasError={hasError}
-                      onRetry={handleRetry}
-                      questionCount={questionCount}
-                      onInputChange={handleInputChange}
-                      onSubmit={sendQuestion}
-                      allToolInvocations={allToolInvocations}
-                      examplePrompts={[
-                        {
-                          id: "demo-bbc",
-                          mode: "bbc",
-                          text: representativePrompts.bbc,
-                          shortLabel: "BBC licence fee",
-                        },
-                        {
-                          id: "demo-justice",
-                          mode: "justice",
-                          text: representativePrompts.justice,
-                          shortLabel: "Judgment letter",
-                        },
-                        {
-                          id: "demo-planning",
-                          mode: "planning",
-                          text: representativePrompts.planning,
-                          shortLabel: "Local planning objection",
-                        },
-                      ]}
-                      onPickExample={handlePickExample}
-                      onNewChat={handleNewChat}
-                      openedLink={openedLink}
-                      makeLink={hasAnswer ? makeLink : undefined}
-                    />
-                    <p
-                      role="status"
-                      className="shrink-0 border-t border-[#3d2828] bg-[#1a1212] px-3 py-2 text-xs leading-snug text-[#a89898]"
-                    >
-                      {shownMode ? (
-                        <>
-                          Answering:{" "}
-                          <span className="font-semibold text-[#e9edef]">
-                            {modes[shownMode].label}
-                          </span>
-                        </>
-                      ) : (
-                        "News, justice or planning: your question decides which one answers."
-                      )}
-                    </p>
-                  </form>
-                </div>
-              </div>
+              {model ? (
+                <LiveChat packed={packed} />
+              ) : (
+                <SampleChat hasSharedLink={packed !== null} />
+              )}
             </div>
             <p className="mx-auto mt-6 max-w-md text-center text-[11px] leading-relaxed text-stone-500 md:mt-8">
-              A prototype by Public AI, not an official service. Questions are answered by{" "}
-              {model.name}
-              {model.runBy && ` through ${possessive(model.runBy)} API`}.
+              A prototype by Public AI, not an official service. {copy.whoAnswers}
             </p>
           </div>
         </section>
@@ -508,16 +233,14 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
             Public AI built on public sources you can check.
           </h1>
           <p className="text-xl text-stone-600 leading-relaxed max-w-2xl mb-8">
-            A working prototype by Public AI of what public AI infrastructure could look like in
-            the UK. It looks things up in public data from BBC News, GOV.UK and legislation.gov.uk,
-            which does not imply their endorsement.
+            {copy.intro}
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <a
               href="#demo"
               className="inline-flex items-center rounded-full bg-[#f0442c] px-6 py-3 text-sm font-semibold text-white hover:bg-[#d33a24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#f0442c]"
             >
-              Try the live demo
+              {copy.tryIt}
             </a>
             <button
               type="button"
@@ -539,8 +262,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 A companion for following the news
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
-                Look up headlines and summaries in BBC News&apos;s public feed, with links back to
-                the original articles.
+                {copy.newsCard}
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -551,8 +273,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 Clearer paths through complex systems
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
-                Help people understand hearings, forms and timelines using GOV.UK guidance and
-                legislation.gov.uk, always with appropriate disclaimers.
+                {copy.justiceCard}
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -563,8 +284,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 Local decisions, explained
               </h3>
               <p className="mt-3 text-sm text-stone-600 leading-relaxed">
-                Explain how applications, objections and permitted development work in plain
-                language, using GOV.UK guidance and legislation.gov.uk.
+                {copy.planningCard}
               </p>
             </div>
           </div>
@@ -580,9 +300,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 The news, with provenance you can see.
               </h2>
               <p className="text-lg text-stone-600 leading-relaxed mb-4">
-                The prototype helps people explore stories in the news. It reads BBC News&apos;s
-                public feed through a structured tool call, not generic web scraping, and points back
-                to the original articles.
+                {copy.news}
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
                 It is made by Public AI and is{" "}
@@ -603,13 +321,10 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
               </p>
               <div className="space-y-3 text-sm text-stone-700">
                 <p>
-                  <span className="font-semibold text-stone-900">You:</span> I keep seeing headlines
-                  about the TV licence — what is the BBC actually asking for?
+                  <span className="font-semibold text-stone-900">You:</span> {copy.exampleQuestion}
                 </p>
                 <p>
-                  <span className="font-semibold text-stone-900">Public AI:</span> Here is a concise
-                  summary based on recent BBC News reporting, with links back to the original
-                  articles…
+                  <span className="font-semibold text-stone-900">Public AI:</span> {copy.exampleAnswer}
                 </p>
               </div>
               <p className="mt-4 text-xs text-stone-500">
@@ -675,9 +390,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 happens next.
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
-                This prototype explains how the process works and how to respond, using GOV.UK
-                guidance, and legislation.gov.uk when you ask about a law. It cannot look up a
-                specific application or your council&apos;s own policies.
+                {copy.planning}
               </p>
               <button
                 type="button"
@@ -714,8 +427,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
               regulators and institutions, not a black box tuned only for clicks.
             </p>
             <p className="text-lg text-stone-600 leading-relaxed max-w-3xl mb-6">
-              The demo on this site is a deliberately narrow slice: enough to show which public
-              sources are checked for an answer. It does not have that governance in place.
+              {copy.trust}
             </p>
             <button
               type="button"
@@ -738,14 +450,10 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
               </h2>
               <p className="text-lg text-stone-600 leading-relaxed mb-4">
                 Public AI is not defined by any one model, but today&apos;s prototypes lean on large
-                language models with strong reasoning capabilities. In this prototype, answers are
-                written by {model.name}
-                {model.runBy && `, called through ${possessive(model.runBy)} API`}.
+                language models with strong reasoning capabilities. {copy.model}
               </p>
               <p className="text-lg text-stone-600 leading-relaxed mb-6">
-                The important part is what sits around that model. Here, that is a small set of tools
-                that look things up in public UK sources. A real public service would also need
-                evaluation and governance.
+                {copy.aroundTheModel}
               </p>
               <button
                 type="button"
@@ -760,15 +468,10 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
                 What this prototype uses
               </p>
               <p className="text-sm text-stone-700 leading-relaxed">
-                {model.name.replace(/^a(?=n? )/, "A")}{" "}
-                writes the answers. The tools around it look things up in BBC News&apos;s public
-                feed, GOV.UK and legislation.gov.uk.
+                {copy.whatItUses}
               </p>
-              {model.runBy && !/^public ai\b/i.test(model.runBy) && (
-                <p className="mt-3 text-xs text-stone-500">
-                  Using {possessive(model.runBy)} API does not imply a partnership with{" "}
-                  {model.runBy} or its endorsement of this prototype.
-                </p>
+              {copy.notPartners && (
+                <p className="mt-3 text-xs text-stone-500">{copy.notPartners}</p>
               )}
             </div>
           </div>

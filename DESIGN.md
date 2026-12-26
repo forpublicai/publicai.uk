@@ -109,6 +109,14 @@
 - `focus-visible` rings on all interactive elements; never `outline: none` without replacement
 - Contrast: body text 4.5:1 WCAG AA minimum; `stone-600` on white passes at all text sizes
 
+## Demo Mode
+
+- Used whenever no model answers (see the README). Same chat window, same burgundy chrome
+- A notice stays above the conversation: "Demo. The conversations are made up, and no AI model is connected."
+- Every made-up answer has the eyebrow label "Made-up answer" inside its bubble, so a screenshot keeps it
+- Made-up sources are plain text, never links, under "Made-up sources"
+- Samples sit in the side panel by mode, as full-width buttons at least 44px high
+
 ## Decisions Log
 
 | Date | Decision | Rationale |
@@ -122,4 +130,5 @@
 | 2026-03-19 | Underline tabs for mode switcher | Matches editorial vocabulary; avoids "SaaS product tab" pill pattern |
 | 2026-03-19 | Minimal decoration | Site needs to feel like a public institution, not a startup; decoration erodes trust with this audience |
 | 2026-03-19 | No dark mode (Phase 1) | Adds complexity without clear user need for this audience |
+| 2026-12-26 | Demo mode with made-up conversations | The site can be open without a model or a key, and nobody mistakes a sample for a real answer |
 | 2026-03-19 | Initial design system created | Created by /design-consultation based on existing codebase tokens + design spec from /plan-design-review |
