@@ -1,7 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
+import { inLawWords, isAboutRenting, isAskedFromElsewhere, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
 import { isStopWord, topicWords as stemsOf, type LawSearchOptions } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
@@ -154,11 +154,14 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
       if (name) yearGiven.set(name, law);
     }
     // Without a year from the visitor, each section is looked at anew: that section 98 of "the Employment
-    // Rights Act" is in the Act of 1996 doesn't say where section 23 is.
+    // Rights Act" is in the Act of 1996 doesn't say where section 23 is. Nor does any of them for
+    // someone who said they live in Scotland, where the name means another law.
     const { nameOnly, section } = current;
     if (nameOnly && section && !current.isOtherAct) {
       const known = lawOfWellKnown(nameOnly, section);
-      current = { ...current, law: known ? (yearGiven.get(nameOnly) ?? known) : nameOnly };
+      const given = yearGiven.get(nameOnly);
+      const isKnown = known !== undefined && (given !== undefined || !isAskedFromElsewhere(all.slice(0, i + 1), nameOnly));
+      current = { ...current, law: isKnown ? (given ?? known) : nameOnly };
     }
   });
 

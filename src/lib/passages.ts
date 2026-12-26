@@ -532,7 +532,7 @@ const SHORT_PROTOCOL = /\ba(?:rt(?:icle)?\.?\s*)?(\d{1,2})[\s,-]*p(\d{1,2})\b/gi
 
 /** The search with the names of laws written as the laws themselves write them. */
 const tidyNames = (query: string) =>
-  query.replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").trim();
+  yearBesideName(query).replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").trim();
 
 const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
@@ -724,30 +724,32 @@ const SCOTLAND_OR_NI = /\b(?:northern (?:ireland|irish)|n\.?i\.?(?= law\b)|belfa
 
 /**
  * Names that several Acts in use share, with the few sections people ask for by that name alone.
- * There are 12, and no more should be added: any other number gets no section, only a note that the
+ * There are 13, and no more should be added: any other number gets no section, only a note that the
  * year is missing. Each is what people know the name for, and the section with that number in the
- * other Acts is either missing or about something hardly anyone asks for by number.
+ * other Acts is either missing or about something hardly anyone asks for by number. Section 1 of the
+ * Employment Rights Acts isn't here: that of 2025, on guaranteed hours, is in the news.
  */
 const WELL_KNOWN: WellKnown[] = [
   {
-    // 1: the written statement of a job's terms. In the 2025 Act it is on guaranteed hours, hence `otherSubjects`.
     // 94: the right not to be unfairly dismissed. In the 2025 Act, a strategy for enforcement.
     // 98: whether a dismissal was fair. In the 2025 Act, a power to enter homes.
     // 111: taking a dismissal to a tribunal, and the time limit. In the 2025 Act, notices of underpayment.
     law: "Employment Rights Act 1996",
-    sections: ["1", "94", "98", "111"],
+    sections: ["94", "98", "111"],
     otherYears: ["2025"],
-    otherSubjects: /\b(?:zero[\s-]*hours?|guaranteed|underpa(?:id|y\w*)|enforcement|warrants?)\b/i,
+    otherSubjects: /\b(?:underpa(?:id|y\w*)|enforcement|warrants?)\b/i,
     elsewhere: NORTHERN_IRELAND,
   },
   {
+    // 8: orders on who a child lives with and sees. In the 2004 Act, on the Children's Commissioner's yearly report.
     // 17: help for children in need. In the 2004 Act, on councils' plans for children's services.
+    // 20: a council looking after a child, often with the parents' agreement. In the 2004 Act, on joint area reviews.
     // 31: care and supervision orders. In the 2004 Act, on safeguarding boards in Wales, and repealed.
     // 47: a council's duty to look into harm to a child. In the 2004 Act, on when some powers end.
     law: "Children Act 1989",
-    sections: ["17", "31", "47"],
+    sections: ["8", "17", "20", "31", "47"],
     otherYears: ["2004"],
-    otherSubjects: /\b(?:safeguarding boards?|lscbs?|young people['’]?s plans?)\b/i,
+    otherSubjects: /\b(?:commissioner(?:['’]?s)?|area reviews?|safeguarding boards?|lscbs?|young people['’]?s plans?)\b/i,
     elsewhere: SCOTLAND_OR_NI,
   },
   {
@@ -788,6 +790,32 @@ export const sharedName = (law: string): string | undefined => {
   const known = wellKnownFor(withoutYear(law));
   return known && withoutYear(known.law);
 };
+
+/** "Landlord and Tenant Act section 11 (1987)", or "section 11 (1987) of" it, for each of those names and its years */
+const YEAR_APART = WELL_KNOWN.map(({ law, otherYears }) => {
+  const name = withoutYear(law).replaceAll(" ", "\\s+");
+  const year = String.raw`[\s,(\[]+(${[law.slice(-4), ...otherYears].join("|")})\b[)\]]?`;
+  return {
+    after: new RegExp(String.raw`\b(${name})([\s,:(]+${NUMBERED.source}\)?)${year}`, "gi"),
+    before: new RegExp(String.raw`(${NUMBERED.source})${year}(\s+(?:of|in|under|from)\s+(?:the\s+)?${name})\b`, "gi"),
+  };
+});
+
+/** A text with such a year put beside the name, where it says which Act is meant. */
+const yearBesideName = (text: string) =>
+  YEAR_APART.reduce(
+    (tidy, { after, before }) => tidy.replace(after, "$1 $5$2").replace(before, "$1$5 $4"),
+    text.replace(/\s+&\s+/g, " and ")
+  );
+
+const ENGLAND_OR_WALES = /\b(?:england|english|wales|welsh)\b/i;
+
+/** Whether the place last spoken of in these questions is one where a name in WELL_KNOWN means another law. */
+export function isAskedFromElsewhere(questions: string[], name: string): boolean {
+  const known = wellKnownFor(name);
+  const last = questions.findLast((question) => known?.elsewhere.test(question) || ENGLAND_OR_WALES.test(question));
+  return last !== undefined && known !== undefined && known.elsewhere.test(last);
+}
 
 const NEW_ACT = /\b(?:new|newer|newest|latest|recent|old|older|other|previous|former) (?:act|law|legislation|one|version)\b/i;
 
@@ -1028,6 +1056,13 @@ function placeAndRest(
 /** Before a name, "the new Employment Rights Act" or "Labour's". After it, "Employment Rights Act (from 2025)". */
 const OTHER_BEFORE =
   /(?:\b(?:new|newer|newest|latest|recent|recently passed|updated|revised|upcoming|old|older|previous|former|earlier|original|first|second|other)|['’]s|s['’])(?: uk)? $/i;
+/** After it, in the same sentence: "that just passed", "that came in this year", "in force yet" */
+const CAME_IN = "(?:passed|c[ao]me (?:in|into force)|coming (?:in|into force)|brought in|introduced|enacted|bec[ao]me law)";
+const LATELY = "(?:recently|lately|(?:earlier )?(?:last|this) (?:year|month|week|spring|summer|autumn|winter))";
+const RECENT_AFTER = new RegExp(
+  String.raw`^[^.?!]*\b(?:(?:just|only just|recently|newly|now) (?:been )?${CAME_IN}|${CAME_IN} (?:just |only |by \w+ |by the government )?${LATELY}|(?:in force|in effect|${CAME_IN}|started|begun|law) yet)\b`,
+  "i"
+);
 const yearAfter = (years: string[]) =>
   new RegExp(String.raw`^[^.?!]{0,20}?[ ,(]*(?:\b(?:of|from|made in|passed in|introduced in|came in)|[,(]) ?(?:${years.join("|")})\b`, "i");
 
@@ -1038,7 +1073,7 @@ function meansOtherAct(text: string, laws: string[], name: string, known: WellKn
   return laws.some((law, i) => {
     if (!isLaw(law, name)) return false;
     const [before, after = ""] = text.split(String.fromCharCode(FIRST_LAW + i));
-    return OTHER_BEFORE.test(before) || yearAfter(known.otherYears).test(after);
+    return OTHER_BEFORE.test(before) || RECENT_AFTER.test(after) || yearAfter(known.otherYears).test(after);
   });
 }
 
