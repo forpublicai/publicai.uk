@@ -25,10 +25,13 @@ const NUMERAL = String.raw`(?:${NUMBER}|[ivxl]+\b|(?:${CARDINALS.join("|")})\b)`
 const SUBS = String.raw`(?:\s*\(\w{1,5}\))*`;
 const MORE = String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUBS})*`;
 
+/** "XI" or "one", but not as in "in case I leave" and "in case one tenant leaves" */
+const IN_WORDS = String.raw`(?:(?<!\b(?:in|the|my|a|any|this|that)\s+\w+\s+)|(?=\w+\s*(?:$|[,.;:?!)]|(?:of|to|in|under)\b)))(?:[ivxl]+|${CARDINALS.join("|")})\b`;
+
 const PIECES = {
   // The paragraphs of a group are called items.
   paragraph: String.raw`\b(?:para(?:graph)?|item)s?\b\.?\s*(${NUMBER})${SUBS}${MORE}`,
-  entry: String.raw`\b(?:${Object.keys(ENTRIES).join("|")})s?\b\s*(?:(?:no\b\.?|number)\s*)?(${NUMBER}|(?:${CARDINALS.join("|")})\b)${MORE}`,
+  entry: String.raw`\b(?:${Object.keys(ENTRIES).join("|")})s?\b\s*(?:(?:no\b\.?|number)\s*)?(${NUMBER}|${IN_WORDS})${MORE}`,
   part: String.raw`\bpart\s+(${NUMERAL})`,
 };
 const PIECE = `(?:${Object.values(PIECES).join("|")})`;
@@ -86,6 +89,12 @@ const entryIn = (text: string): ScheduleAsked["entry"] => {
   const [written, number] = new RegExp(PIECES.entry, "i").exec(text) ?? [];
   const name = (Object.keys(ENTRIES) as (keyof typeof ENTRIES)[]).find((n) => written?.toLowerCase().startsWith(n));
   return name && number ? { name, number: numeral(number) } : undefined;
+};
+
+/** The number in a heading such as "Case 1", "Case XI" or "Group 6— Education", or null when it isn't one of those */
+export const entryNumber = (name: keyof typeof ENTRIES, heading: string): string | null => {
+  const number = new RegExp(`^${name}\\s+(\\d+[a-z]*|[ivxl]+|${CARDINALS.join("|")})(?![\\da-z])`, "i").exec(heading)?.[1];
+  return number ? numeral(number) : null;
 };
 
 /** "Case 1", as a search gives it */

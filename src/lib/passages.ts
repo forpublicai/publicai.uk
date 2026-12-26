@@ -1,7 +1,7 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
 import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
 import { CARDINALS, ORDINALS, numeral } from "./numerals";
-import { entryName, readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
+import { entryName, entryNumber, readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -1836,7 +1836,11 @@ function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf
   if (!read || scheduleNumber(titleIn(read.number)) !== asked.number) return null;
   const name = `Schedule ${asked.number.toUpperCase()}`;
   const schedule = { number: name, title: titleIn(read.title) };
-  const { part, paragraph, entry } = asked;
+  const { part, paragraph } = asked;
+  const numbersOf = (u: ScheduleUnit, { name }: NonNullable<ScheduleAsked["entry"]>) =>
+    u.holders.flatMap((h) => [h.number, h.title].map((markup) => entryNumber(name, titleIn(markup))).filter((n) => n !== null));
+  // "In case one tenant leaves" asks for no case, in a schedule that has none.
+  const entry = asked.entry && read.units.some((u) => numbersOf(u, asked.entry!).length > 0) ? asked.entry : undefined;
 
   let units = read.units;
   if (part !== undefined) {
@@ -1844,9 +1848,7 @@ function scheduleOn(page: string, asked: ScheduleAsked, words: string[], wordsOf
     if (units.length === 0) return paragraph ? null : { noPassage: `${name} of this law has no Part ${part.toUpperCase()}.` };
   }
   if (entry) {
-    // "Case 1", "Group 6— Education" or "GROUP 21", but not "Case 10A" for "Case 10"
-    const heading = new RegExp(`^${entry.name} ${entry.number}(?![\\da-z])`, "i");
-    units = units.filter((u) => u.holders.some((h) => heading.test(titleIn(h.number)) || heading.test(titleIn(h.title))));
+    units = units.filter((u) => numbersOf(u, entry).includes(entry.number));
     if (units.length === 0) return { noPassage: `${name} of this law has no ${entryName(entry)}${part ? ` in Part ${part.toUpperCase()}` : ""}.` };
   }
   if (paragraph !== undefined) {

@@ -610,6 +610,7 @@ test.describe("what is searched for", () => {
     ["Equality Act 2010 Schedule 9 allow employer", "Under the Equality Act 2010, what does schedule 9 allow an employer to do?"],
     ["Housing Act 1988 Schedule 2 ground 10", "What is ground 8 of Schedule 2 to the Housing Act 1988?", "What about ground 10?"],
     ["Rent Act 1977 Schedule 15 Case 1", "What does Case 1 of Schedule 15 to the Rent Act 1977 say?"],
+    ["Rent Act 1977 Schedule 15 Case 11", "What does Case XI of Schedule 15 to the Rent Act 1977 say?"],
     ["Rent Act 1977 Schedule 15 Case 2", "What does Case 1 of Schedule 15 to the Rent Act 1977 say?", "And case 2?"],
     ["Value Added Tax Act 1994 Schedule 9 paragraph 2 Group 6", "What is item 2 of group 6 of Schedule 9 to the Value Added Tax Act 1994?"],
     ["Equality Act 2010 Schedule 1 paragraph 5", "What does paragraph 2 of Schedule 1 to the Equality Act say?", "And paragraph 5?"],

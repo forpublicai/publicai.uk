@@ -1504,6 +1504,28 @@ test.describe("passages", () => {
         });
       }
 
+      test("a case is found where the law numbers them in Roman numerals", async () => {
+        const inCase = (n: string, text: string) => `<Chapter DocumentURI="@/chapter/${n}"><Number/><Title>Case ${n}</Title><P><Text>${text}</Text></P></Chapter>`;
+        answerWith(lawWith(["1", "SCHEDULE 1", "Cases", inCase("I", "On otters.") + inCase("X", "On much longer herons, and otters.") + inCase("XI", "On rivers.")]));
+        for (const [query, passage] of [
+          ["Otter Act 2001 schedule 1 case 1", "Schedule 1: Cases (Case I)\nOn otters."],
+          ["Case I of Schedule 1 to the Otter Act 2001", "Schedule 1: Cases (Case I)\nOn otters."],
+          ["Otter Act 2001 schedule 1 case 11", "Schedule 1: Cases (Case XI)\nOn rivers."],
+          ["Otter Act 2001 schedule 1 case XI", "Schedule 1: Cases (Case XI)\nOn rivers."],
+          ["Otter Act 2001 schedule 1 in case I see herons", "Schedule 1: Cases (Case X)\nOn much longer herons, and otters."],
+        ]) {
+          expect((await first(query)).passage, query).toBe(passage);
+        }
+        expect((await first("Otter Act 2001 schedule 1 case 12")).noPassage).toBe("Schedule 1 of this law has no Case 12.");
+      });
+
+      test("words like \"in case one tenant leaves\" ask for no case", async () => {
+        answerWith(housing);
+        for (const query of ["Housing Act 1988 schedule 1 in case one tenant leaves", "Housing Act 1988 schedule 1 case one tenant leaves"]) {
+          expect((await first(query)).passage, query).toMatch(/^Schedule 1/);
+        }
+      });
+
       test("an item that several groups have needs the group", async () => {
         const group = (n: string, text: string) => `<Chapter DocumentURI="@/chapter/${n}"><Number>Group ${n}— ${text}</Number>${paragraph("1", `On ${text}.`, `/chapter/${n}`)}</Chapter>`;
         answerWith(lawWith(["1", "SCHEDULE 1", "Exemptions", group("1", "otters") + group("2", "herons")]));
