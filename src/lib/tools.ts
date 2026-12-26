@@ -322,8 +322,11 @@ const RELATED = new Map(
   }).map(([topic, related]) => [wordsOf(topic).map((w) => w.stem).join(" "), patterns(related)])
 );
 
-/** Words that stories swap freely: an "energy bill" is an "energy price". */
-const SAME_SENSE = ["price cost rate fee fare bill", "wait queue delay backlog"].map((group) => [...stems(group)]);
+/** Words for what something costs. "Rate" and "bill" have other senses too, as in "crime rates" and a bill in Parliament. */
+const PRICE_WORDS = stems("price cost rate fee fare bill");
+
+/** Words that stories swap freely: a "vet fee" is a "vet cost". */
+const SAME_SENSE = ["price cost fee fare", "wait queue delay backlog"].map((group) => [...stems(group)]);
 
 /** What else counts for a word, but only beside something else the question asks about. */
 const LOOSER = new Map<string, string[][]>();
@@ -623,7 +626,8 @@ function storiesOn(query: Word[], stories: Story[]): Story[] {
       const names = topics.filter((c) => c.isName && sharing(c).length > 0);
       const enough = (names.length > 0 ? names : topics).filter((c) => sharing(c).length <= rareLimit(stories));
       // When other stories do have the word beside it, as in "hospital food", this one is not on that.
-      const isUsed = (word: string) => stories.some((s) => mentions(s, [word]));
+      // A price word says nothing here: some story always has one, and "lenders cut deals" is about mortgage rates.
+      const isUsed = (word: string) => !PRICE_WORDS.has(word) && stories.some((s) => mentions(s, [word]));
       const isSubject = (s: Scored, c: Concept) =>
         s.cover.get(c)! === 1 &&
         (c.beside.length === 0 || (!c.beside.some(isUsed) && isOpening(s.story, c)));

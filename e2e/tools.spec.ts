@@ -302,6 +302,41 @@ test.describe("BBC search", () => {
     expect(ids(await search(bbcNewsSearch, "iPlayer"))).toEqual(["iplayer"]);
   });
 
+  test("a price question finds a story that words the price another way, or not at all", async () => {
+    answerWithStories(
+      ["Mortgage lenders cut deals below 3.5%"],
+      ["Interest rate decision due on Thursday", "Food prices and energy costs are being watched."],
+      ["Energy bills to rise in January"],
+      ["Vet fees to be capped"],
+      ["Housing bill returns to the Lords", "Peers want help with rent."],
+      ["Rents climb at slowest pace in four years"]
+    );
+    for (const [query, id] of [
+      ["mortgage rates", "0"],
+      ["mortgage costs", "0"],
+      ["vet fees", "3"],
+      ["vet bills", "3"],
+      ["vet prices", "3"],
+      ["rent prices", "5"],
+    ]) {
+      expect(ids(await search(bbcNewsSearch, query)), query).toEqual([id]);
+    }
+    // The story with both words comes first, and the one on bills is found when there is no such story.
+    expect(ids(await search(bbcNewsSearch, "energy costs"))[0]).toBe("1");
+    answerWithStories(["Energy bills to rise in January"], ["Train fares and other costs frozen"]);
+    expect(ids(await search(bbcNewsSearch, "energy costs"))).toEqual(["0"]);
+  });
+
+  test("a rate is not always a price, and nor is a bill", async () => {
+    answerWithStories(
+      ["Knife crime falls in ten police areas"],
+      ["Crime bill would let police search homes"],
+      ["Interest rates held at 4%"]
+    );
+    // The bill in the second title doesn't count as a rate, which would leave out the first.
+    expect(ids(await search(bbcNewsSearch, "crime rates"))).toEqual(["0", "1"]);
+  });
+
   test("stories that match more of the question come first", async () => {
     answerWithStories(
       ["Prison officer admits smuggling phones"],
