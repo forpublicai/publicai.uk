@@ -40,7 +40,7 @@ The home page and the privacy page name the model from these settings, and never
 
 ### Search first
 
-Normally the model decides what to search for. Some open models often skip the search and answer from memory. In a mode named in `CHAT_SEARCH_FIRST`, the site runs all of that mode's searches itself and gives the model the results, with no tools to call. If the searches find nothing or fail, the visitor is told so and the model isn't asked. The modes are `bbc` (news), `justice` and `planning`.
+Normally the model decides what to search for. Some open models often skip the search and answer from memory. In a mode named in `CHAT_SEARCH_FIRST`, the site runs all of that mode's searches itself and gives the model the results, with no tools to call. If a page gives no text for a reason that helps the visitor, such as a law with no Schedule 99, the model is told the reason. If the searches find nothing or fail, the visitor is told so and the model isn't asked. The modes are `bbc` (news), `justice` and `planning`.
 
 Start with the news mode alone: `CHAT_SEARCH_FIRST=bbc`. In tests with sources handed to it, Apertus 1.5 70B gave wrong time limits in the justice and planning modes when a result was only close to the question. This setting doesn't hide those modes, and a mode it doesn't name still lets the model choose. So don't offer justice or planning to the public with that model until they have been tested again.
 

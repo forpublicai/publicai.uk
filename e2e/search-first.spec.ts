@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { inspect } from "node:util";
 import { expect, test } from "@playwright/test";
 import { POST } from "../src/app/api/chat/route";
@@ -44,7 +46,7 @@ let baseURL: string;
 let received: ModelRequest[] = [];
 let reply: { status?: number; pieces: string[]; breaksOff?: boolean };
 /** What each source answers, by the start of its address. Anything else can't be reached. */
-let sources: Record<string, string> = {};
+let sources: Record<string, string | (() => Response | Promise<Response>)> = {};
 let searched: URL[] = [];
 
 const BBC = "https://feeds.bbci.co.uk/";
@@ -89,8 +91,9 @@ test.beforeEach(() => {
     const url = String(input);
     if (url.startsWith(baseURL)) return realFetch(input, init);
     searched.push(new URL(url));
-    const source = Object.keys(sources).find((address) => url.startsWith(address));
-    return source ? new Response(sources[source]) : new Response("", { status: 503 });
+    const address = Object.keys(sources).find((start) => url.startsWith(start));
+    const source = address === undefined ? () => new Response("", { status: 503 }) : sources[address];
+    return typeof source === "string" ? new Response(source) : source();
   };
 });
 
@@ -249,6 +252,126 @@ test.describe("with results", () => {
     expect(received).toHaveLength(1);
     expect(received[0].messages[1].content).toContain("[2] Pay a judgment (gov.uk)");
     expect(answer).toBe(`An answer.${closing("justice")}`);
+  });
+});
+
+test.describe("a page with no text", () => {
+  const ACT = `${LAW}ukpga/1988/50`;
+  const sample = (name: string) => readFileSync(path.join(__dirname, "fixtures", name), "utf8");
+  const feed = (...laws: [title: string, address: string][]) =>
+    `<feed>${laws.map(([title, address]) => `<entry><title>${title}</title><link href="${address}"/></entry>`).join("")}</feed>`;
+  const HOUSING = feed(["Housing Act 1988", ACT]);
+  const housing = (laws = HOUSING): Record<string, string> => ({
+    [`${ACT}/contents`]: sample("legislation-housing-schedules-contents.xml"),
+    [`${ACT}/schedule/1/data.xml`]: sample("legislation-housing-schedule-1.xml"),
+    [`${LAW}all/data.feed`]: laws,
+    [GOV]: NO_GUIDANCE,
+  });
+  const NOTE = "Note from the search";
+  const noted = (reason: string) => `(${NOTE}, not words from the page: ${reason})`;
+  const prompt = () => received[0].messages[1].content;
+  const SCHEDULE_1 = "What does Schedule 1 to the Housing Act 1988 say?";
+  const SCHEDULE_99 = "What does Schedule 99 to the Housing Act 1988 say?";
+
+  test("the model is told that a schedule doesn't exist, marked as not the law's words", async () => {
+    sources = housing();
+    await ask("justice", SCHEDULE_99);
+    expect(prompt()).toBe(
+      "Search results:\n\n[1] Housing Act 1988 (legislation.gov.uk)\n\n" +
+        `${noted("This law has no Schedule 99.")}\n\nQuestion: ${SCHEDULE_99}`
+    );
+  });
+
+  test("the model is told that a law was named without its year", async () => {
+    sources = housing();
+    await ask("justice", "What does Schedule 1 to the Housing Act say?");
+    expect(prompt()).toContain(
+      noted("The search names a law without its year, and more than one could be meant.")
+    );
+  });
+
+  test("the model is told that a page was too slow", async () => {
+    sources = { [`${ACT}/`]: () => new Promise(() => {}), ...housing() };
+    await ask("justice", SCHEDULE_1);
+    expect(prompt()).toContain(noted("This page took too long to read."));
+  });
+
+  test("the model isn't told how our own search went", async () => {
+    // Another law beside the one named, a page that is on neither site, and words no part of the law has.
+    let question = SCHEDULE_1;
+    const RENT = `${LAW}ukpga/1977/42`;
+    sources = {
+      ...housing(feed(["Housing Act 1988", ACT], ["Rent Act 1977", RENT])),
+      // One sample lists the schedules and the other the sections.
+      [`${ACT}/contents`]: () =>
+        new Response(sample(`legislation-${question === SCHEDULE_1 ? "housing-schedules" : "everyday-housing"}-contents.xml`)),
+      [`${ACT}/section/`]: sample("legislation-everyday-housing-13.xml"),
+      [`${RENT}/contents`]: sample("legislation-everyday-housing-contents.xml"),
+    };
+    sources[GOV] = JSON.stringify({
+      results: [{ title: "Renting", link: "https://example.org/renting", description: "About renting." }],
+    });
+    const questions = [
+      SCHEDULE_1,
+      "What does section 13 of the Housing Act 1988 say?",
+      "Can my landlord put up the rent under the Housing Act 1988?",
+      "What does the Housing Act 1988 say?",
+      "What does the Housing Act 1988 say about submarines?",
+    ];
+    const reasons: string[] = [];
+    for (question of questions) {
+      received = [];
+      const { results } = await ask("justice", question);
+      reasons.push(...results.flatMap((r) => r.result.results.map((page: { noPassage?: string }) => page.noPassage ?? "")));
+      expect(prompt(), question).toContain("Rent Act 1977 (legislation.gov.uk)");
+      expect(prompt(), question).not.toContain(NOTE);
+    }
+    expect(new Set(reasons.filter(Boolean))).toEqual(
+      new Set([
+        "The search asks for a schedule of another law.",
+        "The search asks for a section of another law.",
+        "Another of these laws fits the search better.",
+        "The search gives the name of this law, not what to find in it.",
+        "No part of this page fits the search words.",
+        "This page was not opened.",
+      ])
+    );
+  });
+
+  for (const failing of ["first", "second"]) {
+    test(`when two searches find it and only the ${failing} can't read it, its text is used`, async () => {
+      let isSecond = false;
+      const readable = housing();
+      const page = (address: string) => () =>
+        isSecond === (failing === "second") ? new Response("", { status: 500 }) : new Response(readable[address]);
+      sources = {
+        ...readable,
+        [`${ACT}/contents`]: page(`${ACT}/contents`),
+        [`${ACT}/schedule/1/data.xml`]: page(`${ACT}/schedule/1/data.xml`),
+        // GOV.UK answers once the search of the laws is done.
+        [GOV]: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          isSecond = true;
+          return Response.json({ results: [{ title: "Housing Act 1988", link: ACT, description: "" }] });
+        },
+      };
+      const { results } = await ask("justice", SCHEDULE_1);
+      const pages = results.map((r) => r.result.results[0]);
+      expect(pages.map((p) => p.url)).toEqual([ACT, ACT]);
+      expect(pages.map((p) => p.noPassage)).toEqual(
+        failing === "first" ? ["This page could not be read.", undefined] : [undefined, "This page could not be read."]
+      );
+      expect(prompt()).toContain("Schedule 1: Tenancies Which Cannot be Assured Tenancies");
+      expect(prompt()).not.toContain(NOTE);
+      expect(prompt()).not.toContain("[2]");
+    });
+  }
+
+  test("a reason the model quotes stays hidden, as its other quotes do", async () => {
+    sources = housing();
+    reply.pieces = [`QUOTE: [1] "${noted("This law has no Schedule 99.")}"\nANSWER: That Act has no Schedule 99 [1].`];
+    const { answer } = await ask("justice", SCHEDULE_99);
+    expect(answer).toBe(`That Act has no Schedule 99 [[1]](${ACT}).${closing("justice")}`);
   });
 });
 

@@ -34,6 +34,13 @@ const WHICH_YEAR = { noPassage: "The search names a law without its year, and mo
 const FITS_LESS = { noPassage: "Another of these laws fits the search better." };
 const NOT_OPENED = { noPassage: "This page was not opened." };
 
+/**
+ * Reasons that say only how our own search went. The rest say something a visitor can use: what a law
+ * doesn't have, what to add to the question, or that a page couldn't be read just now.
+ */
+const ONLY_ABOUT_OUR_SEARCH = [NO_MATCH, OTHER_LAW, OTHER_LAWS_SCHEDULE, ONLY_NAMED, FITS_LESS, NOT_OPENED].map((r) => r.noPassage);
+export const isOnlyAboutOurSearch = (noPassage: string) => ONLY_ABOUT_OUR_SEARCH.includes(noPassage);
+
 /** The words of a text that say something about its topic, each in one form for all its endings. */
 export type WordsOf = (text: string) => string[];
 

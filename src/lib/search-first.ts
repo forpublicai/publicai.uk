@@ -1,7 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { inLawWords, isAboutRenting, isAskedFromElsewhere, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
+import { inLawWords, isAboutRenting, isAskedFromElsewhere, isOnlyAboutOurSearch, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
 import { samePlaceIn, withoutPlan } from "./schedules";
 import { isStopWord, topicWords as stemsOf, type LawSearchOptions } from "./tools";
 
@@ -236,6 +236,8 @@ interface Source {
   summary: string;
   /** The part of the page that fits the search, for some GOV.UK pages and laws. */
   passage?: string;
+  /** Why there is no passage */
+  noPassage?: string;
 }
 
 interface SearchAnswer {
@@ -246,6 +248,10 @@ interface SearchAnswer {
 const siteOf = (url: string) => new URL(url).host.replace(/^www\./, "");
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** Why a page has no passage, if that is of use to the visitor. */
+const reasonFor = ({ passage, noPassage }: Source) =>
+  !passage && noPassage && !isOnlyAboutOurSearch(noPassage) ? oneLine(noPassage) : "";
+
 /** Every page the searches found, once each. A page's place in this list is its number. */
 function sourcesFrom(answers: SearchAnswer[]): Source[] {
   const byUrl = new Map<string, Source>();
@@ -253,8 +259,10 @@ function sourcesFrom(answers: SearchAnswer[]): Source[] {
     if (!URL.canParse(source.url)) continue;
     // Two searches can find one page, and only one of them open it.
     const seen = byUrl.get(source.url);
+    const { passage, noPassage } = source;
     if (!seen) byUrl.set(source.url, source);
-    else if (!seen.passage && source.passage) byUrl.set(source.url, { ...seen, passage: source.passage });
+    else if (!seen.passage && passage) byUrl.set(source.url, { ...seen, passage, noPassage: undefined });
+    else if (!seen.passage && !reasonFor(seen)) byUrl.set(source.url, { ...seen, noPassage });
   }
   return [...byUrl.values()];
 }
@@ -301,10 +309,13 @@ ANSWER: The sources I found don't answer that. They give the time limit for retu
 }
 
 function userPrompt(sources: Source[], questions: string[]): string {
-  const results = sources.map(
-    ({ title, url, summary, passage }, i) =>
-      `[${i + 1}] ${oneLine(title)} (${siteOf(url)})\n${oneLine(summary)}${passage ? `\n${passage}` : ""}`
-  );
+  const results = sources.map((source, i) => {
+    const { title, url, summary, passage } = source;
+    const reason = reasonFor(source);
+    // Marked as ours, so that it isn't taken for the page's own words.
+    const below = passage || (reason && `(Note from the search, not words from the page: ${reason})`);
+    return `[${i + 1}] ${oneLine(title)} (${siteOf(url)})\n${oneLine(summary)}${below ? `\n${below}` : ""}`;
+  });
   const earlier = questions.slice(0, -1).map((q) => `Earlier question: ${oneLine(q)}\n`);
   const question = oneLine(questions[questions.length - 1]);
   return `Search results:\n\n${results.join("\n\n")}\n\n${earlier.join("")}Question: ${question}`;
@@ -465,8 +476,8 @@ class VisitorText {
   private readonly hasLabelInSources: boolean;
 
   constructor(private readonly sources: Source[]) {
-    this.hasLabelInSources = sources.some(({ title, summary, passage = "" }) =>
-      /answers?\s*[:：\-–—]/i.test(`${title}\n${summary}\n${passage}`)
+    this.hasLabelInSources = sources.some(({ title, summary, passage = "", noPassage = "" }) =>
+      /answers?\s*[:：\-–—]/i.test(`${title}\n${summary}\n${passage}\n${noPassage}`)
     );
   }
 
