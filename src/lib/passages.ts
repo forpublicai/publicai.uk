@@ -879,6 +879,9 @@ const IN_LAW_WORDS: { said: RegExp; word: string; onlyIf?: (question: string) =>
   { said: /\b(?:get(?:ting)?|got|given)\s+the\s+sack\b|\bsack(?:s|ed|ing)?\b/gi, word: "dismissed" },
   { said: /(?<=\b(?:be|being|been|get|getting|got|was|were|am|i['’]m)\s+(?:\w+ly\s+)?)fired\b|\bfir(?:e[sd]?|ing)(?=\s+(?:me|him|her|them|someone|staff|an?\s+(?:employee|worker))\b)/gi, word: "dismissed" },
   { said: /\bboss(?:es)?\b/gi, word: "employer" },
+  // And not of a car
+  { said: /\bhir(?:e[sd]?|ing)\s+(?=(?:me|us|him|her|them|someone|anyone|people|staff|wom[ae]n|m[ae]n)\b)/gi, word: "employ " },
+  { said: /(?<=\b(?:dogs?|animals?)\s+(?:(?:be|being|been|is|was|to|get|gets)\s+){0,2})put\s+(?:down|to\s+sleep)\b/gi, word: "destruction" },
   {
     said: new RegExp(
       String.raw`\b(?:kick|throw|chuck|turf|boot)(?:s|n|ed|ing)?\s+${WHOM}out\b|\bchang(?:e[sd]?|ing)\s+(?:the|my|our)\s+locks?\b|\block(?:s|ed|ing)?\s+${WHOM}out\b`,
