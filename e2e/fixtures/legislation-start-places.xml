@@ -1,0 +1,358 @@
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22" NumberOfProvisions="455" xsi:schemaLocation="http://www.legislation.gov.uk/namespaces/legislation http://www.legislation.gov.uk/schema/legislation.xsd" SchemaVersion="2.0" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-11-06"><ukm:Metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dct="http://purl.org/dc/terms/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata"><dc:title>Leasehold and Freehold Reform Act 2024</dc:title><ukm:UnappliedEffect AffectedNumber="22" Created="2026-11-02T10:47:26Z" AffectingClass="UnitedKingdomStatutoryInstrument" AffectedExtent="E+W" AffectingURI="http://www.legislation.gov.uk/id/uksi/2026/1128" EffectId="n1" AffectedYear="2024" AffectingProvisions="reg. 3(c)" AffectedClass="UnitedKingdomPublicGeneralAct" URI="http://www.legislation.gov.uk/id/effect/uksi-2026-1128-dmy93r56-31" RequiresApplied="true" AffectedURI="http://www.legislation.gov.uk/id/ukpga/2024/22" AffectedProvisions="s. 57(1)(2)" AffectingNumber="1128" Row="31" AffectingYear="2026" Type="coming into force"><ukm:AffectedTitle>Leasehold and Freehold Reform Act 2024</ukm:AffectedTitle><ukm:AffectedProvisions><ukm:Section Ref="section-57-1" URI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/1">s. 57(1)</ukm:Section><ukm:Section Ref="section-57-2" URI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/2">(2)</ukm:Section></ukm:AffectedProvisions><ukm:AffectingTitle>The Leasehold and Freehold Reform Act 2024 (Commencement No. 4 and Saving Provision) (England) Regulations 2026</ukm:AffectingTitle><ukm:AffectingProvisions><ukm:Section Ref="regulation-3-c" URI="http://www.legislation.gov.uk/id/uksi/2026/1128/regulation/3/c">reg. 3(c)</ukm:Section></ukm:AffectingProvisions><ukm:InForceDates><ukm:InForce Applied="false" Date="2027-04-01" Qualification="Other" OtherQualification="in force in so far as not already in force for E."/></ukm:InForceDates></ukm:UnappliedEffect><ukm:UnappliedEffect AffectingNumber="1128" AffectedProvisions="s. 57(3)" AffectedClass="UnitedKingdomPublicGeneralAct" AffectedExtent="E+W" URI="http://www.legislation.gov.uk/id/effect/uksi-2026-1128-dmy93r56-32" EffectId="n2" AffectingYear="2026" Row="32" AffectedNumber="22" AffectedYear="2024" AffectingURI="http://www.legislation.gov.uk/id/uksi/2026/1128" RequiresApplied="true" AffectingClass="UnitedKingdomStatutoryInstrument" AffectingProvisions="reg. 3(c)" AffectedURI="http://www.legislation.gov.uk/id/ukpga/2024/22" Type="coming into force" Created="2026-11-02T10:47:26Z"><ukm:AffectedTitle>Leasehold and Freehold Reform Act 2024</ukm:AffectedTitle><ukm:AffectedProvisions><ukm:Section Ref="section-57-3" URI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/3">s. 57(3)</ukm:Section></ukm:AffectedProvisions><ukm:AffectingTitle>The Leasehold and Freehold Reform Act 2024 (Commencement No. 4 and Saving Provision) (England) Regulations 2026</ukm:AffectingTitle><ukm:AffectingProvisions><ukm:Section Ref="regulation-3-c" URI="http://www.legislation.gov.uk/id/uksi/2026/1128/regulation/3/c">reg. 3(c)</ukm:Section></ukm:AffectingProvisions><ukm:InForceDates><ukm:InForce Applied="false" Date="2027-04-01" Qualification="for E."/></ukm:InForceDates></ukm:UnappliedEffect></ukm:Metadata><Primary><Body DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/body" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/body" NumberOfProvisions="196" RestrictExtent="E+W+S+N.I." RestrictStartDate="2026-11-06"><Part DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/part/4" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/part/4" NumberOfProvisions="48" id="part-4" RestrictExtent="E+W" RestrictStartDate="2026-11-06"><Number>Part 4</Number><Title>Regulation of leasehold</Title><Pblock DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/part/4/crossheading/service-charges" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/part/4/crossheading/service-charges" NumberOfProvisions="13" id="part-4-crossheading-service-charges" RestrictExtent="E+W" RestrictStartDate="2026-11-06"><Title>Service charges</Title><P1group RestrictExtent="E+W" RestrictStartDate="2026-11-06"><Title>Right to obtain information on request</Title><P1 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57" id="section-57">
+<Pnumber><CommentaryRef Ref="n3"/>57</Pnumber>
+<P1para>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57/1" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/1" id="section-57-1" RestrictStartDate="2026-11-06">
+<Pnumber><CommentaryRef Ref="n4"/>1</Pnumber>
+<P2para>
+<Text>The LTA 1985 is amended as follows.</Text>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57/2" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/2" id="section-57-2" RestrictStartDate="2026-11-06">
+<Pnumber><CommentaryRef Ref="n4"/>2</Pnumber>
+<P2para>
+<Text>After section <InternalLink Ref="p06396">21E</InternalLink> (as inserted by section <InternalLink Ref="section-56" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/56" DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/56">56</InternalLink>) insert—</Text>
+<BlockAmendment Context="main" Format="double" TargetClass="primary" TargetSubClass="unknown">
+<P1group>
+<Title>Right to obtain information on request</Title>
+<P1 id="p06568">
+<Pnumber>21F</Pnumber>
+<P1para>
+<P2 id="p06570">
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>A tenant may require the landlord to provide information specified in regulations made by the appropriate authority.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>The appropriate authority may specify information for the purposes of subsection <InternalLink Ref="p06570">(1)</InternalLink> only if it relates to—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>service charges, or</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>services, repairs, maintenance, improvements, insurance, or management of dwellings.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>The landlord must provide the tenant with any of the information requested that is within the landlord’s possession.</Text>
+</P2para>
+</P2>
+<P2 id="p06591">
+<Pnumber>4</Pnumber>
+<P2para>
+<Text>The landlord must request information from another person if—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>the information has been requested from the landlord under subsection <InternalLink Ref="p06570">(1)</InternalLink>,</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>the landlord does not possess the information when the request is made, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>the landlord believes that the other person possesses the information.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>5</Pnumber>
+<P2para>
+<Text>That person must provide the landlord with any of the information requested that is within that person’s possession.</Text>
+</P2para>
+</P2>
+<P2 id="p06612">
+<Pnumber>6</Pnumber>
+<P2para>
+<Text>A person (“<Term>A</Term>”) must request information from another person (“<Term>B</Term>”) if—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>the information has been requested from A under subsection <InternalLink Ref="p06591">(4)</InternalLink> or this subsection,</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>A does not possess the information when the request is made, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>A believes that B possesses the information.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>7</Pnumber>
+<P2para>
+<Text>B must provide A with any of the information requested that is within B’s possession.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>8</Pnumber>
+<P2para>
+<Text>The appropriate authority may by regulations—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>provide for how a request is to be made under this section;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>provide that a request under this section may not be made until the end of a particular period, or until another condition is met;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>make provision as to the period within which a request under subsection <InternalLink Ref="p06591">(4)</InternalLink> or <InternalLink Ref="p06612">(6)</InternalLink> must be made;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>provide for circumstances in which a duty to comply with a request under this section does not apply.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>9</Pnumber>
+<P2para>
+<Text>Section <InternalLink Ref="p06697">21G</InternalLink> makes further provision about requests under this section.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>10</Pnumber>
+<P2para>
+<Text>For the purposes of this section—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>“<Term>information</Term>” includes a document containing information, and a copy of such a document;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>references to a tenant include the secretary of a recognised tenants’ association representing the tenant, in circumstances where the tenant has consented to the association acting on the tenant’s behalf for the purposes of this section.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>11</Pnumber>
+<P2para>
+<Text>Regulations under this section—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>are to be made by statutory instrument;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>may make provision generally or only in relation to specific cases;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>may make different provision for different purposes;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>may include supplementary, incidental, transitional or saving provision.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>12</Pnumber>
+<P2para>
+<Text>A statutory instrument containing regulations under this section is subject to the negative procedure.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1>
+</P1group>
+<P1group>
+<Title>Requests under section <InternalLink Ref="p06568">21F</InternalLink>: further provision</Title>
+<P1 id="p06697">
+<Pnumber>21G</Pnumber>
+<P1para>
+<P2>
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>Subsections <InternalLink Ref="p06707">(2)</InternalLink> to <InternalLink Ref="p06736">(6)</InternalLink> apply where a person (“<Term>R</Term>”) requests information under section <InternalLink Ref="p06568">21F</InternalLink> from another person (“<Term>P</Term>”).</Text>
+</P2para>
+</P2>
+<P2 id="p06707">
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>R may request that P provide the information to R by allowing R access to premises where R may inspect the information and make and remove a copy of the information.</Text>
+</P2para>
+</P2>
+<P2 id="p06711">
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>P must provide information which P is required to provide under section <InternalLink Ref="p06568">21F</InternalLink>—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>before the end of a specified period beginning with the day the request is made, and</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>if R has made a request under subsection <InternalLink Ref="p06707">(2)</InternalLink>, by allowing R the access requested during a specified period.</Text>
+</P3para>
+</P3>
+</P2para>
+<P2para>
+<Text>“<Term>Specified</Term>” means specified in regulations made by the appropriate authority.</Text>
+</P2para>
+</P2>
+<P2 id="p06727">
+<Pnumber>4</Pnumber>
+<P2para>
+<Text>P may charge R for the costs of doing anything required under section <InternalLink Ref="p06568">21F</InternalLink> or this section.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>5</Pnumber>
+<P2para>
+<Text>But, if P is a landlord, P may not charge the tenant for the costs of allowing the tenant access to premises to inspect information (but may charge for the making of copies).</Text>
+</P2para>
+</P2>
+<P2 id="p06736">
+<Pnumber>6</Pnumber>
+<P2para>
+<Text>The costs referred to in subsection <InternalLink Ref="p06727">(4)</InternalLink> may be relevant costs for the purposes of a variable service charge (whether charged to the tenant making the request under section <InternalLink Ref="p06568">21F</InternalLink><InternalLink Ref="p06570">(1)</InternalLink> or another tenant).</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>7</Pnumber>
+<P2para>
+<Text>Regulations under subsection <InternalLink Ref="p06711">(3)</InternalLink> may provide for circumstances in which a specified period is to be extended.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>8</Pnumber>
+<P2para>
+<Text>The appropriate authority may by regulations make further provision as to how information requested under section <InternalLink Ref="p06568">21F</InternalLink> is to be provided.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>9</Pnumber>
+<P2para>
+<Text>Regulations under this section—</Text>
+<P3>
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>are to be made by statutory instrument;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>may make provision generally or only in relation to specific cases;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>may make different provision for different purposes;</Text>
+</P3para>
+</P3>
+<P3>
+<Pnumber>d</Pnumber>
+<P3para>
+<Text>may include supplementary, incidental, transitional or saving provision.</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+<P2>
+<Pnumber>10</Pnumber>
+<P2para>
+<Text>A statutory instrument containing regulations under this section is subject to the negative procedure.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1>
+</P1group>
+<P1group>
+<Title>Effect of assignment on requests under section <InternalLink Ref="p06568">21F</InternalLink></Title>
+<P1 id="p06778">
+<Pnumber>21H</Pnumber>
+<P1para>
+<P2>
+<Pnumber>1</Pnumber>
+<P2para>
+<Text>The assignment of a tenancy does not affect an obligation arising as a result of a request made under section <InternalLink Ref="p06568">21F</InternalLink> before the assignment.</Text>
+</P2para>
+</P2>
+<P2>
+<Pnumber>2</Pnumber>
+<P2para>
+<Text>But, in the circumstances of such an assignment, a person is not obliged to provide the same information more than once in respect of the same dwelling.</Text>
+</P2para>
+</P2>
+</P1para>
+</P1>
+</P1group>
+</BlockAmendment>
+</P2para>
+</P2>
+<P2 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57/3" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/3" id="section-57-3">
+<Pnumber>3</Pnumber>
+<P2para>
+<Text>Omit the following sections—</Text>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57/3/a" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/3/a" id="section-57-3-a">
+<Pnumber>a</Pnumber>
+<P3para>
+<Text>section 22 (request to inspect supporting accounts);</Text>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57/3/b" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/3/b" id="section-57-3-b">
+<Pnumber>b</Pnumber>
+<P3para>
+<Text>section 23 (request relating to information held by superior landlord);</Text>
+</P3para>
+</P3>
+<P3 DocumentURI="http://www.legislation.gov.uk/ukpga/2024/22/section/57/3/c" IdURI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/3/c" id="section-57-3-c">
+<Pnumber>c</Pnumber>
+<P3para>
+<Text>section 24 (effect of assignment on request).</Text>
+</P3para>
+</P3>
+</P2para>
+</P2>
+</P1para>
+</P1></P1group></Pblock></Part></Body></Primary><Commentaries><Commentary Type="I" id="n3"><Para><Text>S. 57  not in force at Royal Assent, see <CitationSubRef id="n6035cfee24b7c7b" SectionRef="section-124-3" URI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/124/3" Operative="true">s. 124(3)</CitationSubRef></Text></Para></Commentary><Commentary id="n4" Type="I"><Para><Text><CitationSubRef SectionRef="section-57-1" URI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/1" id="cdpz6sbu6-00039">S. 57(1)</CitationSubRef><CitationSubRef SectionRef="section-57-2" URI="http://www.legislation.gov.uk/id/ukpga/2024/22/section/57/2" id="cdpz6sbu6-00040">(2)</CitationSubRef> in force at 6.11.2026 for specified purposes for E. by <Citation URI="http://www.legislation.gov.uk/id/uksi/2026/1128" Class="UnitedKingdomStatutoryInstrument" Year="2026" Number="1128" Title="The Leasehold and Freehold Reform Act 2024 (Commencement No. 4 and Saving Provision) (England) Regulations 2026" id="cdpz6sbu6-00041">S.I. 2026/1128</Citation>, <CitationSubRef SectionRef="regulation-2-d" URI="http://www.legislation.gov.uk/id/uksi/2026/1128/regulation/2/d" CitationRef="cdpz6sbu6-00041" Operative="true" id="cdpz6sbu6-00042">reg. 2(d)</CitationSubRef></Text></Para></Commentary></Commentaries></Legislation>

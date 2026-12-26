@@ -1,0 +1,468 @@
+// Says whether a part of a law is in force, from what legislation.gov.uk gives with its text: a mark on
+// parts with no start date yet, notes on when each part started, and starts that the site has listed but
+// not worked into the text. The text itself reads the same whether or not it is law yet.
+
+const PLACES: Record<string, string> = { E: "England", W: "Wales", S: "Scotland", "N.I.": "Northern Ireland" };
+
+/** One start of a part of a law. */
+interface Start {
+  /** As in "2027-01-01". Empty for one in the past without a date, as at Royal Assent. */
+  date: string;
+  /** Whether it is for some purposes, or for some of the words */
+  isSome: boolean;
+  /** The letters of the places it is for. Empty for all of them. */
+  places: string[];
+}
+
+interface Note {
+  type: string;
+  text: string;
+}
+
+interface Subsection {
+  number: string;
+  /** What was put in with its number */
+  insertions: string[];
+  isEmpty: boolean;
+}
+
+/** Where something is in a section: ["6", "a", "ii"] for (6)(a)(ii), and nothing for all of it */
+type Path = string[];
+
+/** A section, regulation, article or paragraph, or what holds several, as a schedule does */
+interface Part {
+  id: string;
+  number: string;
+  address: string;
+  isMarked: boolean;
+  startDate: string;
+  extent: string[];
+  /** The notes at its number or title, those anywhere in it, and what was put in with its number */
+  ownNotes: string[];
+  notes: string[];
+  insertions: string[];
+  subsections: Subsection[];
+  /** Every subsection, item and part of an item */
+  paths: Path[];
+  above: Part[];
+  isSection: boolean;
+}
+
+const plain = (markup: string) => markup.replace(/<[^<>]*>/g, "").replace(/\s+/g, " ").trim();
+const attribute = (tag: string, name: string) => new RegExp(String.raw`\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+
+// ─── Reading the page ────────────────────────────────────────────────────────
+
+/** An address without what differs between two pages for the same part of a law */
+const samePart = (address: string) =>
+  address.replace(/^https?:/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted))+$/, "");
+
+/** All parts of a law on a page that have an address, without those only quoted because the law puts them in another. */
+function partsIn(xml: string): Part[] {
+  const parts: Part[] = [];
+  const open: { name: string; part?: Part; subsection?: Subsection; start: number }[] = [];
+  // The group around a section has the marks, and the section has the address.
+  let group = "";
+  let quoted = 0;
+  let isTitleOfGroup = false;
+  let groupNotes: string[] = [];
+  for (const { 0: tag, 1: isEnd, 2: name, index } of xml.matchAll(/<(\/?)([\w:]+)\b[^<>]*>/g)) {
+    if (name === "BlockAmendment" && !tag.endsWith("/>")) quoted += isEnd ? -1 : 1;
+    if (quoted > 0 || name === "BlockAmendment") continue;
+    if (isEnd) {
+      const closed = open.pop();
+      // Its number is not always the one in its id, as when two versions of a subsection are shown.
+      const holder = open.at(-1)?.subsection;
+      if (name === "Pnumber" && closed && holder) holder.number = plain(xml.slice(closed.start, index)) || holder.number;
+      if (closed?.subsection) closed.subsection.isEmpty = !/[a-z]/i.test(plain(standing(xml.slice(closed.start, index))));
+      continue;
+    }
+    const part = open.findLast((o) => o.part)?.part;
+    const subsection = open.findLast((o) => o.subsection)?.subsection;
+    const parent = open.at(-1);
+    const note = attribute(tag, name === "CommentaryRef" ? "Ref" : "CommentaryRef");
+    if (note) {
+      const at = open.findLastIndex((o) => /^(Pnumber|Number|Title)$/.test(o.name));
+      const holder = open[at - 1];
+      if (isTitleOfGroup && holder?.name === "P1group") groupNotes.push(note);
+      else {
+        part?.notes.push(note);
+        if (holder?.part || holder?.name === "TitleBlock") part?.ownNotes.push(note);
+        // A note there can also be on what will come in its place.
+        const isPutIn = /^(Addition|Substitution)$/.test(name) && open[at]?.name === "Pnumber";
+        if (isPutIn && holder?.part) part?.insertions.push(note);
+        if (isPutIn && holder?.subsection) subsection?.insertions.push(note);
+      }
+    }
+    if (tag.endsWith("/>")) continue;
+    const opened: (typeof open)[number] = { name, start: index };
+    const id = attribute(tag, "id");
+    const address = attribute(tag, "DocumentURI");
+    if (name === "P1group") {
+      group = tag;
+      groupNotes = [];
+    }
+    if (name === "Title") isTitleOfGroup = parent?.name === "P1group";
+    if (address && /^(P1|Part|Chapter|Pblock|PsubBlock|Schedule)$/.test(name)) {
+      const isSection = name === "P1";
+      const marks = isSection && parent?.name === "P1group" ? `${group} ${tag}` : tag;
+      const extent = attribute(marks, "RestrictExtent");
+      const above = open.flatMap((o) => o.part ?? []);
+      opened.part = {
+        id,
+        number: samePart(address).split("/").at(-1) ?? "",
+        address: samePart(address),
+        isMarked: /\sStatus="Prospective"/.test(marks),
+        startDate: attribute(marks, "RestrictStartDate"),
+        extent: extent ? extent.split("+") : above.findLast((p) => p.extent.length > 0)?.extent ?? [],
+        ownNotes: [],
+        notes: isSection && parent?.name === "P1group" ? [...groupNotes] : [],
+        insertions: [],
+        subsections: [],
+        paths: [],
+        above,
+        isSection,
+      };
+      parts.push(opened.part);
+    } else if (part?.isSection && id.startsWith(`${part.id}-`)) {
+      const path = id.slice(part.id.length + 1).split("-");
+      if (/^P[2-5]$/.test(name)) part.paths.push(path);
+      if (name === "P2") {
+        opened.subsection = { number: path[0], insertions: [], isEmpty: false };
+        part.subsections.push(opened.subsection);
+      }
+    }
+    open.push(opened);
+  }
+  return parts;
+}
+
+/** The words of a text that were not repealed, and no dots in their place. */
+const standing = (xml: string) =>
+  xml.replace(/<Repeal\b[^<>]*\/>/g, "").replace(/<Repeal\b[^<>]*>[\s\S]*?<\/Repeal>|<Pnumber\b[^<>]*>[\s\S]*?<\/Pnumber>/g, "");
+
+function notesIn(page: string): Map<string, Note> {
+  return new Map(
+    [...page.matchAll(/<Commentary\b([^<>]*)>([\s\S]*?)<\/Commentary>/g)].map(([, tag, text]) => [
+      attribute(tag, "id"),
+      { type: attribute(tag, "Type"), text: plain(text) },
+    ])
+  );
+}
+
+// ─── Reading a note ──────────────────────────────────────────────────────────
+
+const DATE = /\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/;
+/** What a note says after its dates: the law that set them */
+const SOURCE = /,?\s*(?:\b(?:by|see)\b|\(with\b)[\s\S]*$/;
+const ALL_THE_REST = /\bnot already\b|\bremaining\b|\ball other\b/;
+const SOME = /\bpurposes?\b|\bso far as\b|\bextent\b|\bexcept\b|\btemp\b|\bareas?\b|\bpart(?:ly|ially)?\b|\bfor the\b/;
+const FOR_PLACES = /\bfor ((?:(?:N\.\s?I|[EWS])\.(?:,?\s(?:and\s)?)?)+)/g;
+
+const placesIn = (text: string) =>
+  [...text.matchAll(FOR_PLACES)].flatMap(([, places]) => places.match(/N\.\s?I\.|[EWS](?=\.)/g) ?? []).map((p) => (p.startsWith("N") ? "N.I." : p));
+
+/**
+ * The starts in words such as "6.1.2026 for specified purposes, 6.4.2026 in so far as not already in
+ * force" or "for certain purposes at Royal Assent and otherwise at 1.10.2010".
+ */
+function startsIn(text: string): Start[] {
+  const pieces = text
+    .replace(/\bnot already in force\b/g, "not already")
+    .split(/[,;]?\s+(?:and\s+)?(?:in force\s+)?(?=otherwise\b)|[,;]\s*(?:and\s+)?(?=\d)|\s+(?=and\s+\d)/);
+  const starts: (Start & { isBare: boolean; isLimitFirst: boolean; joinsNext: boolean })[] = [];
+  for (const [i, piece] of pieces.entries()) {
+    const [found, day, month, year] = DATE.exec(piece) ?? [];
+    if (!found && /\bprosp/.test(piece)) continue;
+    const endOf = /\bend of (\d{4})\b/.exec(piece)?.[1];
+    const date = found ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : endOf ? `${endOf}-12-31` : "";
+    const places = placesIn(piece);
+    const isOther = /^otherwise\b/.test(piece);
+    const last = starts.at(-1);
+    const isBare = !isOther && !ALL_THE_REST.test(piece) && !SOME.test(piece) && places.length === 0;
+    const start = {
+      date,
+      isSome: !isOther && !ALL_THE_REST.test(piece) && SOME.test(piece),
+      places: isOther && places.length === 0 ? (last?.places ?? []) : places,
+      isBare,
+      isLimitFirst: found !== undefined && /\bfor\b|\bso far\b/.test(piece.slice(0, piece.indexOf(found))),
+      joinsNext: pieces[i + 1]?.startsWith("and ") ?? false,
+    };
+    // "For certain purposes at 1.1.2001, 1.2.2001 and 1.3.2001"
+    if (isBare && last?.isLimitFirst) Object.assign(start, { isSome: last.isSome, places: last.places, isLimitFirst: true });
+    starts.push(start);
+  }
+  // "26.7.2002 and 1.1.2003 for specified purposes"
+  for (const [i, start] of [...starts.entries()].reverse()) {
+    const next = starts[i + 1];
+    if (start.isBare && !start.isLimitFirst && start.joinsNext && next) Object.assign(start, { isSome: next.isSome, places: next.places });
+  }
+  return starts.map(({ date, isSome, places }) => ({ date, isSome, places }));
+}
+
+/** The parts of a section that are meant, and those that are not */
+interface Scope {
+  paths: Path[];
+  except: Path[];
+}
+
+const isWithin = (path: Path, whole: Path) => whole.every((name, i) => path[i] === name);
+const EVERYTHING: Scope = { paths: [[]], except: [] };
+
+const ROMAN = /^[ivx]+$/;
+const isNextLetter = (name: string, last: string) => name.length === 1 && name.charCodeAt(0) === last.charCodeAt(0) + 1;
+
+/** The parts named in brackets after the number of their section, as in "(2)-(4), (10)(a)(ii)". */
+function pathsIn(brackets: string, all: Path[]): Path[] {
+  const found: Path[] = [];
+  let last: Path = [];
+  for (const [, isRange, name] of brackets.matchAll(/(-|–|to)?\s*\((\w+)\)/g)) {
+    const top = last.filter((n) => /^\d/.test(n));
+    const item = last[top.length];
+    const isInItem = last.length > top.length + 1;
+    let above: Path;
+    if (/^\d/.test(name)) above = [];
+    else if (item && ROMAN.test(name) && (isInItem || !(isRange || isNextLetter(name, item)))) above = [...top, item];
+    else above = top;
+    const path = [...above, name];
+    // The whole of it was not meant, as more came after.
+    if (above.length > 0 && above.length === last.length && isWithin(above, last)) found.pop();
+    const beside = all.filter((p) => p.length === path.length && isWithin(p, above)).map((p) => p.at(-1)!);
+    const [from, to] = [beside.indexOf(last[above.length]), beside.indexOf(name)];
+    if (isRange && from >= 0 && to > from) found.push(...beside.slice(from + 1, to + 1).map((n) => [...above, n]));
+    else found.push(path);
+    last = path;
+  }
+  return found;
+}
+
+/** The scope of words such as "S. 18(2)-(4), (10)(11)" or "S. 117 (except s. 117(4)(a))", for a section. */
+function scopeIn(text: string, { number, paths }: Part): Scope {
+  const [said, excepted = ""] = text.split(/\bexcept\b/);
+  const ofOwn = (words: string) => {
+    const own = [
+      ...words.matchAll(new RegExp(String.raw`(?<![\w./(])${number}(?![\w./])((?:\s*(?:-|–|,|and|to)?\s*\(\w+\))*)`, "gi")),
+    ].at(-1);
+    return pathsIn(own?.[1] ?? "", paths);
+  };
+  const named = ofOwn(said);
+  return { paths: named.length > 0 ? named : [[]], except: ofOwn(excepted) };
+}
+
+/** What one note, or one listed start, says about some or all of a section */
+interface Fact {
+  scope: Scope;
+  /** None when it says that it isn't in force */
+  starts: Start[];
+}
+
+const KIND = String.raw`(?:ss?|schs?|sch|paras?|pts?|ch|arts?|regs?|rules?|rs?|act)\b`;
+const IN_FORCE = new RegExp(
+  String.raw`([^;]*?)(?:\b(not|wholly|partly)\s+)?\bin force\b([^;]*?)(?=;|\s+and\s+(?:${KIND}[^;]*?)?in force\b|$)`,
+  "gi"
+);
+
+/** The facts in a note such as "S. 5(1)(2) in force at 6.1.2026 for specified purposes by S.I. 2026/3" */
+function factsIn(note: string, part: Part): Fact[] {
+  const facts: Fact[] = [];
+  const text = note.replace(/\bnot already in force\b/g, "not already").replace(/:\s+(?=Act\b)/g, "; ");
+  for (const [, before, how, after] of text.matchAll(IN_FORCE)) {
+    const isSame = !/\d/.test(before) && facts.length > 0;
+    const scope = isSame ? facts.at(-1)!.scope : scopeIn(before, part);
+    const starts = startsIn(after.replace(SOURCE, ""));
+    const isPartly = how?.toLowerCase() === "partly";
+    facts.push({
+      scope,
+      starts: how?.toLowerCase() === "not" ? [] : starts.map((s) => ({ ...s, isSome: s.isSome || isPartly })),
+    });
+  }
+  return facts;
+}
+
+/** The starts in a note on a section put in later, as in "S. 4A inserted (1.5.2026 for specified purposes) by …" */
+function insertedIn({ type, text }: Note, number: string): Start[] {
+  if (type !== "F" || /^words\b/i.test(text)) return [];
+  const dates = /\b(?:inserted|substituted|added)\s*(?:\([EWSNI.,\s]+\)\s*)?\(([^()]*)\)/.exec(text)?.[1];
+  // "Ss. 11A, 11B inserted (31.7.2013 for the insertion of s. 11B, 1.9.2013 in so far as not already in force)"
+  const own = dates?.replace(/[\d. ]+ for the insertion of ([^,;]*)[,;]?/g, (all, sections: string) =>
+    new RegExp(String.raw`\b${number}\b`, "i").test(sections) ? all : ""
+  );
+  return own && DATE.test(own) ? startsIn(own) : [];
+}
+
+// ─── Listed starts ───────────────────────────────────────────────────────────
+
+/** Of what a page lists before the text, the parts on when the law starts. */
+export const START_ELEMENTS = ["ukm:UnappliedEffect", "ukm:ComingIntoForce"];
+export const isAboutStart = (element: string) =>
+  element.startsWith("<ukm:ComingIntoForce") || /^<[^<>]*\sType="coming into force"/.test(element);
+
+/** The starts that the site lists for a section but has not worked into its text and notes yet. */
+function listedFacts(page: string, part: Part): Fact[] {
+  const ids = [part.id, ...part.above.map((p) => p.id)];
+  return [...page.matchAll(/<ukm:UnappliedEffect\b[^<>]*(?<!\/)>[\s\S]*?<\/ukm:UnappliedEffect>/g)].flatMap(([effect]) => {
+    if (!isAboutStart(effect)) return [];
+    const affected = /<ukm:AffectedProvisions>([\s\S]*?)<\/ukm:AffectedProvisions>/.exec(effect)?.[1] ?? "";
+    const refs = [...affected.matchAll(/\sRef="([^"]*)"/g)].map((m) => m[1]);
+    const isInRange = [...affected.matchAll(/\sStart="([a-z-]+)(\d+)"[^<>]*\sEnd="\1(\d+)"/g)].some(
+      ([, kind, from, to]) => part.id === `${kind}${part.number}` && Number(part.number) > Number(from) && Number(part.number) < Number(to)
+    );
+    if (!isInRange && !refs.some((ref) => ids.includes(ref) || ref.startsWith(`${part.id}-`))) return [];
+    const scope = scopeIn(attribute(effect.slice(0, effect.indexOf(">") + 1), "AffectedProvisions"), part);
+    const starts = [...effect.matchAll(/<ukm:InForce\b[^<>]*>/g)].flatMap(([tag]) => {
+      const date = attribute(tag, "Date") && attribute(tag, "Date").split("-").map(Number).reverse().join(".");
+      const limits = `${attribute(tag, "Qualification")} ${attribute(tag, "OtherQualification")}`.replace(/^(?:Other|wholly in force) /, "");
+      return date ? startsIn(`${date} ${limits}`) : [];
+    });
+    return starts.length > 0 ? [{ scope, starts }] : [];
+  });
+}
+
+/** The start dates of a whole set of regulations or an order, which are not given for each part. */
+const lawStarts = (page: string) =>
+  [...(/<ukm:ComingIntoForce>[\s\S]*?<\/ukm:ComingIntoForce>/.exec(page)?.[0] ?? "").matchAll(/<ukm:DateTime\b[^<>]*>/g)]
+    .map(([tag]) => attribute(tag, "Date"))
+    .filter(Boolean)
+    .sort();
+
+// ─── What it comes to ────────────────────────────────────────────────────────
+
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+const inWords = (date: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(date));
+
+const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+const inPlaces = (places: string[]) => (places.length > 0 ? ` in ${list(places.map((p) => PLACES[p] ?? p))}` : "");
+
+const MAX_CHARS = 350;
+const NOT_YET = "not in force yet";
+const NOT_SHOWN = "not shown as in force yet";
+const SOME_ONLY = "in force only in part or for some cases";
+
+type State = "full" | "some" | "none";
+const joined = (states: State[]): State => (new Set(states).size === 1 ? states[0] : "some");
+
+/** What to say of one subsection, or of all of a section. Nothing when it is in force, or the page doesn't say. */
+function stateOf(path: Path, facts: Fact[], part: Part, now: string): string {
+  const below = part.paths.filter((p) => p.length > path.length && isWithin(p, path));
+  const smallest = below.filter((p) => !below.some((other) => other.length > p.length && isWithin(other, p)));
+  const pieces = smallest.length > 0 ? smallest : [path];
+  const covers = ({ scope }: Fact, piece: Path) =>
+    scope.paths.some((p) => isWithin(piece, p)) && !scope.except.some((p) => isWithin(piece, p));
+  /** Says something of a smaller part of the piece than the page shows apart */
+  const isInside = ({ scope }: Fact, piece: Path) => scope.paths.some((p) => p.length > piece.length && isWithin(p, piece));
+
+  const about = facts.filter((f) => pieces.some((piece) => covers(f, piece) || isInside(f, piece)));
+  const starts = about.flatMap((f) => f.starts);
+  const begun = starts.filter((s) => s.date <= now);
+  const later = starts.filter((s) => s.date > now).sort((a, b) => (a.date < b.date ? -1 : 1));
+  // Without a word that it hasn't started, a page that is silent says nothing either way.
+  const isSaidNot = (piece: Path) =>
+    part.isMarked || facts.some((f) => covers(f, piece) && (f.starts.length === 0 || f.starts.every((s) => s.date > now)));
+  const at = (piece: Path, place: string): State => {
+    const isHere = (s: Start) => s.date <= now && (s.places.length === 0 || !place || s.places.includes(place));
+    const whole = about.filter((f) => covers(f, piece)).flatMap((f) => f.starts).filter(isHere);
+    if (whole.some((s) => !s.isSome && (s.places.length === 0 || place))) return "full";
+    const isBegun = whole.length > 0 || about.some((f) => isInside(f, piece) && f.starts.some(isHere));
+    return isBegun ? "some" : isSaidNot(piece) || starts.length > 0 ? "none" : "full";
+  };
+  const places = part.extent.length > 0 && starts.some((s) => s.places.length > 0) ? part.extent : [""];
+  const states = places.map((place) => joined(pieces.map((piece) => at(piece, place))));
+  const [full, some, none] = (["full", "some", "none"] as const).map((state) => places.filter((_, i) => states[i] === state));
+
+  if (part.isMarked && begun.length > 0) {
+    const date = begun.map((s) => s.date).sort().at(-1);
+    return `marked as not in force yet, but with a start date that has passed${date ? ` (${inWords(date)})` : ""}, so it may be in force`;
+  }
+  if (full.length === places.length) return "";
+  const next = later[0];
+  const when = next ? `${next.isSome ? " for some cases or in part" : ""}${inPlaces(next.places)} on ${inWords(next.date)}` : "";
+  if (none.length === places.length) {
+    return next ? `${NOT_YET}, due to start${when}` : `${part.isMarked ? NOT_YET : NOT_SHOWN}, with no start date given`;
+  }
+  const rest = next ? `, with more due to start${when}` : "";
+  if (some.length === places.length) {
+    const only = begun.every((s) => s.places.length > 0) ? places.filter((p) => begun.some((s) => s.places.includes(p))) : [];
+    return SOME_ONLY + inPlaces(only) + rest;
+  }
+  return (
+    [
+      full.length > 0 && `in force${inPlaces(full)}`,
+      some.length > 0 && `${SOME_ONLY}${inPlaces(some)}`,
+      none.length > 0 && `not shown as in force${inPlaces(none)}`,
+    ].filter(Boolean).join(", ") + rest
+  );
+}
+
+/** What to say of each subsection of a section, or of the section as a whole */
+function statesOf(part: Part, page: string, notes: Map<string, Note>, now: string): { label: string; state: string }[] {
+  const read = (ids: string[]) => [...new Set(ids)].flatMap((id) => notes.get(id) ?? []);
+  const lastDate = (starts: Start[]) => starts.map((s) => s.date).sort().at(-1) ?? "";
+  /** For words put in for some purposes, nothing says that the rest has started, so that is said first. */
+  const inserted = (ids: string[]): Fact[] => {
+    const found = read(ids).map((note) => insertedIn(note, part.number)).filter((starts) => starts.length > 0);
+    const last = found.sort((a, b) => (lastDate(a) < lastDate(b) ? -1 : 1)).at(-1);
+    return last ? [{ scope: EVERYTHING, starts: [] }, { scope: EVERYTHING, starts: last }] : [];
+  };
+  const noted = (ids: string[]) => read(ids).filter((n) => n.type === "I").flatMap((n) => factsIn(n.text, part));
+
+  const facts = [inserted(part.insertions), noted(part.notes), noted(part.above.flatMap((p) => p.ownNotes))].find((f) => f.length > 0) ?? [];
+  const listed = listedFacts(page, part);
+  if (part.startDate > now) listed.push({ scope: EVERYTHING, starts: [{ date: part.startDate, isSome: false, places: [] }] });
+
+  const subsections = part.subsections.filter((s) => !s.isEmpty);
+  if (subsections.length === 0) return [{ label: "", state: stateOf([], [...facts, ...listed], part, now) }];
+  return subsections.map(({ number, insertions }) => {
+    const own = inserted(insertions.filter((id) => !part.insertions.includes(id)));
+    return { label: `(${number})`, state: stateOf([number], [...(own.length > 0 ? own : facts), ...listed], part, now) };
+  });
+}
+
+/** The same thing said of several parts in a row is said once: "(1) to (4): not in force yet". */
+function together(states: { label: string; state: string }[]): string {
+  const runs: { labels: string[]; state: string }[] = [];
+  for (const { label, state } of states) {
+    const last = runs.at(-1);
+    if (last?.state === state) last.labels.push(label);
+    else runs.push({ labels: [label], state });
+  }
+  const said = [...new Set(runs.map((r) => r.state).filter(Boolean))];
+  const span = (labels: string[]) => (labels.length < 3 ? labels : [`${labels[0]} to ${labels.at(-1)}`]);
+  return said.map((state) => `${list(runs.filter((r) => r.state === state).flatMap((r) => span(r.labels)))} ${state}`).join("; ");
+}
+
+const sentence = (text: string) =>
+  `${text[0].toUpperCase()}${text.slice(1)}${text.includes(SOME_ONLY) ? ". This page doesn't say which" : ""}: `;
+
+/**
+ * A line for before the title of a part of a law that is not, or not wholly, in force. Empty when it is
+ * in force, and when the page doesn't tell. `address` says which part, as the first section is meant without.
+ */
+export function startMark(page: string, address = ""): string {
+  const now = today();
+  const text = page.replace(/<(Commentaries|Versions|Resources|ukm:Starts)\b[\s\S]*$/, "");
+  const parts = partsIn(text);
+  const part = parts.find((p) => p.address === samePart(address)) ?? parts.find((p) => p.isSection);
+  if (!part) return "";
+  const notes = notesIn(page);
+  const sections = part.isSection ? [part] : parts.filter((p) => p.isSection && p.above.includes(part));
+  const states = part.isSection
+    ? statesOf(part, page, notes, now)
+    : sections.map((p) => {
+        const own = statesOf(p, page, notes, now);
+        const isOne = own.every((s) => s.state === own[0].state);
+        return { label: `paragraph ${p.number}`, state: isOne ? own[0].state : "not all in force yet" };
+      });
+
+  if (states.every((s) => !s.state)) {
+    const dates = lawStarts(page);
+    const later = dates.filter((date) => date > now);
+    if (later.length === 0) return "";
+    if (later.length === dates.length) return sentence(`${NOT_YET}, due to start on ${inWords(later[0])}${later.length > 1 ? ", with some of this law later still" : ""}`);
+    return sentence(`some of this law is only due to start on ${inWords(later[0])}, and this page doesn't say which parts`);
+  }
+  if (states.every((s) => s.state === states[0].state)) return sentence(states[0].state);
+  const all = `not all in force: ${together(states)}`;
+  // A passage has little room, and this is not what was asked.
+  return sentence(all.length > MAX_CHARS ? "not all in force, and its parts have different start dates" : all);
+}
