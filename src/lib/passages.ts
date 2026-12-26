@@ -603,9 +603,15 @@ const LOOSE_YEAR = new RegExp(
 /** "A1P1", or "article 1 P1", as lawyers write article 1 of the First Protocol */
 const SHORT_PROTOCOL = /\ba(?:rt(?:icle)?\.?\s*)?(\d{1,2})[\s,-]*p(\d{1,2})\b/gi;
 
+/** The main planning Act, as planners write it. Alone, "the TCPA" can also be an association. */
+const SHORT_PLANNING_ACT = new RegExp(
+  String.raw`\bTCPA(?=\s+1990\b|[\s,(]+${NUMBERED.source})|(?<=${NUMBERED.source}[\s,(]+(?:(?:of|in|under|from)\s+)?(?:the\s+)?)TCPA\b(?!\s+\d)`,
+  "gi"
+);
+
 /** The search with the names of laws written as the laws themselves write them. */
 const tidyNames = (query: string) =>
-  yearBesideName(query).replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").trim();
+  yearBesideName(query.replace(SHORT_PLANNING_ACT, "Town and Country Planning Act")).replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").trim();
 
 const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
@@ -755,11 +761,14 @@ export const withoutPlaces = (text: string) =>
 //    landlords use to end a tenancy.
 // 4. Those two sections with no law, in a question about renting, are of the same Act.
 // 5. A section in WELL_KNOWN, asked for with the law's name, is of the Act given there.
+// 6. In the planning mode, a section in PLANNING_SECTIONS with no law is of the Act of 1990.
 
 /** The Act that sections 8 and 21 are known from */
 const RENTING_ACT = "Housing Act 1988";
 /** It ends section 21 of the Act above, so a question about both is hardly ever about its own section 21. */
 const CHANGES_RENTING = "Renters' Rights Act 2025";
+/** The Act that holds most planning law for England and Wales. Scotland and Northern Ireland have their own. */
+const PLANNING_ACT = "Town and Country Planning Act 1990";
 
 /** A name without its year, the same whatever its capitals and apostrophes */
 const bareName = (name: string) => letters(name.replace(/['’]/g, "")).trim();
@@ -777,6 +786,7 @@ const YEARS = new Map(
     "Equality Act 2010",
     "Freedom of Information Act 2000",
     "Human Rights Act 1998",
+    PLANNING_ACT,
     "Protection from Eviction Act 1977",
     CHANGES_RENTING,
     "Tenant Fees Act 2019",
@@ -851,7 +861,7 @@ const WELL_KNOWN: WellKnown[] = [
   },
 ];
 
-const withoutYear = (law: string) => law.replace(/ \d{4}$/, "");
+export const withoutYear = (law: string) => law.replace(/ \d{4}$/, "");
 /** The entry for a law named without its year, if it is one of those names. */
 const wellKnownFor = (name: string) => WELL_KNOWN.find(({ law }) => isLaw(name, withoutYear(law)));
 
@@ -887,12 +897,20 @@ const yearBesideName = (text: string) =>
 
 const ENGLAND_OR_WALES = /\b(?:england|english|wales|welsh)\b/i;
 
+const isLastPlaceIn = (questions: string[], place: RegExp): boolean => {
+  const last = questions.findLast((question) => place.test(question) || ENGLAND_OR_WALES.test(question));
+  return last !== undefined && place.test(last);
+};
+
 /** Whether the place last spoken of in these questions is one where a name in WELL_KNOWN means another law. */
 export function isAskedFromElsewhere(questions: string[], name: string): boolean {
   const known = wellKnownFor(name);
-  const last = questions.findLast((question) => known?.elsewhere.test(question) || ENGLAND_OR_WALES.test(question));
-  return last !== undefined && known !== undefined && known.elsewhere.test(last);
+  return known !== undefined && isLastPlaceIn(questions, known.elsewhere);
 }
+
+/** Whether a law is the planning Act of 1990, and these questions are about a place it doesn't cover. */
+export const isPlanningElsewhere = (law: string, questions: string[]) =>
+  isPlanningAct(law) && isLastPlaceIn(questions, SCOTLAND_OR_NI);
 
 const NEW_ACT = /\b(?:new|newer|newest|latest|recent|old|older|other|previous|former) (?:act|law|legislation|one|version)\b/i;
 
@@ -947,7 +965,8 @@ function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Se
       done += `${before}${nameAfter} ${yearFirst}`;
       continue;
     }
-    const law = EARLIER_ONE.test(before.trim()) ? undefined : YEARS.get(bareName(nameAfter ?? name));
+    const only = EARLIER_ONE.test(before.trim()) ? undefined : YEARS.get(bareName(nameAfter ?? name));
+    const law = only === PLANNING_ACT && SCOTLAND_OR_NI.test(text) ? undefined : only;
     if (law) assumed.add(law);
     // With capitals, it can be told from the verb.
     const isBesideName =
@@ -1072,6 +1091,47 @@ const EVICTING = /\b(evict\w*|repossess\w*)\b/i;
 /** "Can my landlord use section 21?" */
 const USED = /\b(?:us(?:e[ds]?|ing)|serv(?:e[ds]?|ing)|issu(?:e[ds]?|ing)|rel(?:y|ies|ied|ying) on)(?: me| us)?(?: an?)? $/i;
 
+/**
+ * Sections of the planning Act that people know by number, and what each is called for. Others that
+ * planners know are of other Acts: a section 38 or 278 agreement is under the Highways Act 1980.
+ */
+const PLANNING_SECTIONS = new Map([
+  ["73", /^ (?:planning )?(?:applications?|permissions?|consents?|approvals?)\b/i],
+  ["78", /^ (?:planning )?appeals?\b/i],
+  ["106", /^ (?:(?:planning|legal|affordable) )?(?:agreements?|obligations?|contributions?|payments?|money|funds?|funding|deals?|homes?|housing)\b/i],
+  ["171B", /^ (?:time limits?|immunity)\b/i],
+  ["191", /^ (?:lawful (?:development|use) )?certificates?\b/i],
+  ["192", /^ (?:lawful (?:development|use) )?certificates?\b/i],
+  ["215", /^ (?:(?:untidy|enforcement) )?(?:land |site )?notices?\b/i],
+]);
+/** What a section of some other law can be called for, as in "section 78 notice" for a dangerous building */
+const ANY_THING = /^,? (?:of|agreements?|appeals?|applications?|certificates?|charges?|claims?|consents?|inquir(?:y|ies)|interviews?|licen[cs]es?|notices?|offences?|orders?|warrants?)\b/i;
+/** Another law, named too loosely to be read as one: "under the highways act" */
+const UNDER_ANOTHER = /^(?: [\p{L}-]+){1,2},? (?:under|of|in|from) (?:the )?(?:[\p{L}-]+ ){1,6}(?:act|order|regulations|rules)\b/iu;
+/** What a section with no law could be about, when the planning Act isn't meant */
+const NOT_PLANNING = /\b(?:act|order|regulations|rules|bill|code|highways?|building control|dangerous|homeless\w*|police|pace)\b/i;
+
+/** The section that rule 6 ties to the planning Act, if the question has one. */
+function planningSection(text: string, sections: string[], laws: string[]): { section: string; byNumber: "certain" | "likely" } | undefined {
+  if (SCOTLAND_OR_NI.test(text)) return undefined;
+  for (const [i, section] of sections.entries()) {
+    const [, kind = "", number = ""] = NUMBERED.exec(section) ?? [];
+    const thing = /^s/i.test(kind) ? PLANNING_SECTIONS.get(number.toUpperCase()) : undefined;
+    if (!thing) continue;
+    const at = text.indexOf(String.fromCharCode(FIRST_SECTION + i));
+    const after = text.slice(at + 1);
+    if (thing.test(after)) {
+      const [, under] = new RegExp(`^(?: [\\p{L}-]+){1,3},? (?:under|of|in|from) (?:the )?${LAW}`, "iu").exec(after) ?? [];
+      const isOfOther = under ? !isLaw(laws[under.charCodeAt(0) - FIRST_LAW], PLANNING_ACT) : UNDER_ANOTHER.test(after);
+      if (!isOfOther) return { section, byNumber: "certain" };
+    } else if (laws.length > 0) {
+      if (laws.every((law) => isLaw(law, PLANNING_ACT))) return { section, byNumber: "certain" };
+    } else if (!ANY_THING.test(after) && !NOT_PLANNING.test(text) && !IN_A_CONTRACT.test(text.slice(0, at)) && !OTHER_THING.test(after)) {
+      return { section, byNumber: "likely" };
+    }
+  }
+}
+
 /** The section 8 or 21 that rule 4 ties to its Act, if the question has one. */
 function sectionByNumber(
   text: string,
@@ -1164,9 +1224,10 @@ function meansOtherAct(text: string, laws: string[], name: string, known: WellKn
 
 /**
  * The law a question names, and the section of it. A search can only be for one, so the first that go
- * together. `isRentingTalk` says that the questions before it were about renting.
+ * together. `isRentingTalk` says that the questions before it were about renting, and `isPlanning`
+ * that it was asked in the planning mode.
  */
-export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk = false): LawReference {
+export function lawReference(question: string, wordsOf: WordsOf, { isRentingTalk = false, isPlanning = false } = {}): LawReference {
   const sections: string[] = [];
   const laws: string[] = [];
   const { text: named, assumed } = withYears(question.replace(/[\ue000-\uf3ff]/g, " "), wordsOf);
@@ -1251,6 +1312,11 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     return { ...found, ...(isArticle(section) && where), law, section, isYearAssumed: assumed.has(law) };
   }
 
+  const ofPlanning = isPlanning ? planningSection(text, sections, laws) : undefined;
+  if (ofPlanning) {
+    const [lawBeside = ""] = laws.filter((law) => !isLaw(law, PLANNING_ACT)).concat(laws);
+    return { ...found, ...ofPlanning, law: PLANNING_ACT, isYearAssumed: false, lawBeside };
+  }
   const byNumber = sectionByNumber(text, sections, laws, isRentingTalk);
   if (byNumber) {
     const [named = ""] = laws.filter((law) => !isLaw(law, RENTING_ACT) && law !== "Housing Act").concat(laws);
@@ -1283,12 +1349,27 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
 export function withLawYear(query: string, wordsOf: WordsOf, isSettled = false): string {
   if (LAW_NAME.test(tidyNames(query))) return query;
   const { law, section, otherSection, byNumber, place, rest } = lawReference(query, wordsOf);
-  if (byNumber || !LAW_NAME.test(law) || (isSettled && sharedName(law))) return query;
+  if (byNumber || !LAW_NAME.test(law) || (isSettled && (sharedName(law) || isLaw(law, PLANNING_ACT)))) return query;
   // A place of another law, left beside the article, would look like its own.
   const isOfArticle = isArticle(section || otherSection);
   const words = isOfArticle ? withoutPlaces(rest) : rest;
   return [law, section, isOfArticle && place, ...words.split(" ").filter((word) => wordsOf(word).length > 0)].filter(Boolean).join(" ");
 }
+
+/**
+ * A search made in the planning mode, with the planning Act's name when it is for one of the sections
+ * known by number. Null when it is for a section of a law it doesn't name: many laws have a section
+ * 106, and each is about something else.
+ */
+export function withPlanningAct(query: string, wordsOf: WordsOf): string | null {
+  const { law, section, byNumber, rest } = lawReference(query, wordsOf, { isPlanning: true });
+  if (!law) return section ? null : query;
+  if (!byNumber || !isLaw(law, PLANNING_ACT) || LAW_NAME.test(tidyNames(query))) return query;
+  return [law, section, ...rest.split(" ").filter((word) => wordsOf(word).length > 0)].join(" ");
+}
+
+/** Whether a law is the one the planning mode's sections known by number are in. */
+export const isPlanningAct = (law: string) => isLaw(law, PLANNING_ACT);
 
 /** Whether a law named without its year, such as "the Housing Act", can be this one. */
 export const isShortFor = (name: string, law: string) =>
@@ -1383,6 +1464,8 @@ interface Term {
   names: { words: string[]; value: number }[];
   /** Whether it says who is asking, or that they ask, and not what about. It then only decides between equals. */
   isWeak: boolean;
+  /** Whether it asks how long something takes or lasts */
+  isTime?: boolean;
   /** The word as it was asked, without a plural "s". Two words can have one stem, as "parking" and "parks" do. */
   said?: string;
 }
@@ -1409,7 +1492,9 @@ function termsIn(search: string, title: string[], wordsOf: WordsOf): Term[] {
   const name = lawNameIn(spaced, wordsOf);
   let text = inLawWords(name ? spaced.replace(name, " ") : spaced);
   for (const { said, names, onlyIf } of CALLED) if (!onlyIf || onlyIf(spaced)) text = take(text, said, names);
-  text = take(text, HOW_LONG, ["period | limits | time"], true);
+  const withoutTime = take(text, HOW_LONG, ["period | limits | time"], true);
+  if (withoutTime !== text) terms.at(-1)!.isTime = true;
+  text = withoutTime;
 
   const left = wordsOf(text);
   const beyondTitle = left.filter((w) => !title.includes(w) || weak.includes(w));
@@ -1445,11 +1530,15 @@ function provisionsAbout(
   // The first words of a paragraph in a schedule say little about it.
   const titled = provisions.filter((p) => !(p.isInSchedule && p.isTitleMadeUp));
   const strong = terms.filter((t) => !t.isWeak);
+  const time = terms.find((t) => t.isTime)?.names.flatMap((name) => name.words) ?? [];
   const read = titled.map((provision) => {
     const headings = provision.headings.map((h) => ({ ...h, words: new Set(wordsOf(h.title)) }));
-    const isEmpty = TITLE_OF_NOTHING.test(provision.title);
+    const own = wordsOf(provision.title);
+    // "Time limits", when that is asked, are those of what the heading above names.
+    const isOnlyTime = isOnlyOf(own, time);
+    const isEmpty = isOnlyTime || TITLE_OF_NOTHING.test(provision.title);
     const above = headings.findLast((h) => !TITLE_OF_NOTHING.test(h.title));
-    const title = isEmpty && above ? above.words : new Set(wordsOf(provision.title));
+    const title = isEmpty && above ? new Set([...above.words, ...(isOnlyTime ? own : [])]) : new Set(own);
     const inTitle = terms.map((t) => nameValue(t, title));
     // The heading right above says more than that of a whole part, such as "goods, digital content and services".
     const inHeadings = terms.map((t) =>

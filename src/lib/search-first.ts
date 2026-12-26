@@ -1,7 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { inLawWords, isAboutRenting, isAskedFromElsewhere, isOnlyAboutOurSearch, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, type LawReference } from "./passages";
+import { inLawWords, isAboutRenting, isAskedFromElsewhere, isOnlyAboutOurSearch, isPlanningAct, isPlanningElsewhere, isRentersRightsAct, isShortFor, lawKnownFor, lawOfWellKnown, lawReference, sharedName, turnsToOtherAct, withActOfYear, withoutPlaces, withoutYear, type LawReference } from "./passages";
 import { samePlaceIn, withoutPlan } from "./schedules";
 import { isStopWord, topicWords as stemsOf, type LawSearchOptions } from "./tools";
 
@@ -73,8 +73,8 @@ const TURNS_TO = /^\s*((and|but|or|so|then|also)\s+)?(what|how) about (?!(in|if|
 /** "A section 106 agreement" is a thing with a name of its own, whatever law came before. */
 const IS_A_KIND = /\ban?\s+(section|s\.?|article|regulation|rule|schedule)\s*\d/i;
 
-const lawIn = (question: string, isRentingTalk = false) =>
-  lawReference(question, (word) => (isStopWord(word) ? [] : [word]), isRentingTalk);
+const lawIn = (question: string, said: { isRentingTalk?: boolean; isPlanning?: boolean } = {}) =>
+  lawReference(question, (word) => (isStopWord(word) ? [] : [word]), said);
 
 interface Asked {
   /**
@@ -90,14 +90,16 @@ interface Asked {
   guidanceLaw: string;
   /** A section of some other law, named beside that one. It would find the wrong section of this one. */
   otherSection: string;
+  /** Whether a question names the law, or asks for a section that the planning mode knows by its number */
+  isLawAskedFor: boolean;
 }
 
-function whatIsAsked(messages: readonly ChatMessage[]): Asked {
+function whatIsAsked(messages: readonly ChatMessage[], isPlanning: boolean): Asked {
   const all = messages.filter((m) => m.role === "user").map((m) => m.content);
   const last = all.length - 1;
   let topic = 0;
   let lawAt = 0;
-  const none = { law: "", section: "", place: "", otherSection: "", isByNumber: false, lawBeside: "", nameOnly: "", isOtherAct: false };
+  const none = { law: "", section: "", place: "", otherSection: "", isByNumber: false, lawBeside: "", nameOnly: "", isOtherAct: false, isYearAssumed: false };
   let current = none;
   /** The last year given for each name that several Acts share. It comes before the Act best known for a section. */
   const yearGiven = new Map<string, string>();
@@ -106,7 +108,7 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
     // "And section 1 of the 2025 Act?"
     const question = withActOfYear(asked, current.law);
     const isRentingTalk = current.isByNumber || all.slice(topic, i).some(isAboutRenting);
-    let own: LawReference = lawIn(question, isRentingTalk);
+    let own: LawReference = lawIn(question, { isRentingTalk, isPlanning });
     // After "What does the Equality Act 2010 say?", section 21 is most likely in that Act. The Renters'
     // Rights Act is the exception, as it is known for ending another Act's section 21.
     const isOfEarlierLaw = current.law && !current.isByNumber && (current.section || !isRentersRightsAct(current.law));
@@ -126,7 +128,7 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
       const { law, section, place, otherSection, lawBeside } = own;
       const nameOnly = own.dated.includes(law) ? "" : (sharedName(law) ?? "");
       const isByNumber = own.byNumber !== undefined;
-      current = { law, section, place, otherSection, isByNumber, lawBeside, nameOnly, isOtherAct: own.isOtherAct };
+      current = { law, section, place, otherSection, isByNumber, lawBeside, nameOnly, isOtherAct: own.isOtherAct, isYearAssumed: own.isYearAssumed };
     } else if (current.law) {
       if (current.nameOnly && turnsToOtherAct(question, current.nameOnly)) {
         current = { ...current, law: current.nameOnly, isOtherAct: true };
@@ -166,9 +168,13 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
       const isKnown = known !== undefined && (given !== undefined || !isAskedFromElsewhere(all.slice(0, i + 1), nameOnly));
       current = { ...current, law: isKnown ? (given ?? known) : nameOnly };
     }
+    // The planning Act of 1990 isn't the one of someone in Scotland, unless they gave its year.
+    if ((current.isByNumber || current.isYearAssumed) && isPlanningElsewhere(current.law, all.slice(0, i + 1))) {
+      current = { ...current, law: current.isByNumber ? "" : withoutYear(current.law), isYearAssumed: false };
+    }
   });
 
-  const { law, otherSection, isByNumber, lawBeside } = current;
+  const { law, otherSection, isByNumber, lawBeside, isYearAssumed } = current;
   // Where an article is counts as part of its number.
   const isArticle = /^a/i.test(current.section);
   const section = [current.section, isArticle && current.place].filter(Boolean).join(" ");
@@ -176,8 +182,10 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
     questions: all.filter((_, i) => i === topic || (i > topic && (i >= last - 1 || (current.law && i === lawAt)))),
     law: [law, section].filter(Boolean).join(" "),
     isArticle,
-    guidanceLaw: [isByNumber ? lawBeside : law, section].filter(Boolean).join(" "),
+    // GOV.UK's planning pages rarely give the year of the Act.
+    guidanceLaw: [isByNumber ? lawBeside : isYearAssumed && isPlanningAct(law) ? withoutYear(law) : law, section].filter(Boolean).join(" "),
     otherSection,
+    isLawAskedFor: law !== "" && (!isByNumber || isPlanningAct(law)),
   };
 }
 
@@ -619,9 +627,14 @@ async function* answerParts(
   mode: Mode,
   messages: readonly ChatMessage[]
 ): AsyncGenerator<string> {
-  const asked = whatIsAsked(messages);
+  const isPlanning = mode.id === "planning";
+  const asked = whatIsAsked(messages, isPlanning);
   const { questions } = asked;
-  const searches = Object.entries(mode.tools as Record<string, Search>).map(([toolName, tool]) => ({
+  // Most planning questions are for the guidance, and a law found by its words alone would be a poor source.
+  const tools = Object.entries(mode.tools as Record<string, Search>).filter(
+    ([toolName]) => !isPlanning || toolName !== "legislation_search" || asked.isLawAskedFor
+  );
+  const searches = tools.map(([toolName, tool]) => ({
     tool,
     call: {
       toolCallId: `search_${crypto.randomUUID()}`,
