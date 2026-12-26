@@ -991,9 +991,17 @@ const TITLE_OF_NOTHING = /^(?:the right|general|introduct(?:ion|ory))\.?$/i;
  * The provisions that may be about what is asked, best first. The headings they are under count too:
  * the section on asking for flexible working has those words only in the heading of its part.
  *
- * One whose titles have only half of what is asked, or less, is left out, unless its title is nothing else or has a word that is rare in the others.
+ * One whose titles have only half of what is asked, or less, is left out if the law was not named, as
+ * "phone" alone would let in the Education Act. In a named law it is left out unless its title is
+ * nothing else, or has a word that is rare in the others.
  */
-function provisionsAbout(provisions: Provision[], terms: Term[], lawTitle: Set<string>, wordsOf: WordsOf): Provision[] {
+function provisionsAbout(
+  provisions: Provision[],
+  terms: Term[],
+  lawTitle: Set<string>,
+  isNamed: boolean,
+  wordsOf: WordsOf
+): Provision[] {
   // The first words of a paragraph in a schedule say little about it.
   const titled = provisions.filter((p) => !(p.isInSchedule && p.isTitleMadeUp));
   const strong = terms.filter((t) => !t.isWeak);
@@ -1044,7 +1052,7 @@ function provisionsAbout(provisions: Provision[], terms: Term[], lawTitle: Set<s
     const found = count((i) => inTitle[i]);
     if (!isTopic && (found === 0 || (found < needed && covered < 1))) return [];
     if (covered <= 0.5) {
-      if (countIn(inTitle) < most) return [];
+      if (!isNamed || countIn(inTitle) < most) return [];
       const isAlone = most > 1 && haveMost === 1;
       if (!isAlone && !isAllOfTitle && !isRare(provision.title, inTitle)) return [];
     }
@@ -1194,7 +1202,7 @@ async function lawPassage(
   const law = page.replace(/[?#].*$/, "").replace(/(\/(\d{4}-\d\d-\d\d|enacted|made|created|adopted|english|welsh))+$/, "");
   const entries = contentsEntries(await readPage(`${law}/contents/data.xml`, signal));
   const provisions = provisionsIn(entries);
-  if (!number) return passageAbout(provisions, query, terms, new Set(inTitle), wordsOf, signal);
+  if (!number) return passageAbout(provisions, query, terms, new Set(inTitle), isNamed, wordsOf, signal);
 
   const schedule = scheduleNamed(query);
   const inBody =
@@ -1256,11 +1264,12 @@ async function passageAbout(
   query: string,
   terms: Term[],
   lawTitle: Set<string>,
+  isNamed: boolean,
   wordsOf: WordsOf,
   signal: AbortSignal
 ): Promise<Passage> {
   const asksNameOrStart = ASKS_NAME_OR_START.test(query);
-  const about = provisionsAbout(asksNameOrStart ? provisions : provisions.filter((p) => !givesNameOrStart(p.title)), terms, lawTitle, wordsOf);
+  const about = provisionsAbout(asksNameOrStart ? provisions : provisions.filter((p) => !givesNameOrStart(p.title)), terms, lawTitle, isNamed, wordsOf);
   if (about.length === 0 && asksNameOrStart) about.push(...provisions.filter((p) => givesNameOrStart(p.title)).slice(0, 1));
 
   const strong = terms.filter((t) => !t.isWeak);

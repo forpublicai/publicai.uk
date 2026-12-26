@@ -1114,6 +1114,13 @@ test.describe("passages", () => {
           });
         }
 
+        test("is not given when no law was named", async () => {
+          answerWith({ "data.feed?title=": empty, ...lawOf(["Badgers in schools"], ...others) });
+          expect((await lawFor("badger stolen")).passage).toBeUndefined();
+          expect((await lawFor("badger schools")).passage).toContain("1. Badgers in schools");
+          expect((await lawFor("badger stolen Housing Act 1988")).passage).toContain("1. Badgers in schools");
+        });
+
         test("a section that only points to a schedule is given only for its own title", async () => {
           answerWith(lawOf(["Reasonable adjustments", "Schedule 21 (reasonable adjustments: supplementary) has effect."], ...others));
           expect((await lawFor("Housing Act 1988 reasonable adjustments")).passage).toContain("Schedule 21");
