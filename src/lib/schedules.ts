@@ -191,10 +191,22 @@ export interface ScheduleText extends Holder {
 
 const HOLDERS = /^(?:Schedule|Part|Chapter|Pblock|PsubBlock|P1group)$/;
 
-/** The markup of a paragraph's number. That of "A.1" is an "A" with the rest as an attribute. */
+/** The markup of a paragraph's number. That of "A.1" is an "A" with ".1", ".1." or, for "BA.1", "A.1" as an attribute. */
 function numberOf(paragraph: string): string {
   const [, tag, number] = /^<P1\b[^>]*>\s*<Pnumber\b([^>]*)>([\s\S]*?)<\/Pnumber>/.exec(paragraph) ?? [];
-  return number === undefined ? "" : number + (/\sPuncAfter="(\.\w+)"/.exec(tag)?.[1] ?? "");
+  return number === undefined ? "" : number + (/\sPuncAfter="(\w*(?:\.\w+)*)\.?"/.exec(tag)?.[1] ?? "");
+}
+
+/**
+ * Those that have the number asked for, in small letters. In one schedule the data can have "Q1" and
+ * "MA.1", where the law itself says "paragraph Q.1", so without one just as asked the dot can differ.
+ */
+export function withNumber<T>(all: T[], numberOf: (one: T) => string, asked: string): T[] {
+  const written = all.map((one) => numberOf(one).replace(/\.$/, "").toLowerCase());
+  const same = all.filter((_, i) => written[i] === asked);
+  // "1.1" is never "11".
+  const withoutDot = (number: string) => number.replace(/^([a-z]+)\.(?=\d)/, "$1");
+  return same.length > 0 ? same : all.filter((_, i) => withoutDot(written[i]) === withoutDot(asked));
 }
 
 const addressIn = (tag: string) => /\sDocumentURI="([^"]*)"/.exec(tag)?.[1] ?? "";

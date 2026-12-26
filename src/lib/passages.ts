@@ -1,7 +1,7 @@
 import { CHAT_LIMITS, readBodyText } from "./chat-limits";
 import { LISTED_ELEMENTS, changeMark, isNeededFor, startMark } from "./in-force";
 import { CARDINALS, ORDINALS, numeral } from "./numerals";
-import { entryName, entryNumber, partNumber, readSchedule, scheduleIn, scheduleName, swapSchedules, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
+import { entryName, entryNumber, partNumber, readSchedule, scheduleIn, scheduleName, swapSchedules, withNumber, withoutSchedule, type Holder, type ScheduleAsked, type ScheduleUnit } from "./schedules";
 
 // Finds the part of a GOV.UK page or a law that best fits a search, for the model to read beside the
 // one-line description a search gives. News is left alone: only its public feed is used.
@@ -589,9 +589,9 @@ const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
 const NUMBER = String.raw`(?!${YEAR})\d[a-z\d]*(?:\.\d[a-z\d]*)*\b(?!\.\d)`;
 const SUBSECTIONS = String.raw`(?:\s*\(\w{1,5}\))*`;
 
-/** "Section 21", "s.21", "section 21(1)(b)", "regulation 4A", "rule 3.4" or "sections 11 and 12", of which the first is read. */
+/** "Section 21", "s.21", "section 21(1)(b)", "regulation 4A", "rule 3.4" or "sections 11 and 12", of which the first is read. "Paragraph S.1" is of a schedule. */
 const NUMBERED = new RegExp(
-  String.raw`(?<!['’])\b(sections?|regulation|articles?|rule|ss?|reg|art)\.?\s*(${NUMBER})${SUBSECTIONS}` +
+  String.raw`(?<!['’]|\b(?:para(?:graph)?|class)\.?\s+(?=s\.\d))\b(sections?|regulation|articles?|rule|ss?|reg|art)\.?\s*(${NUMBER})${SUBSECTIONS}` +
     String.raw`(?:\s*(?:,|-|–|\band\b|\bor\b|\bto\b)\s*${NUMBER}${SUBSECTIONS})*`,
   "i"
 );
@@ -1991,7 +1991,7 @@ function scheduleOn(page: string, asked: ScheduleAsked, search: string[], wordsO
     if (units.length === 0) return { noPassage: `${name} of this law has no ${entryName(entry)}${part ? ` in Part ${part.toUpperCase()}` : ""}.` };
   }
   if (paragraph !== undefined) {
-    units = units.filter((u) => titleIn(u.number).replace(/\.$/, "").toLowerCase() === paragraph);
+    units = withNumber(units, (u) => titleIn(u.number), paragraph);
     const parts = new Set(units.map((u) => u.holders.findLast((h) => /^(?:Part|Chapter)$/.test(h.kind))));
     if (parts.size > 1) return severalParagraphs(asked, [...parts].map((p) => (p ? nameOfHolder(p) : schedule.title)));
     if (units.length === 0) return null;

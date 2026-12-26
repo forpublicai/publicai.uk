@@ -1882,6 +1882,44 @@ test.describe("passages", () => {
         }
       });
 
+      test("a paragraph is found however the data writes the dot in its number", async () => {
+        const one = (tag: string, number: string, text: string) => `<P1><Pnumber${tag}>${number}</Pnumber><P1para><Text>${text}</Text></P1para></P1>`;
+        const data =
+          one(' PuncAfter="."', "Q", "Barns.") +
+          one(' PuncAfter="."', "Q1", "Limits on barns.") +
+          one("", "MA.1", "Limits on shops.") +
+          one("", "E", "Sheds.") +
+          one(' PuncAfter=".4."', "E", "Uses of sheds.") +
+          one("", "B", "Fairs.") +
+          one(' PuncAfter="A."', "B", "Markets.") +
+          one(' PuncAfter="A.1"', "B", "Limits on markets.") +
+          one("", "C1", "Without a dot.") +
+          one("", "C.1", "With a dot.") +
+          one(' PuncAfter=".1"', "S", "Limits on schools.") +
+          one("", "1.1", "Numbered in steps.");
+        answerWith(lawWith(["1", "SCHEDULE 1", "Otters", data]));
+        for (const [asked, number, text] of [
+          ["Q", "Q", "Barns."],
+          ["Q.1", "Q1", "Limits on barns."],
+          ["Q1", "Q1", "Limits on barns."],
+          ["MA.1", "MA.1", "Limits on shops."],
+          ["MA1", "MA.1", "Limits on shops."],
+          ["E", "E", "Sheds."],
+          ["E.4", "E.4", "Uses of sheds."],
+          ["B", "B", "Fairs."],
+          ["BA", "BA", "Markets."],
+          ["BA.1", "BA.1", "Limits on markets."],
+          ["S.1", "S.1", "Limits on schools."],
+          ["C1", "C1", "Without a dot."],
+          ["C.1", "C.1", "With a dot."],
+        ]) {
+          expect((await first(`Otter Act 2001 schedule 1 paragraph ${asked}`)).passage, asked).toBe(`Schedule 1, paragraph ${number}: Otters\n${text}`);
+        }
+        for (const asked of ["Q.2", "11"]) {
+          expect((await first(`Otter Act 2001 schedule 1 paragraph ${asked}`)).noPassage, asked).toBe(`Schedule 1 of this law has no paragraph ${asked}.`);
+        }
+      });
+
       test("words like \"which class a shed is in\" ask for no class, and a schedule without classes is searched for the word", async () => {
         answerWith(lawWith(["1", "SCHEDULE 1", "Otters", paragraph("1", "The first class of otter.") + paragraph("2", "Rivers.")]));
         for (const query of ["Otter Act 2001 schedule 1 class of otter", "Otter Act 2001 schedule 1 which class a river is in", "Otter Act 2001 schedule 1 class A"]) {
