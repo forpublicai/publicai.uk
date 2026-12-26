@@ -817,6 +817,13 @@ test.describe("what is searched for", () => {
     expect(queries(act.calls).gov_guidance_search).toBe("Town and Country Planning Act trees");
   });
 
+  test("in planning, GOV.UK stands alone when the law named isn't found", async () => {
+    sources[LAW] = `<feed><entry><title>Outer Dowsing Offshore Wind Farm Order 2026</title><link href="${LAW}uksi/2026/138"/></entry></feed>`;
+    await ask("planning", "Does the Party Wall Act apply to my extension?");
+    expect(received[0].messages[1].content).toMatch(/^Search results:\n\n\[1\] County court judgments \(gov\.uk\)/);
+    expect(received[0].messages[1].content).not.toContain("legislation.gov.uk");
+  });
+
   test("a planning section reaches the model with its text and link", async () => {
     const ACT = `${LAW}ukpga/1990/8`;
     sources = {

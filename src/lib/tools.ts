@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, addPassages, isOnlyAboutOurSearch, lawKnownFor, lawSearches, lawsNamed, withLawYear, withPlanningAct } from "./passages";
+import { USER_AGENT, addPassages, lawKnownFor, lawSearches, lawsNamed, lawsOfUse, withLawYear, withPlanningAct } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -798,7 +798,7 @@ export interface LawSearchOptions {
   isSettled?: boolean;
 }
 
-async function searchLegislation(query: string, isSettled = false) {
+async function searchLegislation(query: string, isSettled = false, isOnlyOfUse = false) {
   try {
     // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
     const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords, isSettled)].filter(Boolean).join(" ");
@@ -826,7 +826,8 @@ async function searchLegislation(query: string, isSettled = false) {
       ...all.filter((r) => !named.has(r.title)),
     ].slice(0, MAX_RESULTS);
     const withPassages = await addPassages(dated, results, topicWords);
-    return foundOrFailed(query, withPassages, "legislation.gov.uk API", failure);
+    const shown = isOnlyOfUse ? lawsOfUse(dated, withPassages, topicWords) : withPassages;
+    return foundOrFailed(query, shown, "legislation.gov.uk API", failure);
   } catch (err) {
     return failed(query, "legislation.gov.uk", err);
   }
@@ -858,11 +859,8 @@ export const planningLawSearch = tool({
     const { isSettled } = (options ?? {}) as LawSearchOptions;
     const search = isSettled ? query : withPlanningAct(query, topicWords);
     if (search !== null) {
-      const answer = await searchLegislation(search, isSettled);
-      // Once a law's text is found, others that only share its words would push the guidance out of sight.
-      const results = answer.results.filter((r) => "passage" in r || !("noPassage" in r) || !isOnlyAboutOurSearch(String(r.noPassage)));
-      const isAnswered = results.some((r) => "passage" in r);
-      return { ...answer, query, ...(isAnswered && { results, resultCount: results.length }) };
+      // Laws that only share a word would push the guidance out of sight.
+      return { ...(await searchLegislation(search, isSettled, true)), query };
     }
     return {
       ...found(query, [], "legislation.gov.uk API"),

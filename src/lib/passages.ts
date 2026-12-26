@@ -1368,6 +1368,33 @@ export function withPlanningAct(query: string, wordsOf: WordsOf): string | null 
   return [law, section, ...rest.split(" ").filter((word) => wordsOf(word).length > 0)].join(" ");
 }
 
+/** A law's name without its year or place: "Party Wall Act" for "Party Wall etc. Act 1996", but not without "(Amendment)" */
+const plainName = (name: string) =>
+  bareName(withoutYear(name.replace(/^the\s+/i, "").replace(/\((?:England|Wales|Scotland|Northern Ireland)[^()]*\)/gi, " ").replace(/\betc\b\.?/gi, " ").trim()));
+
+/**
+ * Of the laws a search found, those that it is of use to show beside other sources: the one it names,
+ * or else those of that name with some text or a reason that helps. When it names none, those with
+ * text come first in the same way.
+ */
+export function lawsOfUse<T extends { title: string }>(query: string, results: (T & Passage)[], wordsOf: WordsOf): (T & Passage)[] {
+  const says = (result: T & Passage) => "passage" in result || !isOnlyAboutOurSearch(result.noPassage);
+  const { law, dated, isYearAssumed } = lawReference(query, wordsOf);
+  if (!law) return results.some((r) => "passage" in r) ? results.filter(says) : results;
+  const exact = lawsNamed(query, results.map((r) => r.title));
+  if (exact.size > 0) return results.filter((r) => exact.has(r.title));
+  const isOfName = (title: string, name: string) => {
+    const [year] = /\d{4}$/.exec(name) ?? [];
+    if (!year) return plainName(title) === plainName(name);
+    // "General Permitted Development Order 2015" leaves out the start of the name.
+    const inTitle = wordsOf(title);
+    return title.includes(year) && wordsOf(withoutYear(name)).every((word) => inTitle.includes(word));
+  };
+  // "Town and Country Planning Act" can be the Scottish one of 1997 too.
+  const names = [isYearAssumed ? withoutYear(law) : law, ...dated];
+  return results.filter((r) => says(r) && names.some((name) => isOfName(r.title, name)));
+}
+
 /** Whether a law is the one the planning mode's sections known by number are in. */
 export const isPlanningAct = (law: string) => isLaw(law, PLANNING_ACT);
 

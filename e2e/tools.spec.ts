@@ -605,6 +605,59 @@ test.describe("the law search of the planning mode", () => {
     expect(results[0].passage).toContain("Agreement on bridges");
   });
 
+  const WIND_FARM = "/uksi/2026/138";
+  const feedOf = (...entries: string[]) => () => new Response(`<feed>${entries.join("")}</feed>`);
+  for (const [query, name] of [
+    ["Party Wall Act apply extension", "no year"],
+    ["Fake Gardens Act 2019 sheds", "a year"],
+  ]) {
+    test(`laws that only share a word with one named with ${name} are left out`, async () => {
+      answerWith({ "data.feed": feedOf(entry("Outer Dowsing Offshore Wind Farm Order 2026", WIND_FARM), entry("Highways Act 1980", HIGHWAYS)) });
+      expectNothing(await search(planningLawSearch, query));
+      // One that can't be read, too, and then a failed search is still an error.
+      answerWith({ "data.feed?title": status(503), "data.feed": feedOf(entry("Highways Act 1980", HIGHWAYS)) });
+      expectFailure(await search(planningLawSearch, query), "legislation.gov.uk returned 503");
+    });
+  }
+
+  test("a law with no text for the question is given by itself", async () => {
+    answerWith(laws);
+    const { results } = await search(planningLawSearch, "Town and Country Planning Act 1990 submarines");
+    expect(results.map((r) => [r.title, r.noPassage])).toEqual([
+      ["Town and Country Planning Act 1990", "No part of this page fits the search words."],
+    ]);
+  });
+
+  test("laws of the name asked for are kept with a reason that helps", async () => {
+    answerWith({
+      "data.feed": feedOf(
+        entry("Town and Country Planning (Scotland) Act 1997", "/ukpga/1997/8"),
+        entry("Town and Country Planning (Amendment) Act 1985", "/ukpga/1985/52"),
+        entry("Town and Country Planning Act 1990", PLANNING)
+      ),
+    });
+    const { results } = await search(planningLawSearch, "Town and Country Planning Act section 75 Scotland");
+    expect(results.map((r) => r.title)).toEqual(["Town and Country Planning (Scotland) Act 1997", "Town and Country Planning Act 1990"]);
+    expect(results[0].noPassage).toContain("without its year");
+
+    // The site has already taken the place from an earlier message
+    const settled = (await planningLawSearch.execute!(
+      { query: "Town and Country Planning Act section 75" },
+      { isSettled: true } as never
+    )) as { results: { title: string }[] };
+    expect(settled.results.map((r) => r.title)).toEqual(["Town and Country Planning (Scotland) Act 1997", "Town and Country Planning Act 1990"]);
+  });
+
+  test("a law can be named by the end of its name", async () => {
+    const ORDER = "/uksi/2015/596";
+    answerWith({
+      "data.feed": feedOf(entry("Highways Act 1980", HIGHWAYS), entry("The Town and Country Planning (General Permitted Development) (England) Order 2015", ORDER)),
+      [`${ORDER}/contents/data.xml`]: status(500),
+    });
+    const { results } = await search(planningLawSearch, "General Permitted Development Order 2015 lofts");
+    expect(results.map((r) => [r.url.split(".uk").at(-1), r.noPassage])).toEqual([[ORDER, "This page could not be read."]]);
+  });
+
   test("without the planning mode, a section 106 agreement isn't tied to an Act", async () => {
     answerWith(laws);
     await search(legislationSearch, "section 106 agreement");
