@@ -807,10 +807,20 @@ test.describe("passages", () => {
           new Response(`<Body><P1><Pnumber>8</Pnumber><Text>A court may grant such relief as it considers just.</Text></P1></Body>`),
         [`${ACT}/schedule/1/part/I/chapter/7/data.xml`]: sample("legislation-schedule-article.xml"),
         // Its pages all have this shape.
-        [`${ACT}/schedule/1/part/I/chapter/2/data.xml`]: () =>
-          new Response(`<Chapter><Number>Article 3</Number><Title>Prohibition of torture</Title><P><Text>No one shall be subjected to torture.</Text></P></Chapter>`),
-        [`${ACT}/schedule/1/part/II/chapter/3/data.xml`]: () =>
-          new Response(`<Chapter><Number>Article 3</Number><Title>Right to free elections</Title><P><Text>Free elections shall be held.</Text></P></Chapter>`),
+        ...Object.fromEntries(
+          [
+            ["I/chapter/1", "Article 2", "Right to life", "Everyone’s right to life shall be protected by law."],
+            ["I/chapter/2", "Article 3", "Prohibition of torture", "No one shall be subjected to torture or to inhuman or degrading treatment or punishment."],
+            ["I/chapter/4", "Article 5", "Right to liberty and security", "Everyone has the right to liberty and security of person."],
+            ["II/chapter/1", "Article 1", "Protection of property", "Every natural or legal person is entitled to the peaceful enjoyment of his possessions.</Text></P><P><Text>The preceding provisions shall not impair the right of a State to control the use of property."],
+            ["II/chapter/2", "Article 2", "Right to education", "No person shall be denied the right to education."],
+            ["II/chapter/3", "Article 3", "Right to free elections", "Free elections shall be held."],
+            ["III/chapter/Article/1", "ARTICLE 1 OF THE THIRTEENTH PROTOCOL", "Abolition of the death penalty", "The death penalty shall be abolished."],
+          ].map(([path, number, title, text]) => [
+            `${ACT}/schedule/1/part/${path}/data.xml`,
+            () => new Response(`<Chapter><Number>${number}</Number><Title>${title}</Title><P><Text>${text}</Text></P></Chapter>`),
+          ])
+        ),
       };
       const first = async (query: string) => (await search(legislationSearch, query)).results[0];
 
@@ -835,29 +845,80 @@ test.describe("passages", () => {
         );
       });
 
-      test("a number that is there more than once gives none, and says which there are", async () => {
+      const LIFE = "Everyone’s right to life";
+      const TORTURE = "No one shall be subjected to torture";
+      const LIBERTY = "Everyone has the right to liberty";
+      const PROPERTY = "Every natural or legal person";
+      const EDUCATION = "No person shall be denied the right to education";
+      const ELECTIONS = "Free elections shall be held";
+      const DEATH_PENALTY = "The death penalty shall be abolished";
+      for (const [query, text] of [
+        // With no protocol named, the Convention's own
+        ["Human Rights Act 1998 article 2", LIFE],
+        ["Human Rights Act article 3", TORTURE],
+        ["article 3 of Schedule 1 to the Human Rights Act 1998", TORTURE],
+        ["Human Rights Act 1998 article 3 deported", TORTURE],
+        ["Human Rights Act 1998 article 2 hospital safety protocol", LIFE],
+        // Schedule 3 has a heading "Article 5(1)(f) of the Convention"
+        ["Human Rights Act 1998 article 5", LIBERTY],
+        // One word of a title
+        ["Human Rights Act 1998 article 3 torture", TORTURE],
+        ["Human Rights Act 1998 article 3 elections", ELECTIONS],
+        ["Human Rights Act 1998 article 2 education", EDUCATION],
+        ["Human Rights Act 1998 article 1 property", PROPERTY],
+        // but not one that says only what kind of rule it is, or one from each title
+        ["Human Rights Act 1998 article 3 rights", TORTURE],
+        ["Human Rights Act 1998 article 3 free legal help", TORTURE],
+        ["Human Rights Act 1998 article 3 torture elections", TORTURE],
+        ["Human Rights Act 1998 article 3 prohibition of torture", TORTURE],
+        // The protocol, by any of its names, or by its part of the schedule
+        ["Human Rights Act 1998 article 3 of the First Protocol", ELECTIONS],
+        ["Human Rights Act 1998 protocol 1 article 3", ELECTIONS],
+        ["Human Rights Act article 3 protocol 1", ELECTIONS],
+        ["Human Rights Act 1998 article 3 Protocol No. 1", ELECTIONS],
+        ["Human Rights Act 1998 article 2 protocol one", EDUCATION],
+        ["Human Rights Act 1998 article 2 of the Protocol", EDUCATION],
+        ["Human Rights Act 1998 article 2 P1", EDUCATION],
+        ["Human Rights Act 1998 A1P1", PROPERTY],
+        ["Human Rights Act 1998 article 3 of Part II of Schedule 1", ELECTIONS],
+        ["Human Rights Act 1998 Schedule 1 Part 1 article 3", TORTURE],
+        ["Human Rights Act 1998 article 1 protocol 13", DEATH_PENALTY],
+        // even if another word fits the other one
+        ["Human Rights Act 1998 article 2 protocol 1 school life", EDUCATION],
+      ]) {
+        test(`"${query}" gives "${text}"`, async () => {
+          answerWith(rights);
+          // Read from its top: the words of its title don't say which part of it to give.
+          expect((await first(query)).passage?.split("\n")[1]).toMatch(new RegExp(`^${text}`));
+        });
+      }
+
+      test("an article given because no protocol was named says that a protocol has that number too", async () => {
         answerWith(rights);
-        expect((await first("Human Rights Act 1998 article 3")).noPassage).toBe(
-          "This law has more than one article with this number in its schedules, and the search doesn't say which: " +
-            "“Prohibition of torture” (Schedule 1: The Articles, Part I: The Convention); " +
-            "“Right to free elections” (Schedule 1: The Articles, Part II: The First Protocol)."
+        expect((await first("Human Rights Act 1998 article 3")).passage).toMatch(
+          /^Article 3\. Prohibition of torture \(Schedule 1: The Articles, Part I: The Convention\)\. The First Protocol also has an article 3: Right to free elections\n/
         );
-        expect(asked.some((url) => url.includes("/schedule/"))).toBe(false);
+        expect((await first("Human Rights Act 1998 article 3 torture")).passage).not.toContain("elections");
       });
 
-      test("unless the search says which", async () => {
+      test("an article that is only in protocols gives none, and says so", async () => {
         answerWith(rights);
-        expect((await first("Human Rights Act 1998 article 3 prohibition of torture")).passage).toContain("subjected to torture");
-        for (const query of ["Human Rights Act 1998 article 3 of the First Protocol", "Human Rights Act 1998 protocol 1 article 3"]) {
-          expect((await first(query)).passage, query).toContain("Free elections shall be held");
-        }
+        expect((await first("Human Rights Act 1998 article 1")).noPassage).toBe(
+          "This law has this article only in protocols, and the search doesn't say which one: " +
+            "“Protection of property” (Schedule 1: The Articles, Part II: The First Protocol); " +
+            "“Abolition of the death penalty” (Schedule 1: The Articles, Part 3, The Thirteenth Protocol)."
+        );
+        expect(asked.some((url) => url.includes("/schedule/"))).toBe(false);
       });
 
       for (const query of [
         "Human Rights Act 1998 article 13",
         // Another protocol, or another schedule, than the one that has this number.
         "Human Rights Act 1998 article 8 of Protocol 7",
+        "Human Rights Act 1998 article 3 of Protocol 7",
+        "Human Rights Act 1998 article 3 seventh protocol torture",
         "article 8 of Schedule 2 to the Human Rights Act 1998",
+        "article 5 of Schedule 3 to the Human Rights Act 1998",
         "section 8 of Schedule 1 to the Human Rights Act 1998",
       ]) {
         test(`nothing for ${query}`, async () => {

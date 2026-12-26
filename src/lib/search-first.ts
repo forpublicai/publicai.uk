@@ -1,7 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawReference, type LawReference } from "./passages";
+import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawReference, withoutPlaces, type LawReference } from "./passages";
 import { isStopWord, topicWords as stemsOf } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
@@ -83,6 +83,8 @@ interface Asked {
   questions: string[];
   /** The law and section they are about, such as "Housing Act 1988 section 21". Empty if no law was named. */
   law: string;
+  /** Whether that section is an article */
+  isArticle: boolean;
   /** The same for GOV.UK, which has pages about "section 21 notices", whatever Act that is in. */
   guidanceLaw: string;
   /** A section of some other law, named beside that one. It would find the wrong section of this one. */
@@ -94,7 +96,7 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
   const last = all.length - 1;
   let topic = 0;
   let lawAt = 0;
-  const none = { law: "", section: "", otherSection: "", isByNumber: false, lawBeside: "" };
+  const none = { law: "", section: "", place: "", otherSection: "", isByNumber: false, lawBeside: "" };
   let current = none;
 
   all.forEach((question, i) => {
@@ -116,8 +118,8 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
     }
     if (own.law && !isShort) {
       lawAt = i;
-      const { law, section, otherSection, lawBeside } = own;
-      current = { law, section, otherSection, isByNumber: own.byNumber !== undefined, lawBeside };
+      const { law, section, place, otherSection, lawBeside } = own;
+      current = { law, section, place, otherSection, isByNumber: own.byNumber !== undefined, lawBeside };
     } else if (current.law) {
       // "Does the Housing Act cover lodgers?" is about the whole Act, not the section before.
       const isElsewhere = isShort || (TURNS_TO.test(question) && topicWords(own.rest).length > 0);
@@ -128,18 +130,26 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
           (own.isThing && !current.section) ||
           (current.isByNumber && own.section !== ""));
       const section = own.section || (isElsewhere ? "" : current.section);
+      // After article 3 of the First Protocol, "and article 2?" is in it too, but "what does article 3
+      // say about torture?" isn't.
+      const isAnother = own.law !== "" || (own.section !== "" && topicWords(own.rest).length > 0);
       current = {
         ...current,
         section: isOther ? "" : section,
+        place: own.place || (isAnother ? "" : current.place),
         otherSection: own.otherSection || (isOther && own.section) || current.otherSection,
       };
     }
   });
 
-  const { law, section, otherSection, isByNumber, lawBeside } = current;
+  const { law, otherSection, isByNumber, lawBeside } = current;
+  // Where an article is counts as part of its number.
+  const isArticle = /^a/i.test(current.section);
+  const section = [current.section, isArticle && current.place].filter(Boolean).join(" ");
   return {
     questions: all.filter((_, i) => i === topic || (i > topic && (i >= last - 1 || (current.law && i === lawAt)))),
     law: [law, section].filter(Boolean).join(" "),
+    isArticle,
     guidanceLaw: [isByNumber ? lawBeside : law, section].filter(Boolean).join(" "),
     otherSection,
   };
@@ -156,7 +166,7 @@ const MOST_KEY_WORDS: Record<string, number> = {
   legislation_search: 3,
 };
 
-function queryFor(toolName: string, { questions, law: lawNamed, guidanceLaw, otherSection }: Asked): string {
+function queryFor(toolName: string, { questions, law: lawNamed, isArticle, guidanceLaw, otherSection }: Asked): string {
   const most = MOST_KEY_WORDS[toolName];
   const whole = questions.join(" ");
   if (!most) return whole;
@@ -168,9 +178,10 @@ function queryFor(toolName: string, { questions, law: lawNamed, guidanceLaw, oth
   const inItsWords = (text: string) => (isLaw ? inLawWords(text) : text);
   // Without a section, "how long" helps to choose one. The key words leave it out.
   const withPeriod = (text: string) => (isLaw && /\d{4}$/.test(law) ? text.replace(/\bhow long\b/gi, "period") : text);
+  const restOf = (question: string) => (isArticle ? withoutPlaces(lawIn(question).rest) : lawIn(question).rest);
   const wordsIn = (question: string) =>
     law
-      ? keyWords(inItsWords(withPeriod(lawIn(question).rest))).filter((word) => !inLaw.has(word.toLowerCase()))
+      ? keyWords(inItsWords(withPeriod(restOf(question)))).filter((word) => !inLaw.has(word.toLowerCase()))
       : keyWords(inItsWords(question));
   const isNew = (word: string, i: number, all: string[]) =>
     all.findIndex((other) => other.toLowerCase() === word.toLowerCase()) === i;

@@ -430,16 +430,25 @@ interface ScheduleArticle {
   place: string;
   /** Whether its heading is that of a whole article, and not "Article 4 — paragraphs 4 and 5". */
   isWhole: boolean;
+  /** The part of its schedule it is in, as "2" for "Part II" */
+  part?: string;
+  /** The protocol it is in, as in "The First Protocol". Nothing when it is in the agreement itself. */
+  protocol?: string;
+  /** What else has this number, when the search didn't say which it means */
+  note?: string;
 }
 
 const ARTICLE_HEADING = /^article\s+(\d+[a-z]*|[ivxl]+)\b[.:]?\s*(.*)$/i;
 
+/** What follows the number in a heading that only mentions an article: "Article 5(1)(f) of the Convention" */
+const ONLY_MENTIONS = /^(?:\(\w+\)\s*)+of\b/;
+/** The name of a protocol and nothing more, as a heading: "The First Protocol" */
+const PROTOCOL_HEADING = /^(?:the\s+)?(?:\w+\s+protocol|protocol\s+(?:no\.?\s*)?\w+)$/i;
+
 /** The number of an article from its heading, as asked for: "3" for "Article 3" and "Article III". */
 function articleNumber(heading: string): string | undefined {
-  const number = ARTICLE_HEADING.exec(heading)?.[1].toLowerCase();
-  if (!number || /^\d/.test(number)) return number;
-  const values = [...number].map((letter) => ({ i: 1, v: 5, x: 10, l: 50 })[letter]!);
-  return String(values.reduce((sum, value, i) => sum + (value < (values[i + 1] ?? 0) ? -value : value), 0));
+  const number = ARTICLE_HEADING.exec(heading)?.[1];
+  return number && numeral(number);
 }
 
 /** The articles with one number in a law's schedules. Each is a part, chapter or heading there, not an item. */
@@ -456,7 +465,7 @@ function scheduleArticles(entries: ContentsEntry[], number: string): ScheduleArt
     const isTitled = !ownNumber;
     const heading = isTitled ? title : ownNumber;
     const [, written, rest] = ARTICLE_HEADING.exec(heading) ?? [];
-    if (articleNumber(heading) !== number) return [];
+    if (articleNumber(heading) !== number || ONLY_MENTIONS.test(rest)) return [];
     const isOfProtocol = /^of the \w+ protocol$/i.test(rest);
     const names = inSchedule.map((e) => [smallLetters(numberOf(e)), titleOf(e)].filter(Boolean).join(": "));
     const isWhole = !rest || isOfProtocol || (isTitled && /^\p{Lu}/u.test(rest));
@@ -464,9 +473,13 @@ function scheduleArticles(entries: ContentsEntry[], number: string): ScheduleArt
       number: `Article ${written}`,
       title: !isTitled ? title : isWhole ? rest : "",
       address,
-      schedule: ordinal(numberOf(inSchedule[0]).replace(/\bschedule\b/i, "").trim()),
+      schedule: numeral(numberOf(inSchedule[0]).replace(/\bschedule\b/i, "").trim()),
       place: [...names, isOfProtocol ? smallLetters(rest.replace(/^of /i, "")) : ""].filter(Boolean).join(", "),
       isWhole,
+      part: inSchedule.map((e) => partIn(numberOf(e))).findLast((part) => part !== undefined),
+      protocol: isOfProtocol
+        ? smallLetters(rest.replace(/^of the/i, "The"))
+        : inSchedule.slice(1).map(titleOf).findLast((title) => PROTOCOL_HEADING.test(title)),
     }];
   });
   return found.filter((a, i) => found.findIndex((b) => b.address === a.address) === i);
@@ -480,9 +493,19 @@ const ORDINALS = [
   "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
   "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth",
 ];
-/** "1", "1st" and "first" all as "1" */
-const ordinal = (word: string) =>
-  String(ORDINALS.indexOf(word.toLowerCase()) + 1 || word.toLowerCase().replace(/^(\d+)(?:st|nd|rd|th)$/, "$1"));
+const CARDINALS = [
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+  "thirteen", "fourteen", "fifteen", "sixteen",
+];
+/** "1", "1st", "first", "one" and "I" all as "1". Anything else stays as it is, in small letters. */
+function numeral(written: string): string {
+  const word = written.toLowerCase();
+  const named = ORDINALS.indexOf(word) + 1 || CARDINALS.indexOf(word) + 1;
+  if (named) return String(named);
+  if (!/^[ivxl]+$/.test(word)) return word.replace(/^(\d+)(?:st|nd|rd|th)$/, "$1");
+  const values = [...word].map((letter) => ({ i: 1, v: 5, x: 10, l: 50 })[letter]!);
+  return String(values.reduce((sum, value, i) => sum + (value < (values[i + 1] ?? 0) ? -value : value), 0));
+}
 
 const LAW_WORD = "(?:act|order|regulations?|rules|measure)";
 const YEAR = String.raw`(?:1[2-9]|20)\d\d\b`;
@@ -504,8 +527,12 @@ const LOOSE_YEAR = new RegExp(
   "gi"
 );
 
+/** "A1P1", or "article 1 P1", as lawyers write article 1 of the First Protocol */
+const SHORT_PROTOCOL = /\ba(?:rt(?:icle)?\.?\s*)?(\d{1,2})[\s,-]*p(\d{1,2})\b/gi;
+
 /** The search with the names of laws written as the laws themselves write them. */
-const tidyNames = (query: string) => query.replace(LOOSE_YEAR, "$1 $2 ").replace(/\s+&\s+/g, " and ").trim();
+const tidyNames = (query: string) =>
+  query.replace(LOOSE_YEAR, "$1 $2 ").replace(SHORT_PROTOCOL, "article $1 Protocol $2").replace(/\s+&\s+/g, " and ").trim();
 
 const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
@@ -574,6 +601,67 @@ export function lawSearches(query: string, wordsOf: WordsOf): { title: string; t
 
 /** An Act named without its year. Only capitals tell it from the verb. */
 const ACT_WITHOUT_YEAR = /(?<=\p{Lu}[\p{L}'’-]*\)?\s)Act\b/u;
+
+// ─── Where an article is ─────────────────────────────────────────────────────
+
+// The Human Rights Act 1998 has the articles of a Convention and of its protocols, each numbered from
+// 1. So the protocol, part or schedule that a question names is as much a part of the number as in "3A".
+
+const A_NUMERAL = String.raw`(?:\d{1,2}|[ivx]+|${CARDINALS.join("|")})\b`;
+const AN_ORDINAL = String.raw`(?:${ORDINALS.join("|")}|\w+(?:teenth|ieth)|\d{1,2}(?:st|nd|rd|th))`;
+const A_PLACE = new RegExp(
+  String.raw`\b(?:(${AN_ORDINAL})\s+(?:(?:additional|optional)\s+)?protocol\b|protocol\s+(?:(?:no\.?|number)\s*)?(${A_NUMERAL})` +
+    // A hospital has protocols too, so one without a number has to be a thing with articles.
+    String.raw`|(additional\s+protocol\b|(?<=\bart(?:icle)?\.?\s*\d+,?\s+(?:of|in|to|under|from)\s+(?:(?:the|its|a)\s+)?)protocols?\b)` +
+    String.raw`|part\s+(${A_NUMERAL})|(${AN_ORDINAL})\s+schedule\b|sch(?:edule)?\b\.?\s*(\d{1,2}[a-z]?)\b)`,
+  "gi"
+);
+
+interface Place {
+  /** The number of the protocol, and empty for one named without it */
+  protocol?: string;
+  part?: string;
+  schedule?: string;
+}
+
+/** The protocol, part and schedule that a text names, the first of each. */
+function placeIn(text: string): Place {
+  const place: Place = {};
+  for (const [, nth, number, unnumbered, part, nthSchedule, schedule] of text.matchAll(A_PLACE)) {
+    const protocol = nth ?? number;
+    if (protocol || unnumbered) place.protocol ??= protocol ? numeral(protocol) : "";
+    else if (part) place.part ??= numeral(part);
+    else place.schedule ??= numeral(nthSchedule ?? schedule);
+  }
+  return place;
+}
+
+const partIn = (text: string) => placeIn(text).part;
+
+/** A place as a search gives it after the article: "of Part 2 of Schedule 1", "of Protocol 1" */
+const placeName = ({ protocol, part, schedule }: Place): string =>
+  [
+    part && `of Part ${part}`,
+    schedule && `of Schedule ${schedule}`,
+    protocol === "" ? "of the Protocol" : protocol && `of Protocol ${protocol}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** The text without the places in it, so that "article 3 of the First Protocol to the Act" is "article 3 of the Act". */
+export function withoutPlaces(text: string): string {
+  const AT = "\uf8f2";
+  const joins = "(?:of|in|to|under|from)";
+  return text
+    .replace(/\uf8f2/g, " ")
+    .replace(A_PLACE, AT)
+    .replace(new RegExp(`${AT}(?:[\\s,(]+(?:(?:${joins}|and)\\s+)?(?:the\\s+)?${AT})+`, "gi"), AT)
+    .replace(new RegExp(`\\b(${joins}\\s+)(?:the\\s+)?${AT}\\s+${joins}\\s+`, "gi"), "$1")
+    .replace(new RegExp(`${AT}\\s+${joins}\\s+`, "gi"), "of ")
+    .replace(new RegExp(`(?:[\\s,(]+\\b${joins}\\s+(?:the\\s+)?|^${joins}\\s+(?:the\\s+)?)${AT}[),]*`, "gi"), " ")
+    .replace(new RegExp(`\\s*[(,]?\\s*${AT}\\)?`, "g"), " ")
+    .trim();
+}
 
 // ─── Laws named loosely ──────────────────────────────────────────────────────
 
@@ -689,6 +777,8 @@ export interface LawReference {
   lawBeside: string;
   /** Whether a section named without a law is part of a thing's name, as in "section 21 evictions" */
   isThing: boolean;
+  /** Where the question says an article is, such as "of Protocol 1". Empty when it doesn't. */
+  place: string;
   /** The question without the names of laws and the numbers of their sections */
   rest: string;
 }
@@ -701,7 +791,7 @@ const SECTION = "([\ue000-\ue7ff])";
 const LAW = "([\ue800-\uefff])";
 
 /** How a question says that a section is in a law. The surest come first. */
-const JOINED: { pattern: RegExp; isLawFirst: boolean }[] = [
+const JOINED: { pattern: RegExp; isLawFirst: boolean; isForArticles?: boolean }[] = [
   // "section 21 of the Housing Act 1988"
   { pattern: new RegExp(`${SECTION},? (?:of|in|under|from) (?:the )?${LAW}`, "i"), isLawFirst: false },
   // "Housing Act 1988 section 21", "Housing Act 1988 (s.21)"
@@ -712,7 +802,19 @@ const JOINED: { pattern: RegExp; isLawFirst: boolean }[] = [
   { pattern: new RegExp(`${SECTION}[ ,(]+${LAW}`), isLawFirst: false },
   // "Under the Equality Act 2010, what does section 20 say?"
   { pattern: new RegExp(`^ ?(?:under|in) (?:the )?${LAW} ?,? what (?:does|do|did|is) ${SECTION}`, "i"), isLawFirst: true },
+  // "article 2 right to life in the Human Rights Act", but not "article 6 of the UK GDPR and the Human Rights Act"
+  {
+    pattern: new RegExp(
+      `${SECTION}[ ,(:–-]+(?:the )?(?:right|freedom|prohibition|protection|abolition|no punishment)\\b(?: [\\p{L}'’-]+,?){0,8}?\\)? (?:in|of|under|from) (?:the )?${LAW}`,
+      "iu"
+    ),
+    isLawFirst: false,
+    isForArticles: true,
+  },
+  // "What does the Human Rights Act say in article 2 about education?"
+  { pattern: new RegExp(`${LAW} (?:say|says|said) (?:in|under) ${SECTION}`, "i"), isLawFirst: true, isForArticles: true },
 ];
+const isArticle = (section: string) => /^a/i.test(section);
 
 /** Whether a section's number is the start of a thing's name: "section 21 evictions", not "does section 21 apply". */
 function isThingNamed(text: string, wordsOf: WordsOf): boolean {
@@ -774,7 +876,9 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
   const sections: string[] = [];
   const laws: string[] = [];
   const { text: named, assumed } = withYears(question.replace(/[\ue000-\uefff]/g, " "), wordsOf);
-  let text = named.replace(ANY_NUMBERED, (section) =>
+  const place = placeName(placeIn(named));
+  const hasArticle = [...named.matchAll(ANY_NUMBERED)].some(([section]) => isArticle(section));
+  let text = (hasArticle && place ? withoutPlaces(named) : named).replace(ANY_NUMBERED, (section) =>
     String.fromCharCode(FIRST_SECTION + sections.push(section) - 1)
   );
   for (const ending of [LAW_NAME, ACT_WITHOUT_YEAR]) {
@@ -799,13 +903,15 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
     isYearAssumed: assumed.has(laws[0]),
     lawBeside: "",
     isThing: false,
+    place,
     rest: oneSpace(text.replace(/[\ue000-\uefff]/g, " ")),
   };
 
-  const joined = JOINED.flatMap(({ pattern, isLawFirst }) => {
+  const joined = JOINED.flatMap(({ pattern, isLawFirst, isForArticles }) => {
     const match = pattern.exec(text);
     if (!match) return [];
     const [law, section] = isLawFirst ? [match[1], match[2]] : [match[2], match[1]];
+    if (isForArticles && !isArticle(sectionAt(section))) return [];
     return [{ law: lawAt(law), section: sectionAt(section), words: match[0] }];
   }).find(({ law, section, words }) => {
     if (!isLaw(law, CHANGES_RENTING) || !isRentingSection(section)) return true;
@@ -845,9 +951,11 @@ export function lawReference(question: string, wordsOf: WordsOf, isRentingTalk =
  */
 export function withLawYear(query: string, wordsOf: WordsOf): string {
   if (LAW_NAME.test(tidyNames(query))) return query;
-  const { law, section, byNumber, rest } = lawReference(query, wordsOf);
+  const { law, section, otherSection, byNumber, place, rest } = lawReference(query, wordsOf);
   if (byNumber || !LAW_NAME.test(law)) return query;
-  return [law, section, ...rest.split(" ").filter((word) => wordsOf(word).length > 0)].filter(Boolean).join(" ");
+  // Beside an article, it isn't in the rest.
+  const placeOf = isArticle(section || otherSection) ? place : "";
+  return [law, section, placeOf, ...rest.split(" ").filter((word) => wordsOf(word).length > 0)].filter(Boolean).join(" ");
 }
 
 /** Whether a law named without its year, such as "the Housing Act", can be this one. */
@@ -1128,37 +1236,62 @@ function scheduleNamed(query: string): string | null {
     String.raw`${NUMBERED.source},?\s+(?:of|in|to)\s+(?:the\s+)?(?:part\s+\w+\s+(?:of|in)\s+(?:the\s+)?)?(?:(\w+)\s+)?sch(?:edule)?\b\.?\s*(\d+[a-z]*\b)?`,
     "i"
   ).exec(query);
-  if (after) return after[4]?.toLowerCase() ?? (after[3] ? ordinal(after[3]) : "");
+  if (after) return after[4]?.toLowerCase() ?? (after[3] ? numeral(after[3]) : "");
   // For a section, "Schedule 2, section 8" may be two things.
   return /\bsch(?:edule)?\.?\s*(\d+[a-z]*)[\s,:]+(?:part\s+\w+[\s,:]+)?art(?:icle)?\b/i.exec(query)?.[1].toLowerCase() ?? null;
 }
 
-/** The protocols a text names, as "1" for "the First Protocol" or "Protocol No. 1". Empty for one without a number or name. */
-const protocolsIn = (text: string): string[] =>
-  [...text.matchAll(/(?:\b(\w+)\s+)?\bprotocol\b(?:\s+(?:no\.?\s*)?(\d{1,2})\b)?/gi)].map(([, before = "", number]) =>
-    number ?? (/^(the|a|its|this|that)?$/i.test(before) || JOINS_NAMES.test(before) ? "" : ordinal(before))
+/** Every protocol in the place of an article, however it is written: "Text of 1971 Protocol, as amended" */
+const protocolsIn = (place: string): string[] =>
+  [...place.matchAll(/(?:\b(\w+)\s+)?\bprotocol\b(?:\s+(?:no\.?\s*)?(\d{1,2})\b)?/gi)].map(([, before = "", number]) =>
+    numeral(number ?? before)
   );
 
-/** Those of the articles with one number that a search can mean, by the schedule, protocol or title it names. */
-function articlesMeant(articles: ScheduleArticle[], query: string, schedule: string | null): ScheduleArticle[] {
-  const inSchedule = schedule ? articles.filter((a) => a.schedule === schedule) : articles;
+/** Words for what kind of rule a title is of. "What rights does article 3 give?" isn't about "Right to free elections". */
+const KIND_OF_RULE = "right freedom free fair protection prohibition abolition restriction limitation";
+
+/** Those of the articles with one number that a search can mean, by the schedule, part, protocol or title it names. */
+function articlesMeant(
+  articles: ScheduleArticle[],
+  query: string,
+  schedule: string | null,
+  words: string[],
+  wordsOf: WordsOf
+): ScheduleArticle[] {
+  const asked = placeIn(query);
+  const hasParts = articles.some((a) => a.part !== undefined);
   // An article 4 of Protocol 7 is not the article 4 of the agreement itself.
-  const [asked] = protocolsIn(query.replace(NUMBERED, " "));
-  const inProtocol = asked === undefined
-    ? inSchedule
-    : inSchedule.filter((a) => protocolsIn(a.place).some((p) => !asked || p === asked));
-  const titled = inProtocol.filter((a) => a.title && letters(query).includes(letters(a.title)));
-  return titled.length > 0 ? titled : inProtocol;
+  const inPlace = articles.filter(
+    (a) =>
+      (!schedule || a.schedule === schedule) &&
+      (asked.part === undefined || !hasParts || a.part === asked.part) &&
+      (asked.protocol === undefined || protocolsIn(a.place).some((p) => !asked.protocol || p === asked.protocol))
+  );
+  const titled = inPlace.filter((a) => a.title && letters(query).includes(letters(a.title)));
+  if (titled.length > 0 || inPlace.length < 2) return titled.length > 0 ? titled : inPlace;
+  // Another schedule is another agreement, and a title doesn't say of which.
+  if (inPlace.some((a) => a.schedule !== inPlace[0].schedule)) return inPlace;
+
+  const kinds = wordsOf(KIND_OF_RULE);
+  const said = words.filter((w) => !kinds.includes(w));
+  const fitting = inPlace.filter((a) => wordsOf(a.title).some((w) => said.includes(w)));
+  if (fitting.length === 1 && inPlace.every((a) => a.title)) return fitting;
+
+  // People name the protocol when they mean one of its articles.
+  const own = inPlace.filter((a) => protocolsIn(a.place).length === 0);
+  const others = inPlace.filter((a) => a.protocol);
+  if (own.length !== 1 || others.length !== inPlace.length - 1) return inPlace;
+  const also = others.map((a) => `${a.protocol} also has an ${a.number.toLowerCase()}${a.title && `: ${a.title}`}`);
+  return [{ ...own[0], note: also.join(". ") }];
 }
 
-const moreThanOne = (articles: ScheduleArticle[]): Passage => ({
-  noPassage: cut(
-    `This law has more than one article with this number in its schedules, and the search doesn't say which: ${articles
-      .map(({ title, place }) => (title ? `“${title}” (${place})` : place))
-      .join("; ")}.`,
-    500
-  ),
-});
+function moreThanOne(articles: ScheduleArticle[]): Passage {
+  const which = articles.map(({ title, place }) => (title ? `“${title}” (${place})` : place)).join("; ");
+  const why = articles.every((a) => a.protocol)
+    ? "This law has this article only in protocols, and the search doesn't say which one"
+    : "This law has more than one article with this number in its schedules, and the search doesn't say which";
+  return { noPassage: cut(`${why}: ${which}.`, 500) };
+}
 
 /** Whether a page holds this article and no other. */
 function isOnlyArticle(text: string, number: string): boolean {
@@ -1210,7 +1343,7 @@ async function lawPassage(
   let article: ScheduleArticle | undefined;
   // "Article 8" of an Act is in a schedule. Without a named law, it could be of any agreement.
   if (!inBody && isNamed && /^a/i.test(kind)) {
-    const articles = articlesMeant(scheduleArticles(entries, number), query, schedule);
+    const articles = articlesMeant(scheduleArticles(entries, number), query, schedule, beyondName, wordsOf);
     if (articles.length > 1) return moreThanOne(articles);
     article = articles.find((a) => a.isWhole);
   }
@@ -1224,7 +1357,9 @@ async function lawPassage(
     const all = new Set([section.heading, ...section.lines.map((l) => l.text)].flatMap(wordsOf));
     if (beyondName.filter((w) => all.has(w)).length < enough(beyondName)) return NO_MATCH;
   }
-  const passage = sectionPassage(section, beyondName, wordsOf);
+  // All of an article is about its title, so those words don't say which part of it to give.
+  const titleWords = article ? wordsOf(article.title) : [];
+  const passage = sectionPassage(section, beyondName.filter((w) => !titleWords.includes(w)), wordsOf);
   return passage ? { passage } : NO_MATCH;
 }
 
@@ -1241,7 +1376,8 @@ function readSection(text: string, { number, title }: { number: string; title: s
   const lines = lawLines(isGone ? text : showRepeals(text), article !== undefined);
   const isPartlyGone = !isGone && lines.some((l) => l.text.includes(REPEAL_START));
   const mark = isGone ? REPEALED : isPartlyGone ? PARTLY_REPEALED : "";
-  const heading = mark + [number, title].filter(Boolean).join(". ") + (article ? ` (${article.place})` : "");
+  const where = article ? ` (${article.place})${article.note ? `. ${article.note}` : ""}` : "";
+  const heading = mark + [number, title].filter(Boolean).join(". ") + where;
   return { heading, lines, isGone };
 }
 
