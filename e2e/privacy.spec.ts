@@ -48,6 +48,10 @@ test("the privacy page says where a question goes and what not to type", async (
 
   await expect(main).toContainText("Public AI Labs runs this site.");
   await expect(main.locator("address")).toContainText("Metagov, Inc.");
+  await expect(main.getByRole("link", { name: "hello@publicai.co" })).toHaveAttribute(
+    "href",
+    "mailto:hello@publicai.co"
+  );
 
   await page.getByRole("link", { name: "Go to the demo" }).click();
   await expect(page).toHaveURL("/");
