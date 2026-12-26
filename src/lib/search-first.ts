@@ -1,7 +1,7 @@
 import { formatStreamPart, streamText, type FinishReason, type LanguageModelV1 } from "ai";
 import { CHAT_LIMITS, type ChatMessage } from "./chat-limits";
 import { modes, type Mode, type ModeId } from "./modes";
-import { isAboutRenting, isRentersRightsAct, isShortFor, lawReference, type LawReference } from "./passages";
+import { inLawWords, isAboutRenting, isRentersRightsAct, isShortFor, lawKnownFor, lawReference, type LawReference } from "./passages";
 import { isStopWord } from "./tools";
 
 // Search first, then ask the model. The site runs the mode's searches itself and hands the model
@@ -156,14 +156,22 @@ const MOST_KEY_WORDS: Record<string, number> = {
   legislation_search: 3,
 };
 
-function queryFor(toolName: string, { questions, law, guidanceLaw, otherSection }: Asked): string {
+function queryFor(toolName: string, { questions, law: lawNamed, guidanceLaw, otherSection }: Asked): string {
   const most = MOST_KEY_WORDS[toolName];
   const whole = questions.join(" ");
   if (!most) return whole;
+  const isLaw = toolName === "legislation_search";
+  const law = lawNamed || (isLaw && lawKnownFor(whole)) || "";
 
   const inLaw = new Set(keyWords(law).map((word) => word.toLowerCase()));
+  // "Put up the rent" would lose its first two words, and no law has them.
+  const inItsWords = (text: string) => (isLaw ? inLawWords(text) : text);
+  // Without a section, "how long" helps to choose one. The key words leave it out.
+  const withPeriod = (text: string) => (isLaw && /\d{4}$/.test(law) ? text.replace(/\bhow long\b/gi, "period") : text);
   const wordsIn = (question: string) =>
-    law ? keyWords(lawIn(question).rest).filter((word) => !inLaw.has(word.toLowerCase())) : keyWords(question);
+    law
+      ? keyWords(inItsWords(withPeriod(lawIn(question).rest))).filter((word) => !inLaw.has(word.toLowerCase()))
+      : keyWords(inItsWords(question));
   const isNew = (word: string, i: number, all: string[]) =>
     all.findIndex((other) => other.toLowerCase() === word.toLowerCase()) === i;
   const earlier = questions.slice(0, -1).flatMap(wordsIn).filter(isNew);
@@ -171,7 +179,7 @@ function queryFor(toolName: string, { questions, law, guidanceLaw, otherSection 
   const topic = earlier.slice(0, Math.ceil(most * 0.6));
   const words = [...topic, ...wordsIn(questions[questions.length - 1])].filter(isNew);
   // GOV.UK has pages about "section 21", whichever law it is in.
-  const start = toolName === "legislation_search" ? [law] : [guidanceLaw, otherSection];
+  const start = isLaw ? [law] : [guidanceLaw, otherSection];
   return [...start, ...words.slice(0, most)].filter(Boolean).join(" ") || whole;
 }
 

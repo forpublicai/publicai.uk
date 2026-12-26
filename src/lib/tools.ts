@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, addPassages, lawSearches, lawsNamed, withLawYear } from "./passages";
+import { USER_AGENT, addPassages, lawKnownFor, lawSearches, lawsNamed, withLawYear } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -53,7 +53,8 @@ async function fetchSource(
     signal: AbortSignal.timeout(timeout),
     next: { revalidate },
   });
-  if (!res.ok) throw new Error(`${name} returned ${res.status}`);
+  // A busy legislation.gov.uk sends 202 and nothing else, which is not the same as finding nothing.
+  if (!res.ok || res.status === 202) throw new Error(`${name} returned ${res.status}`);
   return res;
 }
 
@@ -726,7 +727,7 @@ export const legislationSearch = tool({
   execute: async ({ query }) => {
     try {
       // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
-      const dated = withLawYear(query, topicWords);
+      const dated = [lawKnownFor(query), withLawYear(query, topicWords)].filter(Boolean).join(" ");
       const { title, text } = lawSearches(dated, topicWords);
       const { values: feeds, failure } = await readAll([
         readLegislationFeed("title", title),
