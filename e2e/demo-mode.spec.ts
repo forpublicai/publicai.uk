@@ -236,6 +236,10 @@ test("the privacy page says that a question stays in the browser", async ({ page
   await expect(main).toContainText("what you type in the chat is not sent anywhere");
   await expect(main).toContainText("It is not a legal privacy notice.");
   await expect(main).toContainText("The site sets one cookie");
+  await expect(main).toContainText(
+    "Public AI Labs runs this site. It is a fiscally sponsored project of Metagov, Inc."
+  );
+  await expect(main.locator("address")).toContainText("155 Federal Street, Suite 700");
   await expect(main).not.toContainText(/claude|anthropic|runs the AI model|GOV\.UK/i);
 });
 
