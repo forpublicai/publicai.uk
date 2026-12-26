@@ -448,28 +448,83 @@ const ACT_WITHOUT_YEAR = /(?<=\p{Lu}[\p{L}'’-]*\)?\s)Act\b/u;
 export interface LawReference {
   /** The law's name, with its year if it was given. Empty when no law is named. */
   law: string;
-  /** Such as "section 21(1)". Empty when none is named. */
+  /** Such as "section 21(1)", of that law, or of no law when none is named. Empty when there is none. */
   section: string;
+  /** A section named beside a law that it isn't said to be in, as in "Did the 2025 Act end section 21?" */
+  otherSection: string;
+  /** Whether a section named without a law is part of a thing's name, as in "section 21 evictions" */
+  isThing: boolean;
   /** The question without the names of laws and the numbers of their sections */
   rest: string;
 }
 
-/** The law and the section a question names: the first of each, as a search can only be for one law. */
+// Each section and law in a question is swapped for one character that no one types, so that the
+// words between them can be read.
+const FIRST_SECTION = 0xe000;
+const FIRST_LAW = 0xe800;
+const SECTION = "([\ue000-\ue7ff])";
+const LAW = "([\ue800-\uefff])";
+
+/** How a question says that a section is in a law. The surest come first. */
+const JOINED: { pattern: RegExp; isLawFirst: boolean }[] = [
+  // "section 21 of the Housing Act 1988"
+  { pattern: new RegExp(`${SECTION},? (?:of|in|under|from) (?:the )?${LAW}`, "i"), isLawFirst: false },
+  // "Housing Act 1988 section 21", "Housing Act 1988 (s.21)"
+  { pattern: new RegExp(`${LAW}(?: ?['’]s?)?[ (]*${SECTION}`), isLawFirst: true },
+  // "Housing Act 1988, s.21", but not "Since the Renters' Rights Act 2025, section 21 evictions"
+  { pattern: new RegExp(`${LAW} ?, ?${SECTION}(?= ?(?:$|[.,;:?!)]|(?:say|mean|and|on|about)\\b))`, "i"), isLawFirst: true },
+  // "s.21 Housing Act 1988"
+  { pattern: new RegExp(`${SECTION}[ ,(]+${LAW}`), isLawFirst: false },
+  // "Under the Equality Act 2010, what does section 20 say?"
+  { pattern: new RegExp(`^ ?(?:under|in) (?:the )?${LAW} ?,? what (?:does|do|did|is) ${SECTION}`, "i"), isLawFirst: true },
+];
+
+/** Whether a section's number is the start of a thing's name: "section 21 evictions", not "does section 21 apply". */
+function isThingNamed(text: string, wordsOf: WordsOf): boolean {
+  const [, before = "", next = ""] = new RegExp(`(\\p{L}*) ?${SECTION.replace(/[()]/g, "")} ([\\p{L}-]+)`, "u").exec(text) ?? [];
+  if (/^(notice|eviction|agreement|order|claim|possession)s?$/i.test(next)) return true;
+  return wordsOf(next).length > 0 && !/^(does|do|did|can|could|will|would|must|should|may)$/i.test(before);
+}
+
+/** The law a question names, and the section of it. A search can only be for one, so the first that go together. */
 export function lawReference(question: string, wordsOf: WordsOf): LawReference {
-  const tidy = tidyNames(question).replace(/\s+/g, " ");
-  const section = NUMBERED.exec(tidy)?.[0] ?? "";
-  let rest = tidy.replace(new RegExp(NUMBERED, "gi"), " the ").replace(/\s+/g, " ");
+  const sections: string[] = [];
   const laws: string[] = [];
+  const oneSpace = (text: string) => text.replace(/\s+/g, " ");
+  let text = oneSpace(tidyNames(question.replace(/[\ue000-\uefff]/g, " ")));
+  text = text.replace(new RegExp(NUMBERED, "gi"), (section) =>
+    String.fromCharCode(FIRST_SECTION + sections.push(section) - 1)
+  );
   for (const ending of [LAW_NAME, ACT_WITHOUT_YEAR]) {
-    for (let name = lawNameIn(rest, wordsOf, ending); name; name = lawNameIn(rest, wordsOf, ending)) {
+    for (let name = lawNameIn(text, wordsOf, ending); name; name = lawNameIn(text, wordsOf, ending)) {
       // "The Act 1988" has no name to search for.
-      if (name.includes(" ") && !/^\w+ \d{4}$/.test(name)) laws.push(name);
-      const without = rest.replace(name, () => " the ").replace(/\s+/g, " ");
-      if (without === rest) break; // As in "Housing/Act 1988", which lawNameIn puts a space in.
-      rest = without;
+      const isNamed = name.includes(" ") && !/^\w+ \d{4}$/.test(name);
+      const mark = isNamed ? String.fromCharCode(FIRST_LAW + laws.length) : "";
+      const without = oneSpace(text.replace(name, () => ` ${mark} `));
+      if (without === text) break; // As in "Housing/Act 1988", which lawNameIn puts a space in.
+      if (isNamed) laws.push(name);
+      text = without;
     }
   }
-  return { law: laws[0] ?? "", section, rest };
+
+  const rest = oneSpace(text.replace(/[\ue000-\uefff]/g, " "));
+  const [firstSection = ""] = sections;
+  if (laws.length === 0) {
+    return { law: "", section: firstSection, otherSection: "", isThing: isThingNamed(text, wordsOf), rest };
+  }
+  for (const { pattern, isLawFirst } of JOINED) {
+    const [, one, two] = pattern.exec(text) ?? [];
+    if (!one) continue;
+    const [law, section] = isLawFirst ? [one, two] : [two, one];
+    return {
+      law: laws[law.charCodeAt(0) - FIRST_LAW],
+      section: sections[section.charCodeAt(0) - FIRST_SECTION],
+      otherSection: "",
+      isThing: false,
+      rest,
+    };
+  }
+  return { law: laws[0], section: "", otherSection: firstSection, isThing: false, rest };
 }
 
 /** Whether a law named without its year, such as "the Housing Act", can be this one. */

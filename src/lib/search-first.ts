@@ -82,6 +82,8 @@ interface Asked {
   questions: string[];
   /** The law and section they are about, such as "Housing Act 1988 section 21". Empty if no law was named. */
   law: string;
+  /** A section of some other law, named beside that one. It would find the wrong section of this one. */
+  otherSection: string;
 }
 
 function whatIsAsked(messages: readonly ChatMessage[]): Asked {
@@ -89,7 +91,8 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
   const last = all.length - 1;
   let topic = 0;
   let lawAt = 0;
-  let current = { law: "", section: "" };
+  const none = { law: "", section: "", otherSection: "" };
+  let current = none;
 
   all.forEach((question, i) => {
     const own: LawReference = lawIn(question);
@@ -98,21 +101,29 @@ function whatIsAsked(messages: readonly ChatMessage[]): Asked {
       isShort || (current.law && own.section && !own.law && !IS_A_KIND.test(question));
     if (!isFollowUp(question) && !isOfSameLaw) {
       topic = i;
-      current = { law: "", section: "" };
+      current = none;
     }
     if (own.law && !isShort) {
       lawAt = i;
-      current = { law: own.law, section: own.section };
+      current = { law: own.law, section: own.section, otherSection: own.otherSection };
     } else if (current.law) {
       // "Does the Housing Act cover lodgers?" is about the whole Act, not the section before.
       const isElsewhere = isShort || (TURNS_TO.test(question) && topicWords(own.rest).length > 0);
-      current.section = own.section || (isElsewhere ? "" : current.section);
+      // After "Did the Renters' Rights Act 2025 end section 21?", section 8 isn't in that Act either.
+      const isOther = !own.law && (current.otherSection !== "" || (own.isThing && !current.section));
+      const section = own.section || (isElsewhere ? "" : current.section);
+      current = {
+        law: current.law,
+        section: isOther ? "" : section,
+        otherSection: own.otherSection || (isOther && own.section) || current.otherSection,
+      };
     }
   });
 
   return {
     questions: all.filter((_, i) => i === topic || (i > topic && (i >= last - 1 || (current.law && i === lawAt)))),
     law: [current.law, current.section].filter(Boolean).join(" "),
+    otherSection: current.otherSection,
   };
 }
 
@@ -127,7 +138,7 @@ const MOST_KEY_WORDS: Record<string, number> = {
   legislation_search: 3,
 };
 
-function queryFor(toolName: string, { questions, law }: Asked): string {
+function queryFor(toolName: string, { questions, law, otherSection }: Asked): string {
   const most = MOST_KEY_WORDS[toolName];
   const whole = questions.join(" ");
   if (!most) return whole;
@@ -141,7 +152,9 @@ function queryFor(toolName: string, { questions, law }: Asked): string {
   // The earlier questions hold the topic, so they get the larger share.
   const topic = earlier.slice(0, Math.ceil(most * 0.6));
   const words = [...topic, ...wordsIn(questions[questions.length - 1])].filter(isNew);
-  return [law, ...words.slice(0, most)].filter(Boolean).join(" ") || whole;
+  // GOV.UK has pages about "section 21", whichever law it is in.
+  const other = toolName === "legislation_search" ? "" : otherSection;
+  return [law, other, ...words.slice(0, most)].filter(Boolean).join(" ") || whole;
 }
 
 // ─── What the model is told ──────────────────────────────────────────────────

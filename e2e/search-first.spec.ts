@@ -387,6 +387,32 @@ test.describe("what is searched for", () => {
       "How long does it take?",
       "and section 20?",
     ],
+    // A section goes only with the law it is said to be in
+    ["Housing Act 1988 section 21 end", "Does the Renters' Rights Act 2025 end section 21 of the Housing Act 1988?"],
+    ["Renters' Rights Act 2025 abolished evictions", "Has the Renters' Rights Act 2025 abolished section 21 evictions?"],
+    ["Renters' Rights Act 2025 abolished", "Has the Renters' Rights Act 2025 abolished section 21?"],
+    ["Renters' Rights Act 2025 evictions banned", "Since the Renters' Rights Act 2025, are section 21 evictions banned?"],
+    ["Renters' Rights Act 2025 evictions banned", "Since the Renters' Rights Act 2025, section 21 evictions are banned?"],
+    ["Renters' Rights Act 2025 notices", "What happens to section 21 notices under the Renters' Rights Act 2025?"],
+    [
+      "Housing Act 1988 section 8 landlord disabled tenant",
+      "Under the Equality Act 2010, can a landlord use section 8 of the Housing Act 1988 against a disabled tenant?",
+    ],
+    [
+      "Landlord and Tenant Act 1985 section 11 cover repairs",
+      "Does the Housing Act 1988 or section 11 of the Landlord and Tenant Act 1985 cover repairs?",
+    ],
+    ["Housing Act 1988 s.21", "What does the Housing Act 1988, s.21, say after the Renters' Rights Act 2025?"],
+    ["Housing Act 1988 s.21", "What is s.21 Housing Act 1988?"],
+    ["Housing Act 1988 section 21 notice", "What is a Housing Act 1988 section 21 notice?"],
+    ["Equality Act 2010 section 20", "Under the Equality Act 2010, what does section 20 say?"],
+    ["Renters' Rights Act 2025 abolished", "Has the Renters' Rights Act 2025 abolished section 21?", "And section 8?"],
+    [
+      "Renters' Rights Act 2025 change tenants evictions",
+      "What does the Renters' Rights Act 2025 change for tenants?",
+      "Are section 21 evictions allowed?",
+    ],
+    ["Housing Act 1988 section 8 notices", HOUSING, "What about section 8 notices?"],
     // Not follow-ups
     ["section 106 agreement", HOUSING, "What is a section 106 agreement?"],
     ["small claims court", HOUSING, "What is the small claims court and how do I use it?"],
@@ -419,6 +445,11 @@ test.describe("what is searched for", () => {
       expect(Date.now() - before).toBeLessThan(2_000);
     });
   }
+
+  test("GOV.UK is still searched for a section of another law", async () => {
+    const { calls } = await ask("justice", "Has the Renters' Rights Act 2025 abolished section 21 evictions?");
+    expect(queries(calls).gov_guidance_search).toBe("Renters' Rights Act 2025 section 21 abolished evictions");
+  });
 
   test("titles are searched for the law's name alone, and texts for the key words too", async () => {
     await ask("justice", "Can my landlord raise the rent under the Housing Act 1988?");
