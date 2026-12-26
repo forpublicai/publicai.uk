@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { startMark } from "../src/lib/in-force";
+import { changeMark, startMark } from "../src/lib/in-force";
 
 // What the notes on a section come to. The notes are in the words of real ones on legislation.gov.uk,
 // most on a made-up section 5. The pages in tools.spec.ts are real.
@@ -54,7 +54,7 @@ function page({ notes = [], insertions = [], insertedInTwo = [], status, above, 
         p(2, "-3", "3", text("Three.") + `<BlockAmendment><P1group Status="Prospective"><P1><Pnumber>9</Pnumber></P1></P1group></BlockAmendment>`)
     )}</P1group></Part><Commentaries>${commentaries
       .map(([type, id, words]) => `<Commentary id="${id}" Type="${type}"><Para><Text>${words}</Text></Para></Commentary>`)
-      .join("")}</Commentaries></Legislation><ukm:Starts>${metadata}</ukm:Starts>`.replaceAll("ukpga/2020/1", law);
+      .join("")}</Commentaries></Legislation><ukm:Listed>${metadata}</ukm:Listed>`.replaceAll("ukpga/2020/1", law);
 }
 
 const NOT_AT_FIRST = "S. 5 not in force at Royal Assent, see s. 159(3)";
@@ -235,7 +235,116 @@ test.describe("a note on what was put in counts for the sections that it names",
   }
 });
 
+interface Listed {
+  type?: string;
+  /** As the site writes it, and the ids it gives for it */
+  to: string;
+  refs?: string[];
+  range?: [string, string];
+  /** With what each start is limited to */
+  dates?: [string, string?][];
+  law?: string;
+  year?: string;
+  /** "false" for one that the site will not make */
+  required?: string;
+}
+const change = ({ type = "words substituted", to, refs = [], range, dates = [["2027-01-01"]], law = "The Example Act 2025", year = "2025", required = "true" }: Listed) => {
+  const sections = refs.map((ref) => `<ukm:Section Ref="${ref}">${ref}</ukm:Section>`).join("");
+  const affected = range ? `${sections}<ukm:SectionRange Start="${range[0]}" End="${range[1]}"><ukm:Section Ref="${range[0]}"/>-<ukm:Section Ref="${range[1]}"/></ukm:SectionRange>` : sections;
+  const starts = dates.map(([date, limits = 'Qualification="wholly in force"']) => `<ukm:InForce Date="${date}" ${limits}/>`).join("");
+  return `<ukm:UnappliedEffect RequiresApplied="${required}" Type="${type}" AffectedProvisions="${to}" AffectingYear="${year}"><ukm:AffectedProvisions>${affected || to}</ukm:AffectedProvisions><ukm:AffectingTitle>${law}</ukm:AffectingTitle><ukm:InForceDates><ukm:InForce Applied="false" Prospective="true" Qualification=""/>${starts}</ukm:InForceDates></ukm:UnappliedEffect>`;
+};
+const FOR_SOME = 'Qualification="for E. for specified purposes"';
+const DUE = "A change to this section is due on 1 January 2027, by the Example Act 2025";
+const NOT_SHOWN = ". The text here doesn't show it yet: ";
+
+test.describe("a change that is waiting", () => {
+  for (const [what, changes, mark] of [
+    ["to words of the whole section", [{ to: "s. 5", refs: ["section-5"] }], DUE + NOT_SHOWN],
+    ["to one item", [{ to: "s. 5(2)(a)(i)", refs: ["section-5-2-a-i"] }], `${DUE}, affecting (2)${NOT_SHOWN}`],
+    ["that takes out a subsection", [{ type: "omitted", to: "s. 5(3) and word", refs: ["section-5-3"] }], `${DUE}, removing (3)${NOT_SHOWN}`],
+    ["that takes out part of a subsection", [{ type: "omitted", to: "s. 5(1) Case 2", refs: ["section-5-1"] }], `${DUE}, affecting (1)${NOT_SHOWN}`],
+    ["that puts in what isn't there", [{ type: "inserted", to: "s. 5(3A)-(3C)", range: ["section-5-3A", "section-5-3C"] }], `${DUE}, adding (3A) to (3C)${NOT_SHOWN}`],
+    ["to a range of subsections", [{ to: "s. 5(1)-(3)", range: ["section-5-1", "section-5-3"] }], `${DUE}, affecting (1) to (3)${NOT_SHOWN}`],
+    ["that takes out a range of sections", [{ type: "repealed", to: "s. 4-6A", range: ["section-4", "section-6A"] }], `${DUE}, removing the whole section${NOT_SHOWN}`],
+    ["that takes out the part around it", [{ type: "omitted", to: "Pt. 1", refs: ["part-1"] }], `${DUE}, removing the whole section${NOT_SHOWN}`],
+    ["that takes out the law", [{ type: "repealed", to: "Act" }], `${DUE}, removing the whole section${NOT_SHOWN}`],
+    [
+      "by two laws",
+      [{ to: "s. 5(1)", refs: ["section-5-1"] }, { type: "omitted", to: "s. 5(3)", refs: ["section-5-3"], law: "The Tidying &amp; Up Order 2026 / Gorchymyn 2026" }],
+      "A change to this section is due on 1 January 2027, by the Example Act 2025 and the Tidying &amp; Up Order 2026, removing (3) and affecting (1)" + NOT_SHOWN,
+    ],
+    [
+      "in steps",
+      [{ to: "s. 5(1)", refs: ["section-5-1"], dates: [["2027-04-01", FOR_SOME], ["2027-11-01", FOR_SOME], ["2028-11-01", 'Qualification="Other" OtherQualification="in force in so far as not already in force for E."']] }],
+      "A change to this section is due on 1 April 2027 in England for some cases, by the Example Act 2025, affecting (1), with more due from 1 November 2027 to 1 November 2028" + NOT_SHOWN,
+    ],
+    [
+      "for some cases, beside one for all",
+      [{ to: "s. 5(1)", refs: ["section-5-1"] }, { type: "omitted", to: "s. 5(3)", refs: ["section-5-3"], dates: [["2027-01-01", 'Qualification="for specified purposes"']] }],
+      "A change to this section is due on 1 January 2027, some of it for some cases only, by the Example Act 2025, removing (3) and affecting (1)" + NOT_SHOWN,
+    ],
+    [
+      "with a limit in words",
+      [{ to: "s. 5(1)", refs: ["section-5-1"], dates: [["2030-04-06", 'Qualification="Other" OtherQualification="for the tax year 2030-31 and subsequent tax years"']] }],
+      "A change to this section is due on 6 April 2030 (for the tax year 2030-31 and subsequent tax years), by the Example Act 2025, affecting (1)" + NOT_SHOWN,
+    ],
+    [
+      "after one whose day has passed",
+      [{ to: "s. 5(1)", refs: ["section-5-1"], dates: [["2026-12-26"]] }, { to: "s. 5(2)", refs: ["section-5-2"] }],
+      "A change to this section was due on 26 December 2026, by the Example Act 2025, affecting (1). The text here may not show it yet. Another change is due on 1 January 2027, by the Example Act 2025, affecting (2): ",
+    ],
+    ["in more words than there is room for", [{ to: "s. 5(1)", refs: ["section-5-1"], law: `The ${"Very ".repeat(80)}Long Act 2025` }], "A change to this section is due on 1 January 2027" + NOT_SHOWN],
+  ] as [string, Listed[], string][]) {
+    test(what, () => expect(changeMark(page({ metadata: changes.map(change).join("") }), ADDRESS)).toBe(mark));
+  }
+
+  for (const [what, given] of Object.entries<Listed>({
+    "without a date": { to: "s. 5(1)", refs: ["section-5-1"], dates: [] },
+    "with a year that can't be right": { to: "s. 5(1)", refs: ["section-5-1"], dates: [["3027-01-01"]] },
+    "with a day before the law that makes it": { to: "s. 5(1)", refs: ["section-5-1"], dates: [["2007-01-01"]] },
+    "with a day that doesn't exist": { to: "s. 5(1)", refs: ["section-5-1"], dates: [["2027-13-41"]] },
+    "that the site will not make": { to: "s. 5(1)", refs: ["section-5-1"], required: "false" },
+    "to a section with a number that starts the same": { to: "s. 5A(1)", refs: ["section-5A-1"] },
+    "to a paragraph 5 of a schedule": { to: "Sch. 5 para. 5", refs: ["schedule-5", "schedule-5-paragraph-5"] },
+    "to a range of other sections": { type: "omitted", to: "s. 5A-9", range: ["section-5A", "section-9"] },
+    "to its heading only": { to: "s. 5 heading", refs: ["section-5"] },
+    "to the heading above it": { type: "words inserted", to: "s. 5 cross-heading", refs: ["section-5"] },
+    "to words somewhere in the part around it": { to: "Pt. 1", refs: ["part-1"] },
+    "to another chapter of the part around it": { type: "omitted", to: "Pt. 1 Ch. 2", refs: ["part-1", "part-1-chapter-2"] },
+    "to words somewhere in the law": { to: "Act" },
+    "that puts in a section with its number": { type: "inserted", to: "s. 5", refs: ["section-5"] },
+    "that only applies it to something else": { type: "applied (with modifications)", to: "s. 5(1)", refs: ["section-5-1"] },
+    "that another law gets from it": { type: "applied by 2008 c. 25 s. 127E(5) (as inserted)", to: "s. 5", refs: ["section-5"] },
+    "in a country the section isn't for": { to: "s. 5(1)", refs: ["section-5-1"], dates: [["2027-01-01", 'Qualification="for S."']] },
+    "that is a start": { type: "coming into force", to: "s. 5", refs: ["section-5"] },
+  })) {
+    test(`says nothing for one ${what}`, () => expect(changeMark(page({ metadata: change(given) }), ADDRESS)).toBe(""));
+  }
+
+  test("a start of one paragraph is not one of the whole schedule", () => {
+    const both = (paragraph: string) =>
+      `<ukm:UnappliedEffect Type="coming into force" AffectedProvisions="Sch. 3 para. ${paragraph}"><ukm:AffectedProvisions><ukm:Section Ref="schedule-3">Sch. 3</ukm:Section><ukm:Section Ref="schedule-3-paragraph-${paragraph}">para. ${paragraph}</ukm:Section></ukm:AffectedProvisions><ukm:InForceDates><ukm:InForce Date="2027-01-01" Qualification="wholly in force"/></ukm:InForceDates></ukm:UnappliedEffect>`;
+    const at = ADDRESS.replace("section/5", "schedule/3");
+    const schedule = (listed: string) =>
+      `<Schedule id="schedule-3" DocumentURI="${at}"><P1group Status="Prospective"><P1 id="schedule-3-paragraph-5" DocumentURI="${at}/paragraph/5"><Pnumber>5</Pnumber><Text>Five.</Text></P1></P1group></Schedule><ukm:Listed>${listed}</ukm:Listed>`;
+    expect(startMark(schedule(both("5")), `${at}/paragraph/5`)).toBe("Not in force yet, due to start on 1 January 2027: ");
+    expect(startMark(schedule(both("6")), `${at}/paragraph/5`)).toBe("Not in force yet, with no start date given: ");
+  });
+});
+
+test("under a heading marked as not in force, only what the notes leave out hasn't started", () => {
+  const marked = (notes: string[]) => startMark(page({ above: "Prospective", notes }), ADDRESS);
+  expect(marked([])).toBe("");
+  expect(marked(["S. 5 in force at 6.1.2026 by S.I. 2026/3, reg. 2"])).toBe("");
+  expect(marked(["S. 5(1) partly in force; s. 5(1) in force at Royal Assent see s. 162(2)"])).toBe("Not all in force: (2) and (3) not shown as in force yet, with no start date given: ");
+  expect(marked(["S. 5 partly in force; s. 5(2)(b) in force at Royal Assent see s. 162(2)"])).toBe(
+    `Not all in force: (1) and (3) not shown as in force yet, with no start date given; (2) ${SOME}. This page doesn't say which: `
+  );
+});
+
 test("a page without a section says nothing", () => {
+  expect(changeMark("")).toBe("");
   expect(startMark("")).toBe("");
   expect(startMark("<Body><P1><Pnumber>21</Pnumber><Text>The county court.</Text></P1></Body>")).toBe("");
 });

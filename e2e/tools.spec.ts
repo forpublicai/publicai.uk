@@ -805,7 +805,7 @@ test.describe("passages", () => {
       });
     }
 
-    test.describe("a section that is not, or not wholly, in force", () => {
+    test.describe("a section that is not, or not wholly, in force, or is due to change", () => {
       const realDate = globalThis.Date;
       /** The pages are as they were on 26 December 2026, and say other things once their dates have passed. */
       const itIs = (day: string) => {
@@ -836,6 +836,7 @@ test.describe("passages", () => {
 
       const TOBACCO = ["Tobacco and Vapes Act 2026", "ukpga/2026/18", "2"] as const;
       const TOBACCO_PAGE = "legislation-start-none.xml";
+      const UNFAIR_DISMISSAL = ["Employment Rights Act 1996", "ukpga/1996/18", "108", "legislation-change-words.xml"] as const;
       for (const [what, law, address, section, page, firstLine] of [
         [
           "with a start date", ...TOBACCO, TOBACCO_PAGE,
@@ -865,6 +866,26 @@ test.describe("passages", () => {
           "in force, with a note that it wasn't at first", "Employment Rights Act 2025", "ukpga/2025/36", "26", "legislation-start-begun.xml",
           "26. Dismissal during pregnancy",
         ],
+        [
+          "under a heading marked as not in force, with a start for one subsection", "Nationality, Immigration and Asylum Act 2002", "ukpga/2002/41", "40", "legislation-start-above.xml",
+          "Not all in force: (2) and (3) not shown as in force yet, with no start date given: 40. Scotland",
+        ],
+        [
+          "with words due to change", ...UNFAIR_DISMISSAL,
+          "A change to this section is due on 1 January 2027, by the Employment Rights Act 2025, affecting (1) to (3). The text here doesn't show it yet: 108. Qualifying period of employment.",
+        ],
+        [
+          "due to go", "Employment Rights Act 1996", "ukpga/1996/18", "124", "legislation-change-removed.xml",
+          "A change to this section is due on 1 January 2027, by the Employment Rights Act 2025, removing the whole section. The text here doesn't show it yet: 124. Limit of compensatory award etc.",
+        ],
+        [
+          "due to change in one country", "Landlord and Tenant Act 1985", "ukpga/1985/70", "20", "legislation-change-places.xml",
+          "A change to this section is due on 1 April 2027 in England, by the Leasehold and Freehold Reform Act 2024, affecting (2). The text here doesn't show it yet: 20. Limitation of service charges: consultation requirements",
+        ],
+        [
+          "changed on a date that has passed", "Armed Forces Act 2006", "ukpga/2006/52", "382", "legislation-change-passed.xml",
+          "A change to this section was due on 14 December 2026, by the Armed Forces Act 2026, replacing the whole section. The text here may not show it yet: 382. Duration of this Act",
+        ],
       ] as const) {
         test(what, async () => {
           const passage = await passageOf(law, address, section, sample(page));
@@ -874,6 +895,24 @@ test.describe("passages", () => {
           expect(passage).not.toMatch(/ukm:|coming into force|not in force at Royal Assent/);
         });
       }
+
+      test("changes that are only to other sections are not mentioned", async () => {
+        const page = sample("legislation-change-others.xml");
+        expect(await page().text()).toContain('AffectedProvisions="s. 27I(3A)-(3C)"');
+        expect(await passageOf("Employment Rights Act 1996", "ukpga/1996/18", "94", page)).toMatch(/^94\. The right\.\n\(1\) An employee has the right/);
+      });
+
+      test("on and after the day of a change, a page that hasn't changed may be out of date", async () => {
+        const [law, address, section, page] = UNFAIR_DISMISSAL;
+        itIs("2026-12-31");
+        expect(await passageOf(law, address, section, sample(page))).toMatch(/^A change to this section is due on 1 January 2027, .*doesn't show it yet: 108\./);
+        for (const day of ["2027-01-01", "2028-06-01"]) {
+          itIs(day);
+          expect(await passageOf(law, address, section, sample(page))).toMatch(
+            /^A change to this section was due on 1 January 2027, by the Employment Rights Act 2025, affecting \(1\) to \(3\)\. The text here may not show it yet: 108\./
+          );
+        }
+      });
 
       test("on and after its start date, a page that hasn't changed is not taken at its word", async () => {
         itIs("2026-12-31");
@@ -903,8 +942,11 @@ test.describe("passages", () => {
         expect(await passage()).toMatch(/^2\. Interpretation\n/);
       });
 
-      test("the start date is found among many other changes, wherever the page is split", async () => {
-        const page = readFileSync(path.join(__dirname, "fixtures", TOBACCO_PAGE), "utf8");
+      for (const [what, law, address, section, file, firstLine] of [
+        ["the start date", ...TOBACCO, TOBACCO_PAGE, /^Not in force yet, due to start on 1 January 2027: 2\./],
+        ["a change to the section", ...UNFAIR_DISMISSAL, /^A change to this section is due on 1 January 2027, .* affecting \(1\) to \(3\)\./],
+      ] as const) test(`${what} is found among many other changes, wherever the page is split`, async () => {
+        const page = readFileSync(path.join(__dirname, "fixtures", file), "utf8");
         const others = '<ukm:UnappliedEffect Type="words substituted"/><ukm:UnappliedEffect Type="repealed"><ukm:InForce Date="2027-02-02"/></ukm:UnappliedEffect>';
         const text = page.replace(/<ukm:Metadata[^>]*>/, (tag) => tag + others.repeat(20)).replace("</ukm:Metadata>", (tag) => others.repeat(20) + tag);
         const bytes = new TextEncoder().encode(text);
@@ -918,7 +960,7 @@ test.describe("passages", () => {
                 },
               })
             );
-          expect(await passageOf(...TOBACCO, inPieces), `${size}`).toMatch(/^Not in force yet, due to start on 1 January 2027: 2\./);
+          expect(await passageOf(law, address, section, inPieces), `${size}`).toMatch(firstLine);
         }
       });
     });
@@ -961,6 +1003,15 @@ test.describe("passages", () => {
         expect(long.length).toBeGreaterThan(2_400_000);
         answerWith({ ...planningAct, [`${PLANNING}/contents/data.xml`]: inPieces(long, 65_536) });
         expect((await search(legislationSearch, enforcement)).results[0].passage).toContain(SECTION_171B);
+      });
+
+      test("is read when most of it is changes with a date, all to other sections", async () => {
+        const change = '<ukm:UnappliedEffect Type="words substituted" RequiresApplied="true" AffectedProvisions="s. 5(1)" AffectingYear="2026"><ukm:AffectedProvisions><ukm:Section Ref="section-5-1">s. 5(1)</ukm:Section></ukm:AffectedProvisions><ukm:InForceDates><ukm:InForce Date="2099-01-01" Qualification="wholly in force"/></ukm:InForceDates></ukm:UnappliedEffect>';
+        const own = readFileSync(path.join(__dirname, "fixtures", "legislation-planning-171B.xml"), "utf8");
+        const long = own.replace(/<ukm:Metadata[^>]*>/, (tag) => tag + change.repeat(Math.ceil(2_400_000 / change.length)));
+        expect(long.length).toBeGreaterThan(2_400_000);
+        answerWith({ ...planningAct, [`${PLANNING}/section/171B/data.xml`]: inPieces(long, 65_536) });
+        expect((await search(legislationSearch, "Town and Country Planning Act 1990 section 171B")).results[0].passage).toMatch(/^171B\. Time limits\./);
       });
 
       test("is read the same wherever its pieces are split", async () => {

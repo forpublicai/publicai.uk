@@ -1,6 +1,7 @@
 // Says whether a part of a law is in force, from what legislation.gov.uk gives with its text: a mark on
 // parts with no start date yet, notes on when each part started, and starts that the site has listed but
 // not worked into the text. The text itself reads the same whether or not it is law yet.
+// Also says when a part is about to change, from the changes that the site lists but has not made yet.
 
 const PLACES: Record<string, string> = { E: "England", W: "Wales", S: "Scotland", "N.I.": "Northern Ireland" };
 
@@ -209,10 +210,12 @@ function startsIn(text: string): Start[] {
   }
   const isRestLater = /\botherwise prosp/.test(text);
   // The notes have slips, such as "3.11.3008" for 2008.
-  return starts.filter((s) => s.date < yearsFromNow(FAR_AHEAD)).map(({ date, isSome, places }) => ({ date, isSome, places, isRestLater }));
+  return starts.filter((s) => s.date < yearsFromNow(FAR_AHEAD) && isDay(s.date)).map(({ date, isSome, places }) => ({ date, isSome, places, isRestLater }));
 }
 
 const FAR_AHEAD = 20;
+/** Not "2027-13-41". Empty for a start without a date. */
+const isDay = (date: string) => !date || (!Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date));
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
 const yearsFromNow = (years: number) => today().replace(/^\d+/, (year) => String(Number(year) + years));
 
@@ -313,6 +316,12 @@ function scopeIn(text: string, { number, paths }: Part): Scope {
   return { paths: named.length > 0 ? named : [[]], except: ofOwn(excepted) };
 }
 
+/**
+ * Whether the site marks a heading above as not in force. That is also on sections that have started, so it only
+ * counts for what is left out of the notes on a section, when they give a start for the rest.
+ */
+const isMarkedAbove = ({ above }: Part) => above.some((p) => p.isMarked);
+
 /** What one note, or one listed start, says about some or all of a section */
 interface Fact {
   scope: Scope;
@@ -349,7 +358,7 @@ function factsIn(note: string, part: Part): Fact[] {
   }
   // "S. 36 partly in force; s. 36(1)(2) in force at 1.10.2010" has no start for (3). When it goes no further
   // than Royal Assent, it was not kept up, and tells nothing of what came after.
-  const isKeptUp = facts.some((f) => f.starts.some((s) => s.date));
+  const isKeptUp = isMarkedAbove(part) || facts.some((f) => f.starts.some((s) => s.date));
   return facts.map(({ scope, starts, isHeading }) => ({ scope, starts: isHeading && isKeptUp ? [] : starts }));
 }
 
@@ -366,29 +375,76 @@ function insertedIn({ type, text }: Note, part: Part): Start[] {
 
 // ─── Listed starts ───────────────────────────────────────────────────────────
 
-/** Of what a page lists before the text, the parts on when the law starts. */
-export const START_ELEMENTS = ["ukm:UnappliedEffect", "ukm:ComingIntoForce"];
-export const isAboutStart = (element: string) =>
-  element.startsWith("<ukm:ComingIntoForce") || /^<[^<>]*\sType="coming into force"/.test(element);
+/** Of what a page lists before the text, the kinds that say when the law starts or changes. */
+export const LISTED_ELEMENTS = ["ukm:UnappliedEffect", "ukm:ComingIntoForce"];
+
+const startTag = (element: string) => element.slice(0, element.indexOf(">") + 1);
+const isAboutStart = (element: string) => /^<[^<>]*\sType="coming into force"/.test(element);
+
+/**
+ * Whether a listed element is needed for the marks on the page at this path, as in "/ukpga/1996/18/section/108".
+ * A law can have hundreds of changes waiting, and most are to other sections.
+ */
+export function isNeededFor(element: string, path: string): boolean {
+  if (element.startsWith("<ukm:ComingIntoForce") || isAboutStart(element)) return true;
+  if (!isAboutChange(element) || !/<ukm:InForce\b[^<>]*\sDate="/.test(element)) return false;
+  // A paragraph of a schedule can have more than its number after that of the schedule, so all of that one is kept.
+  const id = /\/((?:section|regulation|article|rule)\/\w+|schedule(?:\/(?!(?:paragraph|part|chapter|crossheading)\/)\w+)?)(?=\/)/.exec(path)?.[1].replace("/", "-").toLowerCase();
+  if (!id) return false;
+  const { refs, ranges } = affectedBy(element);
+  // The parts of the law around a section are not in its path.
+  const isAround = (ref: string) => !/^(?:section|regulation|article|rule)-|\bparagraph-/.test(ref);
+  return refs.length === 0 || ranges.length > 0 || refs.some((ref) => isAround(ref) || `${ref.toLowerCase()}-`.startsWith(`${id}-`));
+}
+
+interface Affected {
+  /** As in "section-108-3-ha" */
+  refs: string[];
+  ranges: { kind: string; from: string; to: string }[];
+}
+
+/** The parts of the law that a listed change or start is on. */
+function affectedBy(effect: string): Affected {
+  const affected = /<ukm:AffectedProvisions>([\s\S]*?)<\/ukm:AffectedProvisions>/.exec(effect)?.[1] ?? "";
+  // No real one is on so many, and each is compared with the others.
+  const refs = [...affected.matchAll(/\sRef="([^"]*)"/g)].slice(0, 500).map((m) => m[1]);
+  return {
+    // "Sch. 5 para. 2" has one for the schedule too, which is not all meant.
+    refs: refs.filter((ref) => !refs.some((other) => other.startsWith(`${ref}-`))),
+    ranges: [...affected.matchAll(/<ukm:SectionRange\b[^<>]*>/g)].flatMap(([tag]) => {
+      const [, kind, from] = /^(.*-)(\w+)$/.exec(attribute(tag, "Start")) ?? [];
+      const end = attribute(tag, "End");
+      return kind && end.startsWith(kind) ? [{ kind, from, to: end.slice(kind.length) }] : [];
+    }),
+  };
+}
+
+const isIn = ({ refs, ranges }: Affected, id: string) =>
+  refs.includes(id) ||
+  ranges.some(({ kind, from, to }) => {
+    const own = id.startsWith(kind) ? id.slice(kind.length) : "";
+    return /^\w+$/.test(own) && isUpTo(from, own) && isUpTo(own, to);
+  });
+
+const listedEffects = (page: string) => page.match(/<ukm:UnappliedEffect\b[^<>]*(?<!\/)>[\s\S]*?<\/ukm:UnappliedEffect>/g) ?? [];
+
+/** The dates of a listed change or start, with what each is limited to */
+const listedStarts = (effect: string): { starts: Start[]; limits: string }[] =>
+  [...effect.matchAll(/<ukm:InForce\b[^<>]*>/g)].flatMap(([tag]) => {
+    const date = attribute(tag, "Date") && attribute(tag, "Date").split("-").map(Number).reverse().join(".");
+    const limits = `${attribute(tag, "Qualification")} ${attribute(tag, "OtherQualification")}`.replace(/^(?:Other|wholly in force) /, "");
+    return date ? [{ starts: startsIn(`${date} ${limits}`), limits: limits.trim() }] : [];
+  });
 
 /** The starts that the site lists for a section but has not worked into its text and notes yet. */
 function listedFacts(page: string, part: Part): Fact[] {
   const ids = [part.id, ...part.above.map((p) => p.id)];
-  return [...page.matchAll(/<ukm:UnappliedEffect\b[^<>]*(?<!\/)>[\s\S]*?<\/ukm:UnappliedEffect>/g)].flatMap(([effect]) => {
+  return listedEffects(page).flatMap((effect) => {
     if (!isAboutStart(effect)) return [];
-    const affected = /<ukm:AffectedProvisions>([\s\S]*?)<\/ukm:AffectedProvisions>/.exec(effect)?.[1] ?? "";
-    const refs = [...affected.matchAll(/\sRef="([^"]*)"/g)].map((m) => m[1]);
-    const isInRange = [...affected.matchAll(/\sStart="([a-z-]+)(\d+)"[^<>]*\sEnd="\1(\d+)"/g)].some(
-      ([, kind, from, to]) => part.id === `${kind}${part.number}` && Number(part.number) > Number(from) && Number(part.number) < Number(to)
-    );
-    if (!isInRange && !refs.some((ref) => ids.includes(ref) || ref.startsWith(`${part.id}-`))) return [];
-    const scope = scopeIn(attribute(effect.slice(0, effect.indexOf(">") + 1), "AffectedProvisions"), part);
-    const starts = [...effect.matchAll(/<ukm:InForce\b[^<>]*>/g)].flatMap(([tag]) => {
-      const date = attribute(tag, "Date") && attribute(tag, "Date").split("-").map(Number).reverse().join(".");
-      const limits = `${attribute(tag, "Qualification")} ${attribute(tag, "OtherQualification")}`.replace(/^(?:Other|wholly in force) /, "");
-      return date ? startsIn(`${date} ${limits}`) : [];
-    });
-    return starts.length > 0 ? [{ scope, starts }] : [];
+    const affected = affectedBy(effect);
+    if (!ids.some((id) => isIn(affected, id)) && !affected.refs.some((ref) => ref.startsWith(`${part.id}-`))) return [];
+    const starts = listedStarts(effect).flatMap((s) => s.starts);
+    return starts.length > 0 ? [{ scope: scopeIn(attribute(startTag(effect), "AffectedProvisions"), part), starts }] : [];
   });
 }
 
@@ -436,7 +492,8 @@ function stateOf(path: Path, facts: Fact[], part: Part, now: string): string {
   const later = starts.filter((s) => s.date > now).sort((a, b) => (a.date < b.date ? -1 : 1));
   // Without a word that it hasn't started, a page that is silent says nothing either way.
   const isSaidNot = (piece: Path) =>
-    part.isMarked || facts.some((f) => covers(f, piece) && (f.starts.length === 0 || f.starts.every((s) => s.date > now)));
+    part.isMarked ||
+    (isMarkedAbove(part) && facts.length > 0 && !facts.some((f) => covers(f, piece))) || facts.some((f) => covers(f, piece) && (f.starts.length === 0 || f.starts.every((s) => s.date > now)));
   // One "at Royal Assent" has no date, but the law has a year.
   const yearOf = (s: Start) => s.date.slice(0, 4) || (/\/[a-z]+\/(\d{4})\//.exec(part.address)?.[1] ?? "");
   const isLongAgo = (s: Start) => !s.isRestLater && (s.date || `${yearOf(s)}-12-31`) < yearsFromNow(-LONG_YEARS);
@@ -533,18 +590,23 @@ function together(states: { label: string; state: string }[]): string {
 const sentence = (text: string) =>
   `${text[0].toUpperCase()}${text.slice(1)}${text.includes(SOME_ONLY) ? ". This page doesn't say which" : ""}: `;
 
+/** The part of the law at this address, or else the first section, and the sections in it. */
+function asked(page: string, address: string): { part: Part; sections: Part[] } | null {
+  const parts = partsIn(page.replace(/<(Commentaries|Versions|Resources|ukm:Listed)\b[\s\S]*$/, ""));
+  const part = parts.find((p) => p.address === samePart(address)) ?? parts.find((p) => p.isSection);
+  return part ? { part, sections: part.isSection ? [part] : parts.filter((p) => p.isSection && p.above.includes(part)) } : null;
+}
+
 /**
  * A line for before the title of a part of a law that is not, or not wholly, in force. Empty when it is
  * in force, and when the page doesn't tell. `address` says which part, as the first section is meant without.
  */
 export function startMark(page: string, address = ""): string {
   const now = today();
-  const text = page.replace(/<(Commentaries|Versions|Resources|ukm:Starts)\b[\s\S]*$/, "");
-  const parts = partsIn(text);
-  const part = parts.find((p) => p.address === samePart(address)) ?? parts.find((p) => p.isSection);
-  if (!part) return "";
+  const found = asked(page, address);
+  if (!found) return "";
+  const { part, sections } = found;
   const notes = notesIn(page);
-  const sections = part.isSection ? [part] : parts.filter((p) => p.isSection && p.above.includes(part));
   const isAtMostMaybe = ({ state }: { state: string }) => !state || (state.includes(MAY_BE) && !state.includes(SOME_ONLY) && !state.includes("not shown"));
   const states = inOneYear(
     part.isSection
@@ -572,4 +634,193 @@ export function startMark(page: string, address = ""): string {
   }
   const all = `not all in force: ${together(states)}`;
   return sentence(all.length > MAX_CHARS ? "not all in force, and its parts have different start dates" : all);
+}
+
+// ─── Changes that are waiting ────────────────────────────────────────────────
+
+/** A change to the words of a law, and not one that only has them read in another way for some cases */
+const isAboutChange = (effect: string) => {
+  const tag = startTag(effect);
+  const type = attribute(tag, "Type");
+  return (
+    // "false" is for a change that the site will not make, as when its words were gone already.
+    attribute(tag, "RequiresApplied") === "true" &&
+    /^(?:(?:words?|entry|entries)\b.*\s)?(?:inserted|added|substituted|omitted|repealed|revoked|renumbered)\b/.test(type)
+  );
+};
+const REMOVED = /^(?:omitted|repealed|revoked)$/;
+/** "Act" for all of a law */
+const WHOLE_LAW = /^(?:Act|Order|Regulations|Regs?\.?|Rules)$/;
+
+interface Change {
+  date: string;
+  isSome: boolean;
+  places: string[];
+  /** The site's own words on whom it is for, as in "for the tax year 2028-29 and subsequent tax years" */
+  limits: string;
+  law: string;
+  /** Whether all of what was asked goes, or gets other words */
+  whole: "" | "removing" | "replacing";
+  /** The subsections, or for a schedule the paragraphs. None when it can't be said. */
+  removed: string[];
+  affected: string[];
+  added: string[];
+}
+
+/** The number that comes after "3A" or "7", as in "3B" and "8" */
+const numberAfter = (number: string) =>
+  number.replace(/\d+$|[A-Ya-y]$/, (end) => (/\d/.test(end) ? String(Number(end) + 1) : String.fromCharCode(end.charCodeAt(0) + 1)));
+
+/** "3A", "3B" and "3C" for a range from "3A" to "3C". Only its ends, when it can't be counted. */
+function numbersIn({ from, to }: { from: string; to: string }): string[] {
+  const numbers = [from];
+  while (numbers.length < 50 && numbers.at(-1) !== to) numbers.push(numberAfter(numbers.at(-1)!));
+  return numbers.at(-1) === to ? numbers : [from, to];
+}
+
+/** What a listed change does to the part asked for, or null when it is on something else. */
+function changeTo(part: Part, sections: Part[], effect: string): Pick<Change, "whole" | "removed" | "affected" | "added"> | null {
+  const type = attribute(startTag(effect), "Type");
+  const provisions = attribute(startTag(effect), "AffectedProvisions").replace(/ and (?:words?|(?:cross-)?headings?)\b/g, "");
+  // Such as "s. 20 heading", which leaves the rule as it is.
+  if (/\bheading\b/.test(provisions)) return null;
+  const isRemoved = REMOVED.test(type);
+  const isPutIn = /^(?:inserted|added)$/.test(type);
+  // "S. 139(1) Table" is not all of (1).
+  const isExact = !/\b(?!paras?\b|regs?\b|arts?\b|rules?\b|sch\b)[a-z]{3,}/i.test(provisions.replace(/\([^()]*\)/g, ""));
+  const none = { whole: "" as const, removed: [], affected: [], added: [] };
+  const isAll = isExact && (isRemoved || type === "substituted");
+  const whole = { ...none, whole: isRemoved ? ("removing" as const) : ("replacing" as const) };
+  if (WHOLE_LAW.test(provisions)) return isRemoved ? whole : null;
+
+  const to = affectedBy(effect);
+  // Words of a whole part of a law are changed in some of its sections, and it doesn't say which.
+  if (part.above.some((p) => isIn(to, p.id))) return isAll ? whole : null;
+  if (isIn(to, part.id)) {
+    if (isAll) return whole;
+    // One that is put in as a whole can't be the one on the page.
+    return isExact && isPutIn ? null : none;
+  }
+  if (!part.isSection) {
+    const inside = sections.filter((s) => isIn(to, s.id) || to.refs.some((ref) => ref.startsWith(`${s.id}-`)));
+    if (inside.length > 0) return { ...none, affected: inside.map((s) => nameOf(s)) };
+    return to.refs.some((ref) => ref.startsWith(`${part.id}-`)) ? none : null;
+  }
+  const shown = [...new Set(part.paths.map((path) => path[0]))];
+  const found = to.refs.filter((ref) => ref.startsWith(`${part.id}-`)).map((ref) => ref.slice(part.id.length + 1).split("-"));
+  for (const range of to.ranges.filter((r) => r.kind === `${part.id}-`)) {
+    const between = shown.filter((n) => isUpTo(range.from, n) && isUpTo(n, range.to));
+    found.push(...(isPutIn || between.length === 0 ? numbersIn(range) : between).map((n) => [n]));
+  }
+  if (found.length === 0) return null;
+  const tops = [...new Set(found.map(([top]) => top))];
+  // The site takes "s. 357CHA" for a chapter of section 357.
+  if (tops.some((top) => !/^(?:[A-Z]{0,2}\d+[A-Z]{0,3}|[A-Za-z]{1,3})$/.test(top))) return null;
+  const gone = tops.filter((top) => isRemoved && isExact && found.every((path) => path[0] !== top || path.length === 1));
+  const isAdded = (top: string) => isPutIn && !shown.includes(top);
+  return { ...none, removed: gone, affected: tops.filter((top) => !gone.includes(top) && !isAdded(top)), added: tops.filter(isAdded) };
+}
+
+const kindOf = ({ address, isSection }: Part) =>
+  /\/(section|regulation|article|rule|paragraph|schedule)\/[^/]*$/.exec(address)?.[1] ?? (isSection ? "section" : "part of the law");
+const nameOf = (part: Part) => `${kindOf(part)} ${part.number}`;
+
+/** A limit in the site's words, short and plain enough to repeat */
+const isPlain = (limits: string) => /^(?:for|in relation to|unless) [a-z\d ,-]{1,90}$/i.test(limits);
+
+/** The changes to a part of a law that have a date, but are not in its text. */
+function changesTo(part: Part, sections: Part[], page: string): Change[] {
+  return listedEffects(page).filter(isAboutChange).flatMap((effect) => {
+    const what = changeTo(part, sections, effect);
+    if (!what) return [];
+    const year = attribute(startTag(effect), "AffectingYear");
+    // Some titles are in two languages.
+    const title = plain(/<ukm:AffectingTitle>([\s\S]*?)<\/ukm:AffectingTitle>/.exec(effect)?.[1] ?? "").split(" / ")[0];
+    const law = title && `the ${title.replace(/^The /, "")}`;
+    return listedStarts(effect).flatMap(({ starts, limits }) => {
+      const isKnown = /\bin force\b|\bpurposes\b/.test(limits) || placesIn(limits).length > 0;
+      const words = !isKnown && isPlain(limits) ? limits : "";
+      return starts
+        // A law changes others from its own year on, and one from before it is a slip.
+        .filter((s) => s.date >= year && (s.places.length === 0 || part.extent.length === 0 || s.places.some((p) => part.extent.includes(p))))
+        .map(({ date, isSome, places }) => ({ ...what, date, places, law, limits: words, isSome: words ? false : isSome || (limits !== "" && !isKnown) }));
+    });
+  });
+}
+
+/** The day, place, law and subsections of changes on one day, or on some days that have all passed. */
+function describe(changes: Change[], part: Part, hasDetail: boolean): string {
+  const dates = [...new Set(changes.map((c) => c.date))].sort().map(inWords);
+  const places = changes.every((c) => c.places.length > 0) ? Object.keys(PLACES).filter((p) => changes.some((c) => c.places.includes(p))) : [];
+  const limits = changes.every((c) => c.limits === changes[0].limits) ? changes[0].limits : "";
+  const isLimited = (c: Change) => c.isSome || (c.limits !== "" && !limits);
+  const isMixed = !changes.every(isLimited) && changes.some((c) => isLimited(c) || (c.places.length > 0 && places.length === 0));
+  const some = isMixed ? ", some of it for some cases only" : changes.every(isLimited) ? " for some cases" : "";
+  const on = `on ${list(dates)}${inPlaces(places)}${some}${limits && ` (${limits})`}`;
+  if (!hasDetail) return on;
+
+  const laws = [...new Set(changes.map((c) => c.law))];
+  const by = laws.includes("") ? "" : laws.length > 2 ? `, by ${laws.length} laws` : `, by ${list(laws)}`;
+  const all = (names: string[]) => [...new Set(names)];
+  const removed = all(changes.flatMap((c) => c.removed));
+  const added = all(changes.flatMap((c) => c.added)).sort((a, b) => (isUpTo(a, b) ? -1 : 1));
+  const affected = all(changes.flatMap((c) => c.affected)).filter((name) => !removed.includes(name));
+  const shown = part.isSection ? all(part.paths.map((path) => path[0])) : [];
+  const order = all([...shown, ...removed, ...affected]);
+  // The first subsection has no number of its own on some pages.
+  if (order.length > shown.length) order.sort((a, b) => (isUpTo(a, b) ? -1 : 1));
+  /** "(1) to (3) and (5)" */
+  const span = (names: string[]) => {
+    const runs: string[][] = [];
+    for (const name of names) {
+      const last = runs.at(-1);
+      const before = last?.at(-1) ?? "";
+      if (last && (order.includes(name) ? order[order.indexOf(name) - 1] === before : numberAfter(before) === name)) last.push(name);
+      else runs.push([name]);
+    }
+    const label = (name: string) => (part.isSection ? `(${name})` : name);
+    return list(runs.flatMap((run) => (run.length < 3 ? run.map(label) : [`${label(run[0])} to ${label(run.at(-1)!)}`])));
+  };
+  const inOrder = (names: string[]) => order.filter((name) => names.includes(name));
+  const whole = changes.find((c) => c.whole)?.whole;
+  // When one of them doesn't say what it is on, a list of the others would look complete.
+  const isUnclear = changes.some((c) => !c.whole && c.removed.length + c.affected.length + c.added.length === 0);
+  const what = whole
+    ? `${whole} the whole ${kindOf(part)}`
+    : isUnclear
+      ? ""
+      : list([
+          removed.length > 0 ? `removing ${span(inOrder(removed))}` : "",
+          affected.length > 0 ? `affecting ${span(inOrder(affected))}` : "",
+          added.length > 0 ? `adding ${span(added)}` : "",
+        ].filter(Boolean));
+  return `${on}${by}${what && `, ${what}`}`;
+}
+
+/**
+ * A line for before the title of a part of a law that is due to change, or that has changed when the page
+ * doesn't show it yet. Says nothing of the new words, as the page doesn't have them. Empty when no change
+ * with a date is waiting: many without one were never started.
+ */
+export function changeMark(page: string, address = ""): string {
+  const found = asked(page, address);
+  if (!found) return "";
+  const { part, sections } = found;
+  const now = today();
+  const changes = changesTo(part, sections, page).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (changes.length === 0) return "";
+  const passed = changes.filter((c) => c.date <= now);
+  const coming = changes.filter((c) => c.date > now);
+  const next = coming.filter((c) => c.date === coming[0].date);
+  const later = [...new Set(coming.map((c) => c.date))].slice(1).map(inWords);
+  const said = (hasDetail: boolean) =>
+    [
+      passed.length > 0 && `A change to this ${kindOf(part)} was due ${describe(passed, part, hasDetail)}. The text here may not show it yet`,
+      next.length > 0 &&
+        `${passed.length > 0 ? "Another change" : `A change to this ${kindOf(part)}`} is due ${describe(next, part, hasDetail)}${
+          later.length > 0 ? `, with more due ${later.length > 1 ? `from ${later[0]} to ${later.at(-1)}` : `on ${later[0]}`}` : ""
+        }${passed.length > 0 ? "" : ". The text here doesn't show it yet"}`,
+    ].filter(Boolean).join(". ") + ": ";
+  const all = said(true);
+  return all.length > MAX_CHARS ? said(false) : all;
 }
