@@ -370,7 +370,7 @@ test.describe("what is searched for", () => {
       "Late Payment of Commercial Debts (Interest) Act 1998 set rate",
       "Does the Late Payment of Commercial Debts (Interest) Act 1998 set a rate?",
     ],
-    ["Equality Act pregnancy", "What does the Equality Act say about pregnancy?"],
+    ["Equality Act 2010 pregnancy", "What does the Equality Act say about pregnancy?"],
     // Follow-ups
     ["Housing Act 1988 section 8", HOUSING, "and section 8?"],
     ["Housing Act 1988 section 8", HOUSING, "What does section 8 say?"],
@@ -389,11 +389,16 @@ test.describe("what is searched for", () => {
     ],
     // A section goes only with the law it is said to be in
     ["Housing Act 1988 section 21 end", "Does the Renters' Rights Act 2025 end section 21 of the Housing Act 1988?"],
-    ["Renters' Rights Act 2025 abolished evictions", "Has the Renters' Rights Act 2025 abolished section 21 evictions?"],
-    ["Renters' Rights Act 2025 abolished", "Has the Renters' Rights Act 2025 abolished section 21?"],
-    ["Renters' Rights Act 2025 evictions banned", "Since the Renters' Rights Act 2025, are section 21 evictions banned?"],
-    ["Renters' Rights Act 2025 evictions banned", "Since the Renters' Rights Act 2025, section 21 evictions are banned?"],
-    ["Renters' Rights Act 2025 notices", "What happens to section 21 notices under the Renters' Rights Act 2025?"],
+    ["Housing Act 1988 section 21 abolished evictions", "Has the Renters' Rights Act 2025 abolished section 21 evictions?"],
+    ["Housing Act 1988 section 21 abolished", "Has the Renters' Rights Act 2025 abolished section 21?"],
+    ["Housing Act 1988 section 21 evictions banned", "Since the Renters' Rights Act 2025, are section 21 evictions banned?"],
+    ["Housing Act 1988 section 21 evictions banned", "Since the Renters' Rights Act 2025, section 21 evictions are banned?"],
+    ["Housing Act 1988 section 21 evictions banned", "Under the Renters' Rights Act 2025 section 21 evictions are banned?"],
+    ["Housing Act 1988 section 21 banned", "Under the Renters’ Rights Act 2025 section 21 is banned?"],
+    ["Housing Act 1988 section 21 notices", "What happens to section 21 notices under the Renters' Rights Act 2025?"],
+    ["Housing Act 1988 section 21", "What happens to section 21 under the Renters' Rights Act 2025?"],
+    ["Renters' Rights Act 2025 section 21", "What does section 21 of the Renters' Rights Act 2025 say?"],
+    ["Renters' Rights Act 2025", "What does the Renters' Rights Act 2025 say about section 13?"],
     [
       "Housing Act 1988 section 8 landlord disabled tenant",
       "Under the Equality Act 2010, can a landlord use section 8 of the Housing Act 1988 against a disabled tenant?",
@@ -406,13 +411,53 @@ test.describe("what is searched for", () => {
     ["Housing Act 1988 s.21", "What is s.21 Housing Act 1988?"],
     ["Housing Act 1988 section 21 notice", "What is a Housing Act 1988 section 21 notice?"],
     ["Equality Act 2010 section 20", "Under the Equality Act 2010, what does section 20 say?"],
-    ["Renters' Rights Act 2025 abolished", "Has the Renters' Rights Act 2025 abolished section 21?", "And section 8?"],
+    ["Housing Act 1988 section 8 abolished", "Has the Renters' Rights Act 2025 abolished section 21?", "And section 8?"],
     [
-      "Renters' Rights Act 2025 change tenants evictions",
+      "Housing Act 1988 section 21 evictions allowed",
       "What does the Renters' Rights Act 2025 change for tenants?",
       "Are section 21 evictions allowed?",
     ],
     ["Housing Act 1988 section 8 notices", HOUSING, "What about section 8 notices?"],
+    ["Housing Act 1988 section 21 notice valid", "Is a section 21 notice under the Housing Act 1988 valid?"],
+    ["Housing Act 1988 section 21", "What does the Housing Act 1988 say about section 21?"],
+    ["Housing Act 1988 section 21", "Housing Act 1988: section 21"],
+    ["Equality Act 2010 section 20", "What does the Equality Act 2010 say about section 20?"],
+    ["Equality Act 2010", "What does the Equality Act 2010 say about section 21?"],
+    ["Landlord and Tenant Act 1987 notice valid", "Is a section 21 notice under the Landlord and Tenant Act 1987 valid?"],
+    // The year is left out, or said first
+    ["Housing Act 1988 section 21", "What does section 21 of the Housing Act say?"],
+    ["Housing Act 1988 section 21", "what does section 21 of the housing act say"],
+    ["Housing Act 1988 section 21", "section 21 of the 1988 Housing Act"],
+    ["housing act 1996 section 21", "section 21 of the 1996 housing act"],
+    ["Housing Act 1988 section 21 end", "Does the Renters' Rights Act 2025 end section 21 of the Housing Act?"],
+    ["Housing Act 1988 section 21 abolished", "Has the Renters Rights Act abolished section 21?"],
+    ["Equality Act 2010 section 20", "What does section 20 of the Equality Act say?"],
+    ["Equality Act 2010 Section 8", "Section 8 of the Equality Act 2010"],
+    ["Consumer Rights Act 2015 section 20", "What does section 20 of the Consumer Rights Act say?"],
+    ["Equality Act 2006 section 9", "What does section 8 of the Equality Act 2006 say?", "And section 9 of the Equality Act?"],
+    ["Housing Act 1996 section 188", "What does section 184 of the Housing Act 1996 say?", "And section 188 of the Housing Act?"],
+    // Several laws have the name, and nothing says which
+    ["Housing Act section 214 deposits", "What does section 214 of the Housing Act say about deposits?"],
+    ["Employment Rights Act section 8", "What does section 8 of the Employment Rights Act say?"],
+    ["Social Housing Act section 21", "What does section 21 of the Social Housing Act say?"],
+    ["Data Protection Act old", "What did section 7 of the old Data Protection Act say?"],
+    // Sections 8 and 21 without a law, about renting
+    ["Housing Act 1988 section 21 notice valid", "Is a section 21 notice valid?"],
+    ["Housing Act 1988 section 8 landlord rent arrears", "Can my landlord use section 8 for rent arrears?"],
+    ["Housing Act 1988 section 21", "Can my landlord evict me?", "What does section 21 say?"],
+    ["Housing Act 1988 section 8 notice valid", "Is a section 21 notice valid?", "and section 8?"],
+    ["Housing Act 1988 section 21 landlord", REPAIRS, "Can my landlord use section 21?"],
+    ["Housing Act 1988 section 21 landlord", "What does the Renters' Rights Act 2025 change for tenants?", "Can my landlord still use section 21?"],
+    ["Housing Act 1988 section 21 notices", "What does the Equality Act 2010 say about section 21 notices?"],
+    // The same numbers, but not of that Act
+    ["Landlord and Tenant Act 1985 section 21", "What does section 20 of the Landlord and Tenant Act 1985 say?", "And section 21?"],
+    ["Equality Act 2010 section 21 apply landlords", "What does section 19 of the Equality Act 2010 say?", "Does section 21 apply to landlords?"],
+    ["section 11 repairs", "Is a section 21 notice valid?", "What does section 11 say about repairs?"],
+    ["Housing Act 1988 notice valid", "Is a section 21 notice valid?", "and section 13?"],
+    ["section 8 tenancy", "What does section 8 of my tenancy agreement mean for rent?"],
+    ["section 8 order", "Is a section 8 order needed for my child?"],
+    ["police section 8", "Can police use section 8 of PACE to search my rented flat?"],
+    ["8 stop landlord", "Can article 8 stop my landlord evicting me?"],
     // Not follow-ups
     ["section 106 agreement", HOUSING, "What is a section 106 agreement?"],
     ["small claims court", HOUSING, "What is the small claims court and how do I use it?"],
@@ -437,7 +482,7 @@ test.describe("what is searched for", () => {
     });
   });
 
-  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "section 21, ", "Act (", "against the "]) {
+  for (const run of ["Act 1988 ", "Housing Act 1988 ", "Housing/Act 1988 ", "The Housing Act ", "1988 housing act ", "landlord section 21 ", "section 21, ", "Act (", "against the "]) {
     test(`a question of only ${JSON.stringify(run)} doesn't hold up the server`, async () => {
       const question = run.repeat(Math.floor(CHAT_LIMITS.questionChars / run.length));
       const before = Date.now();
@@ -449,6 +494,9 @@ test.describe("what is searched for", () => {
   test("GOV.UK is still searched for a section of another law", async () => {
     const { calls } = await ask("justice", "Has the Renters' Rights Act 2025 abolished section 21 evictions?");
     expect(queries(calls).gov_guidance_search).toBe("Renters' Rights Act 2025 section 21 abolished evictions");
+    // It has pages about "section 21 notices", which don't name the Act.
+    const notice = await ask("justice", "Is a section 21 notice valid?");
+    expect(queries(notice.calls).gov_guidance_search).toBe("section 21 notice valid");
   });
 
   test("titles are searched for the law's name alone, and texts for the key words too", async () => {

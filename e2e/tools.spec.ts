@@ -612,8 +612,13 @@ test.describe("passages", () => {
       ["Housing Act 1988 section 21 eviction", ["Housing Act 1988"]],
       // Not among the laws found.
       ["housing act 2004 section 21", []],
-      // Without the year it could be any of several.
-      ["Housing Act section 21", []],
+      // Without a year, these two sections of "the Housing Act" are those of 1988.
+      ["Housing Act section 21", ["Housing Act 1988"]],
+      ["1988 housing act section 21", ["Housing Act 1988"]],
+      // Others could be of any of several, even when the words fit.
+      ["Housing Act section 21A", []],
+      ["Rent Act section 21 county court", []],
+      ["Landlord and Tenant Act section 21 written request", []],
       ["section 21", []],
       // Another kind of provision, which may be in a schedule.
       ["Housing Act 1988 article 21", []],
@@ -628,6 +633,15 @@ test.describe("passages", () => {
         expect(await lawsWithPassage(query)).toEqual(laws);
       });
     }
+
+    test("says when it can't tell which year is meant", async () => {
+      answerWith(answers);
+      const { results } = await search(legislationSearch, "Rent Act section 21 county court");
+      expect(results.map((r) => r.noPassage)).toEqual(
+        Array(3).fill("The search names a law without its year, and more than one could be meant.")
+      );
+      expect(asked.filter((url) => url.endsWith("data.xml"))).toEqual([]);
+    });
 
     test("says why the other laws have none, without opening them", async () => {
       answerWith(answers);
@@ -666,6 +680,8 @@ test.describe("passages", () => {
       "What does section 21 of the Housing Act 1988 say?",
       "section 21 eviction Housing Act 1988",
       "housing act 1988 sections 21 and 8",
+      "section 21 of the 1988 Housing Act",
+      "Housing Act section 21",
     ]) {
       test(`finds the Act first, with its section: ${query}`, async () => {
         answerWith(housingAct);
