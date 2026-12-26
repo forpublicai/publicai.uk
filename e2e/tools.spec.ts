@@ -16,7 +16,7 @@ import {
 // The GOV.UK and legislation samples are cut down from real answers seen in December 2026. The BBC
 // feeds could not be reached then, so those samples follow the RSS 2.0 shape with made-up stories.
 // Of the pages, govuk-page-claim and those named legislation-named-*, -order-*, -partly-repealed, -long-repeal,
-// -point-*, -schedule-*, -housing-*, -planning-*, -building-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
+// -point-*, -schedule-*, -housing-*, -planning-*, -building-*, -acts, -party-wall-*, -everyday-* and -start-* are cut down from real ones. The others (govuk-page-body, govuk-page-guide, legislation-contents and
 // legislation-section) were written by hand in the same shape, with short, partly made-up texts.
 
 interface Answer {
@@ -36,8 +36,8 @@ interface Answer {
   note?: string;
 }
 
-const search = (tool: { execute?: unknown }, query: string) =>
-  (tool.execute as (args: { query: string }, options: object) => Promise<Answer>)({ query }, {});
+const search = (tool: { execute?: unknown }, query: string, options = {}) =>
+  (tool.execute as (args: { query: string }, options: object) => Promise<Answer>)({ query }, options);
 
 const sample = (name: string) => () =>
   new Response(readFileSync(path.join(__dirname, "fixtures", name), "utf8"));
@@ -533,6 +533,171 @@ test.describe("legislation search", () => {
   });
 });
 
+test.describe("an Act named without its year", () => {
+  const PARTY_WALL = "/ukpga/1996/40";
+  const NO_SECTION = "No part of this page fits the search words.";
+  const ACTS = readFileSync(path.join(__dirname, "fixtures", "legislation-acts.xml"), "utf8").match(/<entry>[\s\S]*?<\/entry>/g)!;
+  const act = (title: string, address: string) =>
+    `<entry><title>${title}</title><link href="http://www.legislation.gov.uk${address}"/></entry>`;
+  const lookups = () => asked.filter((url) => url.includes("/primary/"));
+
+  /** Answers the search of titles as the site does: those that hold one of the phrases in quotation marks. */
+  function answerFrom(acts: string[], others: Record<string, () => Response> = {}) {
+    const plain = (text: string) => ` ${text.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+    const lookUp = () => {
+      const phrases = new URL(lookups().at(-1)!).searchParams.get("title")!.match(/"[^"]+"/g)!;
+      const titled = acts.filter((entry) => {
+        const title = plain(/<title>(.*?)<\/title>/.exec(entry)![1]);
+        return phrases.some((phrase) => title.includes(plain(phrase)));
+      });
+      return new Response(`<feed>${titled.join("")}</feed>`);
+    };
+    answerWith({
+      "primary/data.feed": lookUp,
+      "all/data.feed": sample("legislation-empty.xml"),
+      [`${PARTY_WALL}/contents/data.xml`]: sample("legislation-party-wall-contents.xml"),
+      [`${PARTY_WALL}/section/3/data.xml`]: sample("legislation-party-wall-3.xml"),
+      ...others,
+    });
+  }
+
+  for (const [mode, tool] of [["justice", legislationSearch], ["planning", planningLawSearch]] as const) {
+    for (const [query, title] of [
+      ["Does the Party Wall Act apply to my extension?", "Party Wall etc. Act 1996"],
+      ["does the party wall act apply to my extension", "Party Wall etc. Act 1996"],
+      ["Party Wall etc. Act extension", "Party Wall etc. Act 1996"],
+      ["Localism Act parish councils", "Localism Act 2011"],
+      ["Highways Act hedges", "Highways Act 1980"],
+      ["the old Localism Act", "Localism Act 2011"],
+      ["the council's Highways Act powers", "Highways Act 1980"],
+      ["Highways (Miscellaneous Provisions) Act bridges", undefined],
+      ["Highways (Amendment) Act scaffolding", "Highways (Amendment) Act 1986"],
+      // Several still stand, at least in part.
+      ["Commons Act village green", undefined],
+      ["Licensing Act pubs", undefined],
+      // The words mean one that is repealed, or could.
+      ["the old Highways Act on hedges", undefined],
+      ["Highways Act from 1959 on hedges", undefined],
+      // One of another name says nothing about this one.
+      ["Countryside Act footpaths", undefined],
+    ] as const) {
+      test(`in the ${mode} mode, "${query}" gives ${title ?? "no law by itself"}`, async () => {
+        answerFrom(ACTS);
+        const answer = await search(tool, query);
+        expect(lookups()).toHaveLength(1);
+        expect(answer.error).toBeUndefined();
+        expect(answer.query).toBe(query);
+        expect(answer.results.map((r) => r.title)).toEqual(title ? [title] : []);
+      });
+    }
+
+    test(`in the ${mode} mode, it has the text of the section asked for, or that fits`, async () => {
+      for (const query of ["What does section 3 of the Party Wall Act say?", "What notice do I have to give under the Party Wall Act?"]) {
+        answerFrom(ACTS);
+        const { results } = await search(tool, query);
+        expect(results.map((r) => r.title)).toEqual(["Party Wall etc. Act 1996"]);
+        expect(results[0].url).toMatch(/^https:.*\/ukpga\/1996\/40\//);
+        expect(results[0].passage).toContain("3. Party structure notices.");
+      }
+    });
+
+    test(`in the ${mode} mode, no other law takes its place when no section fits`, async () => {
+      const OTHER = "/uksi/2026/1";
+      answerFrom(ACTS, {
+        "all/data.feed": () => new Response(`<feed>${act("The Submarines (Party Wall Act) Order 2026", OTHER)}</feed>`),
+        [`${OTHER}/contents/data.xml`]: () =>
+          new Response(`<Contents><ContentsItem DocumentURI="http://www.legislation.gov.uk${OTHER}/article/1"><ContentsNumber>1</ContentsNumber><ContentsTitle>Submarines</ContentsTitle></ContentsItem></Contents>`),
+      });
+      const { results } = await search(tool, "Party Wall Act submarines");
+      expect(results.map((r) => [r.title, r.noPassage])).toEqual([["Party Wall etc. Act 1996", NO_SECTION]]);
+      expect(asked.filter((url) => url.includes(OTHER))).toEqual([]);
+    });
+  }
+
+  test("costs one request more, for whole names only", async () => {
+    answerFrom(ACTS);
+    await search(legislationSearch, "Party Wall Act extension");
+    expect(searches()).toHaveLength(3);
+    expect(new URL(lookups()[0]).searchParams.get("title")).toBe('"Party Wall act" OR "Party Wall etc act"');
+  });
+
+  for (const query of [
+    "Highways Act 1980 hedges",
+    "Housing Act section 21",
+    "Housing Act section 11",
+    "Equality Act section 20",
+    "Employment Rights Act section 98",
+    "Employment Rights Act section 23",
+    "Theft Act burglary",
+    "Town and Country Planning Act section 75 Scotland",
+    "section 21 eviction notice",
+    "Can the police act on noise?",
+    "How should the council act?",
+    "the criminal act of arson",
+    "landlord repairs",
+  ]) {
+    test(`"${query}" isn't looked up`, async () => {
+      answerFrom(ACTS);
+      await search(legislationSearch, query);
+      expect(lookups()).toEqual([]);
+    });
+  }
+
+  for (const [when, acts, title] of [
+    ["the older one is wholly repealed", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1992 (repealed 1.10.2010)", "/ukpga/1992/1/2010-10-01")], "Example Act 2010"],
+    ["the older one was repealed without a date", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1992(repealed)", "/ukpga/1992/1/2010-10-01")], "Example Act 2010"],
+    ["the older one was gone before 1991", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1970", "/ukpga/1970/1/enacted")], "Example Act 2010"],
+    ["it is so new that only its first text is there", [act("Example Act 2026", "/ukpga/2026/1/enacted")], "Example Act 2026"],
+    ["a newer one is there too", [act("Example Act 2026", "/ukpga/2026/1/enacted"), act("Example Act 2010", "/ukpga/2010/1/2026-01-01")], undefined],
+    ["the older one is yet to be repealed", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1992 (repealed 1.10.2099)", "/ukpga/1992/1/2026-01-01")], undefined],
+    ["part of the older one is repealed", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1992 (repealed in part)", "/ukpga/1992/1/2026-01-01")], undefined],
+    ["there is a local one of that name", [act("Example Act 2010", "/ukpga/2010/1/2026-01-01"), act("Example Act 1970", "/ukla/1970/1/enacted")], undefined],
+    ["the only one is repealed", [act("Example Act 1992 (repealed 1.10.2010)", "/ukpga/1992/1/2010-10-01")], undefined],
+    ["only longer names have it", [act("Example Act 2010 (Consequential Provisions) Act 2011", "/ukpga/2011/1/2026-01-01"), act("Fine Example Act 2010", "/ukpga/2010/2/2026-01-01")], undefined],
+    ["there are too many to tell", Array.from({ length: 100 }, (_, i) => act(i === 0 ? "Example Act 2010" : `Fine Example Act ${1900 + i}`, `/ukpga/2010/${i + 1}/2026-01-01`)), undefined],
+  ] as const) {
+    test(`gives ${title ?? "none"} when ${when}`, async () => {
+      answerFrom([...acts]);
+      const { results } = await search(legislationSearch, "Example Act duties");
+      expect(results.map((r) => r.title)).toEqual(title ? [title] : []);
+    });
+  }
+
+  for (const [questions, query, title] of [
+    [["What does the Building Act say about dangerous buildings?"], "Building Act dangerous buildings", "Building Act 1984"],
+    [["I live in Scotland.", "What does the Building Act say about dangerous buildings?"], "Building Act dangerous buildings", undefined],
+    [["I used to live in Scotland.", "What does the Building Act say in England?"], "Building Act", "Building Act 1984"],
+    // Scotland has no other law of this name.
+    [["I live in Scotland.", "What does the Party Wall Act say?"], "Party Wall Act", "Party Wall etc. Act 1996"],
+    [["What does the Highways Act say?", "And the old one?"], "Highways Act", undefined],
+    [["My house was built in 1959.", "What does the Highways Act say?"], "Highways Act", "Highways Act 1980"],
+  ] as const) {
+    test(`after "${questions.join('" then "')}", gives ${title ?? "none"}`, async () => {
+      answerFrom(ACTS);
+      const { results } = await search(legislationSearch, query, { isSettled: true, questions });
+      expect(results.map((r) => r.title)).toEqual(title ? [title] : []);
+    });
+  }
+
+  test("a lookup that fails leaves the search as it was, and is only an error when nothing is found", async () => {
+    const failing = { "primary/data.feed": status(503) };
+    answerWith({ ...failing, "all/data.feed": () => new Response(`<feed>${act("The Example Order 2026", "/uksi/2026/1")}</feed>`) });
+    const { results, error } = await search(legislationSearch, "Party Wall Act extension");
+    expect(results.map((r) => r.title)).toEqual(["The Example Order 2026"]);
+    expect(error).toBeUndefined();
+
+    answerWith({ ...failing, "all/data.feed": sample("legislation-empty.xml") });
+    expectFailure(await search(legislationSearch, "Party Wall Act extension"), "legislation.gov.uk returned 503");
+  });
+
+  test("the Act is given even when the other searches fail", async () => {
+    answerFrom(ACTS, { "all/data.feed": status(503) });
+    const { results, error } = await search(legislationSearch, "Party Wall Act section 3");
+    expect(results.map((r) => r.title)).toEqual(["Party Wall etc. Act 1996"]);
+    expect(error).toBeUndefined();
+  });
+});
+
 test.describe("the law search of the planning mode", () => {
   const PLANNING = "/ukpga/1990/8";
   const HIGHWAYS = "/ukpga/1980/66";
@@ -581,7 +746,6 @@ test.describe("the law search of the planning mode", () => {
   }
 
   for (const query of [
-    "section 106 of the highways act",
     "section 106 agreement Scotland",
     "section 106 order",
     "section 278 agreement",
@@ -601,6 +765,13 @@ test.describe("the law search of the planning mode", () => {
   test("a section of a law that is named is that law's", async () => {
     answerWith(laws);
     const { results } = await search(planningLawSearch, "Highways Act 1980 section 106");
+    expect(results.map((r) => r.title)).toEqual(["Highways Act 1980"]);
+    expect(results[0].passage).toContain("Agreement on bridges");
+  });
+
+  test("a law named in small letters is that law too", async () => {
+    answerWith(laws);
+    const { results } = await search(planningLawSearch, "section 106 of the highways act");
     expect(results.map((r) => r.title)).toEqual(["Highways Act 1980"]);
     expect(results[0].passage).toContain("Agreement on bridges");
   });
@@ -836,6 +1007,9 @@ test.describe("passages", () => {
     const address = (path: string) => `http://www.legislation.gov.uk/${path}`;
     const entries = LAWS.map((l) => `<entry><title>${l.title}</title><link href="${address(l.path)}"/></entry>`);
     const answers = {
+      // More than one Rent Act still stands.
+      "primary/data.feed": () =>
+        new Response(`<feed>${entries.join("")}<entry><title>Rent Act 1965</title><link href="${address("ukpga/1965/75/1991-02-01")}"/></entry></feed>`),
       "data.feed": () => new Response(`<feed>${entries.join("")}</feed>`),
       ...Object.fromEntries(
         LAWS.flatMap(({ path, section, text }) => [

@@ -693,7 +693,7 @@ export function lawSearches(query: string, wordsOf: WordsOf): { title: string; t
 }
 
 /** An Act named without its year. Only capitals tell it from the verb. */
-const ACT_WITHOUT_YEAR = /(?<=\p{Lu}[\p{L}'’-]*\)?\s)Act\b/u;
+const ACT_WITHOUT_YEAR = /(?<=\p{Lu}[\p{L}'’-]*\)?\s(?:etc\.?\s)?)Act\b/u;
 
 // ─── Where an article is ─────────────────────────────────────────────────────
 
@@ -772,6 +772,8 @@ export const withoutPlaces = (text: string) =>
 // 4. Those two sections with no law, in a question about renting, are of the same Act.
 // 5. A section in WELL_KNOWN, asked for with the law's name, is of the Act given there.
 // 6. In the planning mode, a section in PLANNING_SECTIONS with no law is of the Act of 1990.
+// 7. Any other name is looked up on legislation.gov.uk, and means the one Act of that name that still
+//    stands, if there is only one: see "Acts looked up by name" below.
 
 /** The Act that sections 8 and 21 are known from */
 const RENTING_ACT = "Housing Act 1988";
@@ -950,6 +952,22 @@ const BEFORE_DATE =
   /\b(in|since|from|by|until|till|before|after|during|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
 /** What comes before a name in small letters, to tell "the children act" from "children act" */
 const BEFORE_NAME = new RegExp(String.raw`(?:\b(?:the|of|under|in|from)(?: [\w'’]+)?|${NUMBERED.source})[ ,(:]*$`, "i");
+/** "The party wall act" in small letters is a name after these words, when it isn't "can the council act on this?" */
+const RIGHT_BEFORE_NAME = /(?:^|\s)(?:the|under|of)\s*$/i;
+const CAN_ACT = /\b(?:can|could|should|shall|must|may|might|will|would|do|does|did|to|how|when|why|if|that|because)\s+the\s*$/i;
+const ENDS_ACTING =
+  /^\s*(?:$|[.,;:?!)]|(?:on|as|for|if|when|while|against|to|in|at|before|after|without|with|within|under|upon|now|like|unless|because|about|over|and|or|alone|together|(?!(?:app|comp|re|imp|supp)ly\b)\w+ly)\b)/i;
+/** What someone did, as in "the criminal act" */
+const A_DEED = /\b(?:criminal|unlawful|illegal|wrongful|sexual|violent|deliberate|negligent|terrorist|physical|actual|entire|first|final|old|relevant)\s+act$/i;
+
+/** Whether "act" in small letters ends the name of a law, from the words around it. */
+const isNameInSmallLetters = (before: string, name: string, after: string) =>
+  /\s/.test(name) && RIGHT_BEFORE_NAME.test(before) && !A_DEED.test(name) && !(CAN_ACT.test(before) && ENDS_ACTING.test(after));
+
+/** "party wall act" as "Party Wall Act" */
+const inCapitals = (name: string) =>
+  name.replace(/[\p{L}'’]+/gu, (word) => (JOINS_NAMES.test(word) || JOINS_CAPITALS.test(word) || word === "the" ? word : word[0].toUpperCase() + word.slice(1)));
+
 const EARLIER_ONE = /\b(old|older|previous|former|earlier|original|first)$/i;
 
 /** The text with the year of each Act that rules 1 and 2 settle, and which of them rule 2 did. */
@@ -985,8 +1003,11 @@ function withYears(query: string, wordsOf: WordsOf): { text: string; assumed: Se
       /^[ ,(:]*\0/.test(swapSchedules(text.slice(end), () => "\0")) || /\0[ ,(:]*$/.test(swapSchedules(before, () => "\0"));
     const isShared = hasSection && isBesideName;
     const shared = isShared ? sharedName(nameAfter ?? name) : undefined;
+    const asWritten = nameAfter ?? name;
+    const isSmall = !yearFirst && !ACT_WITHOUT_YEAR.test(name) && sharedName(name) === undefined;
     const written =
-      law ?? shared ?? (bareName(nameAfter ?? name) === "housing act" ? "Housing Act" : (nameAfter ?? name));
+      law ?? shared ?? (bareName(asWritten) === "housing act" ? "Housing Act"
+        : isSmall && isNameInSmallLetters(before, name, text.slice(end)) ? inCapitals(name) : asWritten);
     done += `${before}${yearFirst ? `${yearFirst} ` : ""}${written}`;
   }
   return { text: done + text.slice(from), assumed };
@@ -1022,6 +1043,8 @@ export interface LawReference {
   isYearAssumed: boolean;
   /** Whether `law` is named without its year in words that point to another Act than the well-known one */
   isOtherAct: boolean;
+  /** Whether words beside `law`, named without its year, say which Act of that name is meant: "the old Highways Act" */
+  isOldOrNew: boolean;
   /** Every law the question names with its year */
   dated: string[];
   /**
@@ -1208,9 +1231,11 @@ function placeAndRest(
   return { place: placeName(together(own)), rest: oneSpace(rest.replace(/[\ue000-\uefff]/g, " ")) };
 }
 
-/** Before a name, "the new Employment Rights Act" or "Labour's". After it, "Employment Rights Act (from 2025)". */
+/** Before a name, "the new Employment Rights Act". After it, "Employment Rights Act (from 2025)". */
 const OTHER_BEFORE =
-  /(?:\b(?:new|newer|newest|latest|recent|recently passed|updated|revised|upcoming|old|older|previous|former|earlier|original|first|second|other)|['’]s|s['’])(?: uk)? $/i;
+  /\b(?:new|newer|newest|latest|recent|recently passed|updated|revised|upcoming|old|older|previous|former|earlier|original|first|second|other)(?: uk)? $/i;
+/** "Labour's Employment Rights Act" is the new one, but "the council's Highways Act powers" are just its own. */
+const WHOSE_ACT = /(?:['’]s|s['’])(?: uk)? $/i;
 /** After it, in the same sentence: "that just passed", "that came in this year", "in force yet" */
 const CAME_IN = "(?:passed|c[ao]me (?:in|into force)|coming (?:in|into force)|brought in|introduced|enacted|bec[ao]me law)";
 const LATELY = "(?:recently|lately|(?:earlier )?(?:last|this) (?:year|month|week|spring|summer|autumn|winter))";
@@ -1221,15 +1246,18 @@ const RECENT_AFTER = new RegExp(
 const yearAfter = (years: string[]) =>
   new RegExp(String.raw`^[^.?!]{0,20}?[ ,(]*(?:\b(?:of|from|made in|passed in|introduced in|came in)|[,(]) ?(?:${years.join("|")})\b`, "i");
 
-/** Whether a question means another Act than the one its name is best known for. `laws` are swapped for marks in `text`. */
-function meansOtherAct(text: string, laws: string[], name: string, known: WellKnown): boolean {
-  if (laws.some((law) => /\d{4}$/.test(law) && isLaw(withoutYear(law), name))) return true;
-  if (turnsToOtherAct(text, name)) return true;
-  return laws.some((law, i) => {
+/** Whether the words around a law's name say that it is an older or a newer one, or one of these years. `laws` are swapped for marks in `text`. */
+const isOldOrNewIn = (text: string, laws: string[], name: string, years: string[]): boolean =>
+  laws.some((law, i) => {
     if (!isLaw(law, name)) return false;
     const [before, after = ""] = text.split(String.fromCharCode(FIRST_LAW + i));
-    return OTHER_BEFORE.test(before) || RECENT_AFTER.test(after) || yearAfter(known.otherYears).test(after);
+    return OTHER_BEFORE.test(before) || (wellKnownFor(name) !== undefined && WHOSE_ACT.test(before)) || RECENT_AFTER.test(after) || yearAfter(years).test(after);
   });
+
+/** Whether a question means another Act than the one its name is best known for. */
+function meansOtherAct(text: string, laws: string[], name: string, known: WellKnown): boolean {
+  if (laws.some((law) => /\d{4}$/.test(law) && isLaw(withoutYear(law), name))) return true;
+  return turnsToOtherAct(text, name) || isOldOrNewIn(text, laws, name, known.otherYears);
 }
 
 /**
@@ -1280,6 +1308,7 @@ export function lawReference(question: string, wordsOf: WordsOf, { isRentingTalk
     otherSection: "",
     isYearAssumed: assumed.has(laws[0]),
     isOtherAct: false,
+    isOldOrNew: laws.length > 0 && (NEW_ACT.test(text) || isOldOrNewIn(text, laws, laws[0], [YEAR])),
     dated: laws.filter((law) => /\d{4}$/.test(law) && !assumed.has(law)),
     lawBeside: "",
     isThing: false,
@@ -1403,6 +1432,73 @@ export function lawsOfUse<T extends { title: string }>(query: string, results: (
   // "Town and Country Planning Act" can be the Scottish one of 1997 too.
   const names = [isYearAssumed ? withoutYear(law) : law, ...dated];
   return results.filter((r) => says(r) && names.some((name) => isOfName(r.title, name)));
+}
+
+// ─── Acts looked up by name ──────────────────────────────────────────────────
+
+/**
+ * The Act a search names without its year, when legislation.gov.uk has to say which it is. Null for
+ * the names that the rules above are for, which they leave without a year only for a reason.
+ */
+export function actToLookUp(query: string, wordsOf: WordsOf): string | null {
+  if (LAW_NAME.test(tidyNames(query))) return null;
+  const { law, byNumber } = lawReference(query, wordsOf);
+  if (byNumber || !/\sact$/i.test(law) || sharedName(law) || isLaw(law, "Housing Act")) return null;
+  return isLaw(law, withoutYear(PLANNING_ACT)) ? null : law;
+}
+
+/**
+ * What to search titles for, to be given every Act of that name. In quotation marks, only those words
+ * in that order fit: the words alone are in hundreds of titles. An Act for Scotland or Northern
+ * Ireland says so in its name, and only matters for someone who asks from there.
+ */
+export function titlesOfAct(name: string, isElsewhere: boolean): string {
+  const start = name.replace(/\betc\b/gi, " ").replace(/[^\p{L}\p{N}'’]+/gu, " ").trim().replace(/^the\s+|\s+act$/gi, "");
+  const ends = ["act", "etc act", ...(isElsewhere ? ["scotland act", "northern ireland act", "northern ireland order"] : [])];
+  return ends.map((end) => `"${start} ${end}"`).join(" OR ");
+}
+
+/** How the site ends the title of an Act that is wholly repealed: "(repealed 5.11.1993)" */
+const REPEALED_TITLE = /\s*\(repealed(?:\s+(\d{1,2})\.(\d{1,2})\.(\d{4}))?\)\s*$/i;
+/** The same with anything else in the brackets, as for one repealed only in part */
+const SAYS_REPEALED = /\s*\([^()]*\brepealed\b.*\)\s*$/i;
+
+/**
+ * Whether any of an Act may still stand, from what the site's list says of it. An Act that was wholly
+ * repealed before February 1991 has no other text there than the one first passed. Local Acts mostly
+ * don't either, whether they stand or not.
+ */
+function mayStand({ title, url }: { title: string; url: string }): boolean {
+  const [isRepealed, day, month, year] = REPEALED_TITLE.exec(title) ?? [];
+  if (isRepealed) return year !== undefined && Date.UTC(Number(year), Number(month) - 1, Number(day)) > Date.now();
+  const isAsPassed = /\/(?:ukpga|apgb|aep|aosp)\/.*\/enacted$/.test(url);
+  return !(isAsPassed && Number(/\d{4}$/.exec(title)?.[0] ?? 0) < 1991);
+}
+
+export const isAskedOfElsewhere = (questions: string[]) => isLastPlaceIn(questions, SCOTLAND_OR_NI);
+
+/**
+ * Of the Acts found for a name without its year, the one it means: the only one of that whole name
+ * that may still stand. Undefined when there are several, or the questions may mean another.
+ */
+export function actMeant<T extends { title: string; url: string }>(name: string, acts: T[], questions: string[], wordsOf: WordsOf): T | undefined {
+  const wholeName = (title: string) => bareName(withoutYear(title.replace(SAYS_REPEALED, "")).replace(/^the\s+/i, "").replace(/\betc\b\.?/gi, " "));
+  const own = acts.filter(({ title }) => wholeName(title) === wholeName(name));
+  const [act, ...others] = own.filter(mayStand);
+  if (!act || others.length > 0 || !/ \d{4}$/.test(act.title)) return undefined;
+  const isOldOrNew = (question: string) => {
+    const { law, isOldOrNew } = lawReference(question, wordsOf);
+    return law ? isOldOrNew && isLaw(law, name) : NEW_ACT.test(question);
+  };
+  if (own.length > 1 && questions.some(isOldOrNew)) return undefined;
+  const isOfElsewhere = ({ title }: T) => title !== act.title && plainName(title.replace(/\border\b/i, "Act")) === plainName(name);
+  return isAskedOfElsewhere(questions) && acts.some((a) => mayStand(a) && isOfElsewhere(a)) ? undefined : act;
+}
+
+/** A search with the name of the Act it is for written in full, year included. */
+export function withActTitle(query: string, name: string, title: string, wordsOf: WordsOf): string {
+  const { text } = withYears(query, wordsOf);
+  return text.includes(name) ? text.replace(name, () => title) : `${title} ${text}`;
 }
 
 /** Whether a law is the one the planning mode's sections known by number are in. */

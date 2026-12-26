@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
-import { USER_AGENT, addPassages, lawKnownFor, lawSearches, lawsNamed, lawsOfUse, withLawYear, withPlanningAct } from "./passages";
+import { USER_AGENT, actMeant, actToLookUp, addPassages, isAskedOfElsewhere, lawKnownFor, lawSearches, lawsNamed, lawsOfUse, titlesOfAct, withActTitle, withLawYear, withPlanningAct } from "./passages";
 
 // parseTagValue is off so a headline that is only a number stays a string.
 const xmlParser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
@@ -778,8 +778,12 @@ interface AtomEntry {
 
 // The search has no JSON answer: /search gives a web page whatever format is asked for. The Atom
 // feed is the documented one. Every word has to appear, in the title or anywhere in the text.
-async function readLegislationFeed(field: "title" | "text", query: string): Promise<AtomEntry[]> {
-  const url = `https://www.legislation.gov.uk/all/data.feed?${field}=${encodeURIComponent(query)}&results-count=${MAX_RESULTS}`;
+async function readLegislationFeed(
+  field: "title" | "text",
+  query: string,
+  { kind, count }: { kind: "all" | "primary"; count: number } = { kind: "all", count: MAX_RESULTS }
+): Promise<AtomEntry[]> {
+  const url = `https://www.legislation.gov.uk/${kind}/data.feed?${field}=${encodeURIComponent(query)}&results-count=${count}`;
   const res = await fetchSource("legislation.gov.uk", url, 3600);
   const parsed = xmlParser.parse(await res.text());
   if (parsed?.feed === undefined) throw new Error("legislation.gov.uk sent something that is not a feed");
@@ -793,31 +797,53 @@ function legislationPage(entry: AtomEntry): string {
   return (page?.["@_href"] ?? "").replace(/^http:/, "https:");
 }
 
-/** Set by a caller that has already worked out from the whole conversation which law is meant */
-export interface LawSearchOptions {
-  isSettled?: boolean;
+const resultFrom = (entry: AtomEntry): SearchResult => ({
+  title: textOf(entry.title).slice(0, 120),
+  url: legislationPage(entry),
+  summary: textOf(entry.summary).slice(0, 200),
+  published: textOf(entry.published) || textOf(entry.updated),
+  source: "legislation.gov.uk",
+});
+
+/** More Acts than this with one name in their titles, and which is meant can't be told. */
+const MOST_OF_A_NAME = 100;
+
+/** The Act that a name without its year means, if the site has just one of that name that still stands. */
+async function findAct(name: string, questions: string[]): Promise<SearchResult | undefined> {
+  const titles = titlesOfAct(name, isAskedOfElsewhere(questions));
+  const acts = await readLegislationFeed("title", titles, { kind: "primary", count: MOST_OF_A_NAME });
+  return acts.length < MOST_OF_A_NAME ? actMeant(name, acts.map(resultFrom), questions, topicWords) : undefined;
 }
 
-async function searchLegislation(query: string, isSettled = false, isOnlyOfUse = false) {
+/** Set by a caller that knows the whole conversation */
+export interface LawSearchOptions {
+  /** It has already worked out which law is meant, as far as the words can tell */
+  isSettled?: boolean;
+  /** What the visitor asked, first to last. The search itself may leave out "the old" or "in Scotland". */
+  questions?: string[];
+}
+
+async function searchLegislation(query: string, { isSettled = false, questions = [query] }: LawSearchOptions, isOnlyOfUse = false) {
   try {
     // Titles first, so that asking for an Act by name finds the Act and not only those citing it.
     const dated = [lawKnownFor(query, topicWords), withLawYear(query, topicWords, isSettled)].filter(Boolean).join(" ");
     const { title, text } = lawSearches(dated, topicWords);
-    const { values: feeds, failure } = await readAll([
-      readLegislationFeed("title", title),
-      readLegislationFeed("text", text),
-    ]);
+    const reading = readAll([readLegislationFeed("title", title), readLegislationFeed("text", text)]);
+    // Awaited below, unless the Act is found first.
+    reading.catch(() => {});
+    const name = actToLookUp(dated, topicWords);
+    let notLookedUp: unknown;
+    const act = name === null ? undefined : await findAct(name, questions).catch((err) => void (notLookedUp = err));
+    if (name !== null && act) {
+      // It is the law that was asked for, whether or not a section of it fits. No other takes its place.
+      const passages = await addPassages(withActTitle(dated, name, act.title, topicWords), [act], topicWords);
+      return found(query, passages, "legislation.gov.uk API");
+    }
+    const { values: feeds, failure = notLookedUp } = await reading;
     const byUrl = new Map<string, SearchResult>();
     for (const entry of feeds.flat()) {
-      const url = legislationPage(entry);
-      if (!url || byUrl.has(url)) continue;
-      byUrl.set(url, {
-        title: textOf(entry.title).slice(0, 120),
-        url,
-        summary: textOf(entry.summary).slice(0, 200),
-        published: textOf(entry.published) || textOf(entry.updated),
-        source: "legislation.gov.uk",
-      });
+      const result = resultFrom(entry);
+      if (result.url && !byUrl.has(result.url)) byUrl.set(result.url, result);
     }
     const all = [...byUrl.values()];
     const named = lawsNamed(dated, all.map((r) => r.title));
@@ -842,7 +868,7 @@ export const legislationSearch = tool({
       .string()
       .describe("The name of an Act with its year, and a section or schedule if you know it, as in 'Housing Act 1988 section 21'. Or two or three key words: every word has to appear, so keep it short"),
   }),
-  execute: ({ query }, options) => searchLegislation(query, ((options ?? {}) as LawSearchOptions).isSettled),
+  execute: ({ query }, options) => searchLegislation(query, (options ?? {}) as LawSearchOptions),
 });
 
 /** The same search for the planning mode, where a "section 106 agreement" is under one Act. */
@@ -856,11 +882,11 @@ export const planningLawSearch = tool({
       .describe("The name of an Act with its year, and a section or schedule if you know it, as in 'Town and Country Planning Act 1990 section 106'"),
   }),
   execute: async ({ query }, options) => {
-    const { isSettled } = (options ?? {}) as LawSearchOptions;
-    const search = isSettled ? query : withPlanningAct(query, topicWords);
+    const said = (options ?? {}) as LawSearchOptions;
+    const search = said.isSettled ? query : withPlanningAct(query, topicWords);
     if (search !== null) {
       // Laws that only share a word would push the guidance out of sight.
-      return { ...(await searchLegislation(search, isSettled, true)), query };
+      return { ...(await searchLegislation(search, said, true)), query };
     }
     return {
       ...found(query, [], "legislation.gov.uk API"),

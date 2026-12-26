@@ -777,6 +777,11 @@ test.describe("what is searched for", () => {
     ["Highways Act 1980 section 106", "What does section 106 of the Highways Act 1980 say?"],
     [`${BUILDING_ORDER} Schedule 2 Part 1 Class B lofts`, "What does Class B of Part 1 of Schedule 2 to the General Permitted Development Order 2015 say about lofts?"],
     [`${BUILDING_ORDER} Schedule 2 Part 1 Class A`, "What does GPDO 2015 Sch 2 Pt 1 Class A say?"],
+    // Acts whose year legislation.gov.uk is asked for
+    ["Party Wall Act apply extension", "Does the Party Wall Act apply to my extension?"],
+    ["Party Wall Act apply extension", "does the party wall act apply to my extension?"],
+    ["Highways Act section 106", "What does section 106 of the highways act say?"],
+    ["Party Wall Act section 6 apply loft", "Does the Party Wall Act apply to my loft?", "What about section 6?"],
     // Follow-ups
     [`${BUILDING_ORDER} Schedule 2 Part 1 Class B`, "What does Schedule 2 Part 1 Class A of the General Permitted Development Order 2015 say?", "And Class B?"],
     [`${BUILDING_ORDER} Schedule 2 Part 1 paragraph B.2`, "What does Schedule 2 Part 1 paragraph B.1 of the General Permitted Development Order 2015 say?", "And paragraph B.2?"],
@@ -803,7 +808,6 @@ test.describe("what is searched for", () => {
     ["Can I claim unfair dismissal?"],
     ["What is an article 4 direction?"],
     ["What is a section 278 agreement?"],
-    ["What does section 106 of the highways act say?"],
     ["What does section 106 of my lease mean?"],
     ["Is a section 21 notice valid?"],
     ["What is a section 106 agreement?", "And in Scotland?"],
@@ -813,6 +817,26 @@ test.describe("what is searched for", () => {
       const { calls } = await ask("planning", ...asked);
       expect(calls.map((c) => c.toolName)).toEqual(["planning_search", "gov_guidance_search"]);
       expect(searched.filter((url) => url.href.startsWith(LAW))).toEqual([]);
+    });
+  }
+
+  for (const mode of ["justice", "planning"] as const) {
+    test(`in the ${mode} mode, an Act named without its year is found, and the model is given it`, async () => {
+      const act = (title: string, address: string) => `<entry><title>${title}</title><link href="http://www.legislation.gov.uk${address}"/></entry>`;
+      sources = {
+        [`${LAW}primary/data.feed`]: `<feed>${act("Building Act 1984", "/ukpga/1984/55/2026-07-01")}${act("Building (Scotland) Act 2003", "/asp/2003/8/2026-01-01")}</feed>`,
+        [`${LAW}all/data.feed`]: `<feed>${act("The Building Regulations 2010", "/uksi/2010/2214")}</feed>`,
+        [GOV]: GUIDANCE,
+      };
+      const { results } = await ask(mode, "Is my wall dangerous under the Building Act?");
+      const laws = results.flatMap((r) => r.result.results).filter((r) => r.source === "legislation.gov.uk");
+      expect(laws.map((r) => r.title)).toEqual(["Building Act 1984"]);
+      expect(received[0].messages.at(-1)!.content).toContain("Building Act 1984 (legislation.gov.uk)");
+
+      // The search has no room for all of what was said, but which Act is meant depends on it.
+      const elsewhere = await ask(mode, "I live in Scotland.", "Is my wall dangerous under the Building Act?");
+      expect(queries(elsewhere.calls).legislation_search).toBe("Building Act wall dangerous");
+      expect(JSON.stringify(elsewhere.results)).not.toContain("Building Act 1984");
     });
   }
 
