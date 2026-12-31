@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { isDemoMode } from "@/lib/demo-mode";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "There is no sign-in | Public AI prototype",
 };
 
 export default function SignInPage() {
+  // The demo opens at its made-up sign-in
+  if (isDemoMode()) redirect("/");
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
       <header className="border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">

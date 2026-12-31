@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useState, useSyncExternalStore } from "react";
 import { homeCopy, type TourStepId } from "@/components/demo/home-copy";
 import { LiveChat } from "@/components/demo/LiveChat";
-import { SampleChat } from "@/components/demo/SampleChat";
 import type { AnsweringModel } from "@/lib/chat-model";
 import { packedInAddress } from "@/lib/share-link";
 
@@ -19,11 +18,11 @@ const onAddressChange = (onChange: () => void) => {
 };
 
 /**
- * The home page. With no `model` it is only a demo, with made-up conversations to play.
+ * The home page when a model answers. In demo mode the site shows ServiceDemo instead.
  *
  * The server can't see the whole address, so nothing is drawn until the browser has read it.
  */
-export function HomePage({ model }: { model: AnsweringModel | null }) {
+export function HomePage({ model }: { model: AnsweringModel }) {
   const address = useSyncExternalStore(
     onAddressChange,
     () => window.location.href,
@@ -54,7 +53,7 @@ function handlePartLink(e: React.MouseEvent) {
   part.focus({ preventScroll: true });
 }
 
-function HomeContent({ packed, model }: { packed: string | null; model: AnsweringModel | null }) {
+function HomeContent({ packed, model }: { packed: string | null; model: AnsweringModel }) {
   const copy = homeCopy(model);
   const { tourSteps } = copy;
   const [isTourOpen, setIsTourOpen] = useState(false);
@@ -211,11 +210,7 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
         >
           <div className="flex-1 flex flex-col justify-center w-full max-w-6xl mx-auto px-5 sm:px-10 md:px-14 lg:px-20 py-10 md:py-14 lg:py-20">
             <div className="rounded-[1.75rem] md:rounded-[2rem] shadow-[0_25px_80px_-12px_rgba(0,0,0,0.35)] shadow-stone-900/25 border border-[#3d2828]/80 bg-stone-900/5 overflow-hidden ring-1 ring-black/10">
-              {model ? (
-                <LiveChat packed={packed} />
-              ) : (
-                <SampleChat hasSharedLink={packed !== null} />
-              )}
+              <LiveChat packed={packed} />
             </div>
             <p className="mx-auto mt-6 max-w-md text-center text-[11px] leading-relaxed text-stone-500 md:mt-8">
               A prototype by Public AI, not an official service. {copy.whoAnswers}
