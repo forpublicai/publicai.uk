@@ -1,12 +1,14 @@
 // What the demo starts with. Everything here is made up, and the bar outside the demo's window says
 // so. Keep to the rules at the top of samples.ts: Samplebury only, no real people or public bodies.
-// The phone numbers are from the ranges Ofcom keeps free for use in drama, so they ring nobody.
+// The phone numbers are from the ranges Ofcom keeps free for use in drama, so they ring nobody, and the
+// email addresses end in .example, which nobody can own.
 
 export type Role = "resident" | "admin";
 
 export interface Person {
   name: string;
   phone: string;
+  email: string;
   area: string;
   language: string;
   about: string;
@@ -15,14 +17,16 @@ export interface Person {
 export const PEOPLE: Record<Role, Person> = {
   resident: {
     name: "Sam Carter",
-    phone: "07700 900123",
+    phone: "7700 900123",
+    email: "sam@samplebury.example",
     area: "Mill Lane, Samplebury",
     language: "English",
     about: "I rent a flat near the river. Keep answers short.",
   },
   admin: {
     name: "Priya Shah",
-    phone: "07700 900456",
+    phone: "7700 900456",
+    email: "priya@samplebury.example",
     area: "Town centre, Samplebury",
     language: "English",
     about: "I look after the service for the town.",
@@ -45,20 +49,21 @@ export interface Task {
   detail: string;
 }
 
-export interface PublicAgent {
+export interface PublicProject {
   id: string;
   name: string;
   mission: string;
   runBy: string;
   followers: number;
   tasks: Task[];
-  question: { ask: string; why: string; closes: string; options: { label: string; support: number }[] };
+  /** Left out when it isn't asking anything */
+  question?: { ask: string; why: string; closes: string; options: { label: string; support: number }[] };
   /** Who settles it when people disagree */
   rule: string;
   changed: { when: string; what: string }[];
 }
 
-export const AGENTS: PublicAgent[] = [
+export const PUBLIC_PROJECTS: PublicProject[] = [
   {
     id: "riverside-park",
     name: "Riverside Park",
@@ -139,9 +144,9 @@ export const AGENTS: PublicAgent[] = [
   },
   {
     id: "service",
-    name: "Service Improver",
-    mission: "Make UK AI Service better, from what people say about it.",
-    runBy: "The UK AI Service team",
+    name: "Better Public AI UK",
+    mission: "Make Public AI UK better, from what people say about it.",
+    runBy: "the Public AI UK team",
     followers: 301,
     tasks: [
       { title: "Shorten answers about letters", state: "doing", detail: "Testing on 40 made-up letters before anyone sees it." },
@@ -190,7 +195,7 @@ export const MODELS = [
 export const ACCESS = ["Anyone with a phone number", "People in Samplebury", "People we invite"];
 
 export const SETTINGS: Settings = {
-  name: "UK AI Service",
+  name: "Public AI UK",
   welcome: "What do you need help with?",
   accent: "#c8321c",
   model: "Balanced",
@@ -224,7 +229,7 @@ export interface Change {
 export const FIRST_CHANGE: Change = {
   id: 1,
   title: "Say what the service is good at in the welcome",
-  by: "Service Improver, a public agent",
+  by: "Better Public AI UK, a public project",
   when: "Today, 09:12",
   lines: ["Welcome: “What do you need help with?” becomes “Ask about letters, local news or planning.”"],
   settings: { ...SETTINGS, welcome: "Ask about letters, local news or planning." },
@@ -251,9 +256,9 @@ export const RELEASES: Release[] = [
 ];
 
 export const TEAM = [
-  { name: "Priya Shah", phone: "07700 900456", role: "Administrator" },
-  { name: "Owen Reed", phone: "07700 900457", role: "Editor" },
-  { name: "Leila Haddad", phone: "07700 900458", role: "Reviewer" },
+  { name: "Priya Shah", phone: "+44 7700 900456", role: "Administrator" },
+  { name: "Owen Reed", phone: "+44 7700 900457", role: "Editor" },
+  { name: "Leila Haddad", phone: "+44 7700 900458", role: "Reviewer" },
 ];
 export const TEAM_ROLES = ["Administrator", "Editor", "Reviewer"];
 
@@ -273,3 +278,9 @@ export const USE = {
     { day: "Sun", answers: 750 },
   ],
 };
+
+/** What a person has used this month */
+export const USED = [
+  { what: "Answers", used: 46, of: 300 },
+  { what: "Work done in projects", used: 12, of: 60 },
+];

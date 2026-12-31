@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ACCENTS, ACCESS, AGENTS, MODELS, TEAM_ROLES, USE, type Change, type Settings } from "@/lib/service-data";
-import { useService } from "./store";
+import { ACCENTS, ACCESS, MODELS, TEAM_ROLES, USE, type Change, type Settings } from "@/lib/service-data";
+import { newId, useService } from "./store";
 import { FIELD, Field, FOCUS, GHOST, LIST, Page, PRIMARY, Section, Switch } from "./ui";
 
 const TABS = [
@@ -10,7 +10,7 @@ const TABS = [
   { id: "changes", name: "Changes" },
   { id: "look", name: "Look" },
   { id: "answers", name: "Answers" },
-  { id: "agents", name: "Agents" },
+  { id: "projects", name: "Projects" },
   { id: "people", name: "People" },
 ];
 
@@ -261,16 +261,72 @@ const Answers = () => (
   </Draft>
 );
 
-function AgentControls() {
+function ProjectControls() {
   const { state, update } = useService();
+  const [news, setNews] = useState("");
+  const settle = (id: string, isAccepted: boolean) =>
+    update((s) => {
+      const { project, by } = s.offers.find((o) => o.project.id === id)!;
+      const isMine = s.projects.some((p) => p.id === id);
+      const owner = isMine ? s : s.other;
+      const told = {
+        id: newId(),
+        title: project.name,
+        text: isAccepted ? "It's now a public project, open to everyone." : "An administrator turned down making it public. It stays private.",
+        when: "Just now",
+        place: isAccepted ? `public/public-${id}` : `project/${id}`,
+        unread: true,
+      };
+      const settled = {
+        inbox: [told, ...owner.inbox],
+        ...(isAccepted && { following: [...owner.following, `public-${id}`] }),
+      };
+      const back = (all: typeof s.projects) => all.map((p) => (p.id === id ? { ...p, offered: false } : p));
+      return {
+        offers: s.offers.filter((o) => o.project.id !== id),
+        ...(isMine ? { ...settled, projects: back(s.projects) } : { other: { ...s.other, ...settled, projects: back(s.other.projects) } }),
+        ...(isAccepted && {
+          publicProjects: [
+            ...s.publicProjects,
+            {
+              id: `public-${id}`,
+              name: project.name,
+              mission: project.purpose,
+              runBy: by,
+              followers: 0,
+              tasks: project.tasks.map((t) => ({ title: t.title, detail: t.detail, state: t.state === "needs" ? ("waiting" as const) : t.state })),
+              rule: `${by} decides, and says why here.`,
+              changed: [],
+            },
+          ],
+        }),
+      };
+    });
   return (
-    <Section title="Public agents" hint="Pausing takes effect at once and shows on the agent's page. Everything else goes through Changes.">
-      <div className={LIST}>
-        {AGENTS.map((a) => (
-          <Switch key={a.id} label={a.name} hint={`${a.runBy}. ${state.paused.includes(a.id) ? "Paused" : "Working"}`} on={!state.paused.includes(a.id)} onChange={(on) => update((s) => ({ paused: on ? s.paused.filter((id) => id !== a.id) : [...s.paused, a.id] }))} />
-        ))}
-      </div>
-    </Section>
+    <>
+      <p role="status" className="font-semibold empty:hidden">{news}</p>
+      <Section title="Offered by residents" hint="Only the name, the aim and the tasks go public. Chats, files and memory stay private.">
+        {state.offers.length === 0 && <p className="text-stone-600">Nothing is waiting.</p>}
+        <ul className="space-y-3">
+          {state.offers.map(({ project, by }) => (
+            <li key={project.id} className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5">
+              <div><h3 className="text-lg font-semibold [overflow-wrap:anywhere]">{project.name}</h3><p className="[overflow-wrap:anywhere]">{project.purpose}</p><p className="text-sm text-stone-600">From {by} · {project.tasks.length} tasks</p></div>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" onClick={() => { settle(project.id, true); setNews(`${project.name} is now a public project.`); }} className={PRIMARY}>Make it public</button>
+                <button type="button" onClick={() => { settle(project.id, false); setNews("Turned down."); }} className={GHOST}>Turn down</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Public projects" hint="Pausing takes effect at once and shows on the project's page.">
+        <div className={LIST}>
+          {state.publicProjects.map((p) => (
+            <Switch key={p.id} label={p.name} hint={`${p.runBy}. ${state.paused.includes(p.id) ? "Paused" : "Working"}`} on={!state.paused.includes(p.id)} onChange={(on) => update((s) => ({ paused: on ? s.paused.filter((id) => id !== p.id) : [...s.paused, p.id] }))} />
+          ))}
+        </div>
+      </Section>
+    </>
   );
 }
 
@@ -302,7 +358,7 @@ function People() {
   );
 }
 
-const VIEWS: Record<string, () => React.ReactNode> = { "": Overview, changes: Changes, look: Look, answers: Answers, agents: AgentControls, people: People };
+const VIEWS: Record<string, () => React.ReactNode> = { "": Overview, changes: Changes, look: Look, answers: Answers, projects: ProjectControls, people: People };
 
 export function Admin({ tab }: { tab: string }) {
   const { state } = useService();

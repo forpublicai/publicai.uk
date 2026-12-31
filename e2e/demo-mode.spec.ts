@@ -97,8 +97,8 @@ async function send(page: Page, question: string) {
 
 test("signing in takes no real number, and a wrong code is refused", async ({ page }) => {
   await page.goto(origin);
-  const number = page.getByRole("textbox", { name: "Mobile number" });
-  await expect(number).toHaveValue("07700 900123");
+  const number = page.getByRole("textbox", { name: "UK mobile number" });
+  await expect(number).toHaveValue("7700 900123");
   await expect(number).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Text me a code" }).click();
   await expect(bar(page)).toContainText("No text was sent. The code is 482913.");
@@ -111,13 +111,104 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
   await expect(page.getByRole("heading", { name: "What do you need help with?" })).toBeVisible();
 });
 
+test("email is a second way in", async ({ page }) => {
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Use my email instead" }).click();
+  await expect(page.getByRole("textbox", { name: "Email address" })).toHaveAttribute("readonly");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(bar(page)).toContainText("No email was sent.");
+  await page.getByRole("button", { name: "Fill it in" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Hello, Sam")).toBeVisible();
+});
+
+test("a person's own projects and chats come before the public projects", async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("heading")).toHaveText(["Your projects", "Your chats", "Public projects"]);
+});
+
+test("answering a project moves its task on, and changes the file", async ({ page }) => {
+  await signIn(page);
+  const main = page.getByRole("main");
+  await page.getByRole("link", { name: /Inbox/ }).first().click();
+  await main.getByRole("link", { name: /mention daylight/ }).click();
+  await page.getByRole("button", { name: "Yes, add daylight" }).click();
+  await expect(main.getByRole("heading", { name: "Needs you" })).toHaveCount(0);
+  await main.getByRole("link", { name: "Files" }).click();
+  await main.getByRole("link", { name: /Comment on the plan/ }).click();
+  await expect(main).toContainText("Version 3, by Public AI UK");
+  await page.getByRole("button", { name: "Show changes" }).click();
+  await expect(main.getByRole("insertion")).toContainText("daylight in the homes opposite");
+
+  // Another draft, and one made from comments, both keep the paragraph that was added
+  await page.getByRole("button", { name: "Compare other drafts" }).click();
+  await page.getByRole("button", { name: "Use this one" }).first().click();
+  await expect(main).toContainText("Version 4, by Public AI UK");
+  await expect(main.getByRole("article")).toContainText("daylight in the homes opposite");
+  await page.getByRole("button", { name: /^Comment on: I live/ }).click();
+  await page.getByRole("textbox", { name: "Your comment" }).fill("Say I object");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Send 1 comment" }).click();
+  await expect(main.getByRole("article")).toContainText("writing to object");
+  await expect(main.getByRole("article")).toContainText("daylight in the homes opposite");
+  await page.getByRole("button", { name: "Go back to version 1" }).click();
+  await expect(main).toContainText("Version 6, by Sam Carter");
+});
+
+test("a new project is private, takes a task from its chat, and can be made public", async ({ page }) => {
+  await signIn(page);
+  const main = page.getByRole("main");
+  await page.getByRole("link", { name: "New project" }).click();
+  await page.getByRole("button", { name: /^Start a group/ }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Street clean-up");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(main).toContainText("Private. Only you can see it.");
+  await send(page, "Borrow litter pickers");
+  await expect(page.getByRole("log")).toContainText("I've added that to this project's tasks");
+  await main.getByRole("link", { name: "Street clean-up" }).click();
+  await expect(main.getByRole("heading", { name: "Borrow litter pickers" })).toBeVisible();
+
+  await bar(page).getByRole("button", { name: "Admin" }).click();
+  await expect(service(page)).not.toContainText("Street clean-up");
+  await bar(page).getByRole("button", { name: "Resident" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Street clean-up" }).click();
+  await main.getByRole("link", { name: "Setup" }).click();
+  await page.getByRole("button", { name: "Offer it as a public project" }).click();
+  await bar(page).getByRole("button", { name: "Admin" }).click();
+  await go(page, "admin/projects");
+  await page.getByRole("button", { name: "Make it public" }).click();
+  await bar(page).getByRole("button", { name: "Resident" }).click();
+  await go(page, "inbox");
+  await main.getByRole("link", { name: /now a public project/ }).click();
+  await expect(main.getByRole("heading", { name: "Street clean-up" })).toBeVisible();
+  await expect(main).toContainText("Run by Sam Carter");
+});
+
+test("search finds a file from the keyboard", async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("searchbox").fill("plain english");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "The notice in plain English" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a question asked during an answer waits its turn", async ({ page }) => {
+  await signIn(page);
+  await send(page, "My landlord won't fix the boiler. What can I do?");
+  await send(page, "Is Samplebury library closing?");
+  await expect(page.getByText("Next:")).toBeVisible();
+  await expect(page.getByText("Next:")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("log").getByText("Is Samplebury library closing?")).toBeVisible();
+});
+
 test("the bar says it is a demo on every screen, and the service itself never does", async ({ page }) => {
   await page.goto(origin);
-  await expect(page).toHaveTitle("UK AI Service | A demo by Public AI");
-  await expect(service(page)).toContainText("UK AI Service");
+  await expect(page).toHaveTitle("Public AI UK | A demo by Public AI");
+  await expect(service(page)).toContainText("Public AI UK");
   await signIn(page);
   await bar(page).getByRole("button", { name: "Admin" }).click();
-  for (const place of ["home", "agents", "agents/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/agents", "admin/people"]) {
+  for (const place of ["home", "inbox", "new", "project/open-day", "project/open-day/files", "project/open-day/schedule", "project/open-day/setup", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/projects", "admin/people"]) {
     await go(page, place);
     await expect(bar(page)).toBeInViewport({ ratio: 1 });
     await expect(bar(page)).toContainText("Demo by Public AI. Not a government service. Everything here is made up");
@@ -153,7 +244,7 @@ test("a question it has no answer for says so, and goes nowhere", async ({ page 
   await expect(chat.getByText("even if you have already phoned")).toBeVisible();
 });
 
-test("a public agent counts an answer, and shows what it was told", async ({ page }) => {
+test("a public project counts an answer, and shows what people said", async ({ page }) => {
   await signIn(page);
   await page.getByRole("link", { name: /Where should the three new benches go/ }).click();
   await page.getByRole("radio", { name: "Along the river path" }).check();
@@ -162,11 +253,11 @@ test("a public agent counts an answer, and shows what it was told", async ({ pag
   await expect(page.getByText("65 people")).toBeVisible();
   await expect(page.getByText("81 people")).toBeVisible();
 
-  await page.getByRole("textbox", { name: "Tell Riverside Park something" }).fill("Please add a water tap");
+  await page.getByRole("textbox", { name: "Say something to Riverside Park" }).fill("Please add a water tap");
   await page.keyboard.press("Enter");
-  await expect(page.getByText("I've added that to what people have told me")).toBeVisible();
-  await page.getByRole("log").getByRole("link", { name: "Riverside Park" }).click();
-  await expect(page.getByRole("heading", { name: "Riverside Park" })).toBeVisible();
+  await expect(page.getByText("I've added that to what people have said")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Riverside Park" }).click();
+  await expect(page.getByRole("heading", { name: "Riverside Park", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByText("Please add a water tap")).toBeVisible();
 });
 
@@ -179,7 +270,7 @@ test("an approved change reaches residents, and can be undone", async ({ page })
   await expect(service(page)).not.toContainText("Samplebury Helps");
 
   await page.getByRole("link", { name: "See it under Changes" }).click();
-  await expect(page.getByText("Name: “UK AI Service” becomes “Samplebury Helps”")).toBeVisible();
+  await expect(page.getByText("Name: “Public AI UK” becomes “Samplebury Helps”")).toBeVisible();
   await page.getByRole("button", { name: "Approve and publish: Say what the service is good at" }).click();
   await page.getByRole("button", { name: "Approve and publish: Change how the service looks" }).click();
   await expect(page.getByText("Release 14 is live.")).toBeVisible();
@@ -245,7 +336,7 @@ test("the privacy page says that a question stays in the browser", async ({ page
   await page.goto(`${origin}/privacy`);
   const main = page.getByRole("main");
   await expect(main).toContainText("what you type is not sent anywhere");
-  await expect(main).toContainText("No text message is sent");
+  await expect(main).toContainText("No text message or email is sent");
   await expect(main).toContainText("It is not a legal privacy notice.");
   await expect(main).toContainText("The demo sets no cookies.");
   await expect(main).toContainText(
@@ -257,18 +348,23 @@ test("the privacy page says that a question stays in the browser", async ({ page
   expect(await page.context().cookies()).toEqual([]);
 });
 
-test("every screen fits a narrow phone, and the menu opens", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await signIn(page);
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("link", { name: /Public agents/ }).click();
-  await expect(page.getByRole("heading", { name: "Public agents" })).toBeVisible();
-  await bar(page).getByRole("button", { name: "Admin" }).click();
-  for (const place of ["home", "agents", "agents/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/people"]) {
+async function fits(page: Page, places: string[]) {
+  for (const place of places) {
     await go(page, place);
     const over = await page.evaluate(() =>
       [document.documentElement, document.querySelector("main")!].map((e) => e.scrollWidth - e.clientWidth)
     );
     expect(over, place).toEqual([0, 0]);
   }
+}
+
+test("every screen fits a narrow phone, and the menu opens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("link", { name: "See all public projects" }).click();
+  await expect(page.getByRole("heading", { name: "Public projects" })).toBeVisible();
+  await fits(page, ["home", "inbox", "new", "chat/news-library", "project/mill-lane", "project/mill-lane/files", "project/mill-lane/files/comment", "project/mill-lane/schedule", "project/mill-lane/setup"]);
+  await bar(page).getByRole("button", { name: "Admin" }).click();
+  await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/projects", "admin/people"]);
 });

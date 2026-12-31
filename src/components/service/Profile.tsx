@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AREAS, LANGUAGES } from "@/lib/service-data";
+import { AREAS, LANGUAGES, USED } from "@/lib/service-data";
 import { go, useService } from "./store";
 import { FIELD, Field, FOCUS, GHOST, Initials, LIST, Page, PRIMARY, Section, Switch } from "./ui";
 
@@ -28,7 +28,7 @@ export function Profile() {
       >
         <div className="flex items-center gap-4">
           <Initials name={saved.name} />
-          <p><span className="block text-lg font-semibold">{saved.name}</span><span className="text-stone-600">Signs in with {saved.phone}</span></p>
+          <p><span className="block text-lg font-semibold">{saved.name}</span><span className="text-stone-600">+44 {saved.phone}<br />{saved.email}</span></p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Name"><input value={draft.name} maxLength={60} autoComplete="off" onChange={(e) => edit({ name: e.target.value })} className={FIELD} /></Field>
@@ -65,11 +65,22 @@ export function Profile() {
 
       <Section title="Text messages and reading">
         <div className={LIST}>
-          <Switch label="When an agent I follow asks something" on={state.notices.agents} onChange={(agents) => update((s) => ({ notices: { ...s.notices, agents } }))} />
+          <Switch label="When a public project I follow asks something" on={state.notices.projects} onChange={(projects) => update((s) => ({ notices: { ...s.notices, projects } }))} />
           <Switch label="When something I asked for changes" on={state.notices.replies} onChange={(replies) => update((s) => ({ notices: { ...s.notices, replies } }))} />
           <Switch label="A weekly round-up of local news" on={state.notices.news} onChange={(news) => update((s) => ({ notices: { ...s.notices, news } }))} />
           <Switch label="Larger text" on={state.largeText} onChange={(largeText) => update(() => ({ largeText }))} />
         </div>
+      </Section>
+
+      <Section title="This month" hint="Everyone gets the same amount. It starts again on the first of the month.">
+        <dl className={LIST}>
+          {USED.map(({ what, used, of }) => (
+            <div key={what} className="space-y-2 px-4 py-3">
+              <div className="flex justify-between gap-4"><dt className="font-semibold">{what}</dt><dd className="text-stone-600">{used} of {of}</dd></div>
+              <div aria-hidden className="h-2 overflow-hidden rounded-full bg-stone-200"><div className="h-full rounded-full bg-stone-700" style={{ width: `${(used / of) * 100}%` }} /></div>
+            </div>
+          ))}
+        </dl>
       </Section>
 
       <Section title="Your data" hint={count ? `You have ${count} saved ${count === 1 ? "chat" : "chats"}.` : "You have no saved chats."}>

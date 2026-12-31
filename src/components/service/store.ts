@@ -3,9 +3,10 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { samples, NOTHING_FOUND, type Sample, type SampleSource } from "@/lib/samples";
 import {
-  AGENTS, FIRST_CHANGE, MEMORIES, PEOPLE, RELEASES, SETTINGS, TEAM,
-  type Change, type Person, type Release, type Role, type Settings,
+  FIRST_CHANGE, MEMORIES, PEOPLE, PUBLIC_PROJECTS, RELEASES, SETTINGS, TEAM,
+  type Change, type Person, type PublicProject, type Release, type Role, type Settings,
 } from "@/lib/service-data";
+import { ADMIN_INBOX, ADMIN_PROJECTS, RESIDENT_INBOX, RESIDENT_PROJECTS, type InboxItem, type Project } from "@/lib/project-data";
 
 // The demo's whole state. It lives in this page's memory alone: nothing is sent or stored, and a
 // reload starts again.
@@ -23,19 +24,26 @@ export interface Message {
 export interface Chat {
   id: string;
   title: string;
-  /** Set when the chat is with a public agent */
-  agent?: string;
+  /** The public project it is with */
+  publicProject?: string;
+  /** The private project it belongs to */
+  project?: string;
+  pinned?: boolean;
   messages: Message[];
 }
 
 /** What belongs to one person, and the other never sees */
 interface Personal {
   memories: string[];
-  notices: { agents: boolean; replies: boolean; news: boolean };
+  notices: { projects: boolean; replies: boolean; news: boolean };
   largeText: boolean;
   chats: Chat[];
+  projects: Project[];
+  inbox: InboxItem[];
+  /** Questions asked while an answer was arriving, oldest first */
+  queue: { id: string; chat: string; text: string }[];
   following: string[];
-  /** The option they chose, by agent */
+  /** The option they chose, by public project */
   votes: Partial<Record<string, number>>;
 }
 
@@ -45,10 +53,15 @@ export interface State extends Personal {
   other: Personal;
   signedIn: boolean;
   codeSent: boolean;
+  /** How they are signing in */
+  way: "phone" | "email";
   people: Record<Role, Person>;
   /** The answer that is arriving */
   arriving: string | null;
-  /** What people told an agent, by agent */
+  publicProjects: PublicProject[];
+  /** Private projects offered as public ones */
+  offers: { project: Project; by: string }[];
+  /** What people said to a public project */
   told: Partial<Record<string, string[]>>;
   paused: string[];
   settings: Settings;
@@ -66,25 +79,37 @@ const answered = (sample: Sample): Chat => ({
   ]),
 });
 
-const EARLIER = ["planning-object", "justice-debt", "news-library"];
-
 export const START: State = {
   role: "resident",
   other: {
     memories: ["Looks after the service for the town"],
-    notices: { agents: true, replies: true, news: true },
+    notices: { projects: true, replies: true, news: true },
     largeText: false,
     chats: [answered(samples.find((s) => s.id === "news-headlines")!)],
+    projects: ADMIN_PROJECTS,
+    inbox: ADMIN_INBOX,
+    queue: [],
     following: ["service", "night-bus"],
     votes: {},
   },
   signedIn: false,
   codeSent: false,
+  way: "phone",
+  publicProjects: PUBLIC_PROJECTS,
+  offers: [],
   people: PEOPLE,
   memories: MEMORIES,
-  notices: { agents: true, replies: true, news: false },
+  notices: { projects: true, replies: true, news: false },
   largeText: false,
-  chats: EARLIER.map((id) => answered(samples.find((s) => s.id === id)!)),
+  chats: [
+    { ...answered(samples.find((s) => s.id === "news-library")!) },
+    { ...answered(samples.find((s) => s.id === "justice-debt")!) },
+    { ...answered(samples.find((s) => s.id === "planning-object")!), project: "mill-lane" },
+    { ...answered(samples.find((s) => s.id === "justice-boiler")!), project: "boiler" },
+  ],
+  projects: RESIDENT_PROJECTS,
+  inbox: RESIDENT_INBOX,
+  queue: [],
   arriving: null,
   following: ["riverside-park", "library", "service"],
   votes: {},
@@ -99,8 +124,8 @@ export const START: State = {
 /** Shows the service as the other person has it */
 export function switchTo(role: Role, s: State): Partial<State> {
   if (role === s.role) return {};
-  const { memories, notices, largeText, chats, following, votes } = s;
-  return { ...s.other, other: { memories, notices, largeText, chats, following, votes }, role, codeSent: false, arriving: null };
+  const { memories, notices, largeText, chats, projects, inbox, queue, following, votes } = s;
+  return { ...s.other, other: { memories, notices, largeText, chats, projects, inbox, queue, following, votes }, role, codeSent: false, arriving: null };
 }
 
 export interface Service {
@@ -161,12 +186,20 @@ export function reply(question: string, settings: Settings): Message {
   return { id, from: "service", text: answer, sources, offers: next && [next.question] };
 }
 
-export function agentReply(agentId: string): Message {
-  const { question, rule } = AGENTS.find((a) => a.id === agentId)!;
+/** Changes one private project */
+export const withProject = (s: State, id: string, change: (p: Project) => Partial<Project>): Partial<State> => ({
+  projects: s.projects.map((p) => (p.id === id ? { ...p, ...change(p) } : p)),
+});
+
+/** What needs the person, leaving out what they muted */
+export const unread = (s: State) =>
+  s.inbox.filter((i) => i.unread && !s.projects.find((p) => p.id === i.project)?.muted).length;
+
+export function publicReply({ question, rule }: PublicProject): Message {
   return {
     id: newId(),
     from: "service",
-    text: `Thanks. I've added that to what people have told me, and you can see it on my page.\n\nI'll read it with everything else before **${question.closes}**, when I settle my open question. ${rule}`,
+    text: `Thanks. I've added that to what people have said, and you can see it on the project's page.\n\n${question ? `It gets read with everything else before **${question.closes}**, when the open question is settled. ` : ""}${rule}`,
   };
 }
 
@@ -175,7 +208,7 @@ const onHash = (changed: () => void) => {
   return () => window.removeEventListener("hashchange", changed);
 };
 
-/** Where the person is, such as `["agents", "library"]`. It is in the address so that Back works. */
+/** Where the person is, such as `["public", "library"]`. It is in the address so that Back works. */
 export function usePlace() {
   const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
   return hash.startsWith("#/") ? hash.slice(2).split("/") : [];

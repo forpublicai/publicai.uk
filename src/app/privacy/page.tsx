@@ -254,8 +254,8 @@ function DemoContent() {
 
       <Section title="Signing in">
         <p>
-          The sign-in is made up. The phone number is already filled in, from a range kept free for
-          drama, and you can&apos;t put in your own. No text message is sent, and there are no
+          The sign-in is made up. The phone number and the email address are already filled in, and
+          belong to nobody. You can&apos;t put in your own. No text message or email is sent, and there are no
           accounts.
         </p>
       </Section>

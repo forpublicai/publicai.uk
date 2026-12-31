@@ -5,12 +5,15 @@ import { SIGN_IN_CODE } from "@/lib/service-data";
 import { go, useService } from "./store";
 import { FIELD, Field, FOCUS, Logo, PRIMARY } from "./ui";
 
-// Looks like signing in by phone, but takes no real number: the number is given and can't be
-// changed, no text is sent, and the code is in the bar outside the window.
+const LINK = `min-h-11 w-full rounded-full text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`;
+
+// Looks like signing in by phone or email, but takes no real number or address: both are given and
+// can't be changed, nothing is sent, and the code is in the bar outside the window.
 export function SignIn({ code, setCode }: { code: string; setCode: (code: string) => void }) {
   const { state, update } = useService();
   const [isWrong, setWrong] = useState(false);
-  const { phone } = state.people[state.role];
+  const { phone, email } = state.people[state.role];
+  const isPhone = state.way === "phone";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +36,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
           <>
             <div className="space-y-2">
               <h1 className="font-serif text-3xl font-semibold leading-tight">Enter your code</h1>
-              <p className="text-stone-600">We sent a 6-digit code to {phone}.</p>
+              <p className="text-stone-600">We sent a 6-digit code to {isPhone ? `+44 ${phone}` : email}.</p>
             </div>
             <Field label="Code">
               <input
@@ -53,7 +56,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
             </Field>
             {isWrong && (
               <p id="code-error" role="alert" className="text-sm font-semibold text-red-700">
-                That code doesn&apos;t match. Check the text message and try again.
+                That code doesn&apos;t match. Check the message and try again.
               </p>
             )}
             <div className="space-y-2">
@@ -65,7 +68,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
                   setWrong(false);
                   update(() => ({ codeSent: false }));
                 }}
-                className={`min-h-11 w-full rounded-full text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`}
+                className={LINK}
               >
                 Back
               </button>
@@ -74,13 +77,27 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
         ) : (
           <>
             <div className="space-y-2">
-              <h1 className="font-serif text-3xl font-semibold leading-tight">Sign in with your phone</h1>
-              <p className="text-stone-600">Get help with letters, local news and planning, and have a say in what public agents do near you.</p>
+              <h1 className="font-serif text-3xl font-semibold leading-tight">{isPhone ? "Sign in with your phone" : "Sign in with email"}</h1>
+              <p className="text-stone-600">
+                {isPhone ? "You need a UK mobile number to join. We'll text it a code." : "For people who have already joined with a UK mobile number."}
+              </p>
             </div>
-            <Field label="Mobile number">
-              <input readOnly type="tel" autoComplete="off" value={phone} className={`${FIELD} text-lg`} />
-            </Field>
-            <button type="submit" className={`${PRIMARY} w-full`}>Text me a code</button>
+            {isPhone ? (
+              <Field label="UK mobile number">
+                <span className="flex gap-2">
+                  <span aria-hidden className="flex min-h-11 shrink-0 items-center rounded-xl border border-stone-300 bg-stone-100 px-3 text-lg">+44</span>
+                  <input readOnly type="tel" autoComplete="off" value={phone} className={`${FIELD} text-lg`} />
+                </span>
+              </Field>
+            ) : (
+              <Field label="Email address"><input readOnly type="email" autoComplete="off" value={email} className={`${FIELD} text-lg`} /></Field>
+            )}
+            <div className="space-y-2">
+              <button type="submit" className={`${PRIMARY} w-full`}>{isPhone ? "Text me a code" : "Email me a code"}</button>
+              <button type="button" onClick={() => update(() => ({ way: isPhone ? "email" : "phone" }))} className={LINK}>
+                {isPhone ? "Use my email instead" : "Use my phone instead"}
+              </button>
+            </div>
           </>
         )}
       </form>

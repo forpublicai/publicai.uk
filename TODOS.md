@@ -11,7 +11,7 @@
 
 ### Rebuild the guided tour
 **What:** A new tour for the demo of the whole service in `src/components/service/`. The old tour walked through a marketing page that the demo no longer shows.
-**Why:** The old one read text at people. The new one should have them do things: answer an agent's question, then see what an administrator approves.
+**Why:** The old one read text at people. The new one should have them do things: answer a public project's question, then see what an administrator approves.
 **Context:** Keep it outside the service, in the bar above it, like every other notice about the demo. The old tour still exists in `HomePage.tsx`, for when a model answers.
 **Depends on:** the new demo being settled
 
