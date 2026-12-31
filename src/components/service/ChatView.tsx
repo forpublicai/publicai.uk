@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { NOTHING_FOUND } from "@/lib/samples";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
-import { publicReply, go, newId, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
+import { publicReply, go, newId, nextBeat, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
 import { FIELD, FOCUS, GHOST, LIST, PRIMARY } from "./ui";
 
 /** Adds a question and its answer, to a chat that exists or to a new one */
@@ -108,11 +108,22 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
 
   return (
     <div className="space-y-3">
-      <div className="leading-relaxed [&_a]:text-stone-900! [&_li]:marker:text-stone-500">
+      <div lang={message.lang} className="leading-relaxed [&_a]:text-stone-900! [&_li]:marker:text-stone-500">
         {isArriving ? <Arriving text={message.text} onDone={done} /> : <AnswerText text={message.text} isArriving={false} />}
       </div>
       {!isArriving && (
         <>
+          {message.english && <English text={message.english} />}
+          {message.steps && (
+            <ul className={LIST}>
+              {message.steps.map(({ who, what, isDone }) => (
+                <li key={who} className="flex gap-3 px-4 py-3">
+                  <span className="min-w-0 flex-1"><span className="block text-sm text-stone-600">{who}</span>{what}</span>
+                  {isDone && <svg role="img" aria-label="Settled" viewBox="0 0 24 24" className="mt-1 size-5 shrink-0 text-stone-700" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                </li>
+              ))}
+            </ul>
+          )}
           {message.sources && message.sources.length > 0 && (
             <div className="border-l-2 border-stone-300 pl-3">
               <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">Sources</h3>
@@ -155,6 +166,16 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
   );
 }
 
+/** When something in a story happened */
+const When = ({ children }: { children: string }) => <p className="text-center text-sm text-stone-600">{children}</p>;
+
+const English = ({ text }: { text: string }) => (
+  <div lang="en" className="border-l-2 border-stone-300 pl-3 text-sm text-stone-600">
+    <p className="font-semibold">In English</p>
+    <AnswerText text={text} isArriving={false} />
+  </div>
+);
+
 /** What can be done with a chat: rename it, pin it, put it in a project or delete it */
 function ChatOptions({ chat, onDone }: { chat: Chat; onDone: () => void }) {
   const { state, update } = useService();
@@ -190,6 +211,8 @@ export function ChatView({ chat }: { chat: Chat }) {
   const isBusy = state.arriving !== null && chat.messages.some((m) => m.id === state.arriving);
   const queued = state.queue.filter((q) => q.chat === chat.id);
   const next = queued[0];
+  // In a story, the one reply that leads on
+  const onward = chat.id === state.story?.id ? chat.messages.find((m) => m.beat === state.story?.beat && m.next) : undefined;
 
   // The newest question stays at the top, with its answer under it
   useEffect(() => {
@@ -220,11 +243,19 @@ export function ChatView({ chat }: { chat: Chat }) {
           {about && <p className="text-sm text-stone-600">What you say here shows on the project&apos;s page for everyone, without your name.</p>}
           {chat.messages.map((m, i) =>
             m.from === "person" ? (
-              <div key={m.id} data-last-question={i >= chat.messages.length - 2 || undefined} className="flex scroll-mt-4 justify-end">
-                <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-stone-200 px-4 py-2.5 [overflow-wrap:anywhere]">{m.text}</p>
+              <div key={m.id} data-last-question={i >= chat.messages.length - 2 || undefined} className="scroll-mt-4 space-y-6">
+                {m.when && <When>{m.when}</When>}
+                <div className="flex flex-col items-end gap-2">
+                  {m.attached && <p className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm">{m.attached}</p>}
+                  <p lang={m.lang} className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-stone-200 px-4 py-2.5 [overflow-wrap:anywhere]">{m.text}</p>
+                  {m.english && <div className="max-w-[85%]"><English text={m.english} /></div>}
+                </div>
               </div>
             ) : (
-              <Answer key={m.id} message={m} chat={chat} isLast={i === chat.messages.length - 1} />
+              <div key={m.id} className="space-y-6">
+                {m.when && <When>{m.when}</When>}
+                <Answer message={m} chat={chat} isLast={i === chat.messages.length - 1} />
+              </div>
             )
           )}
         </div>
@@ -236,10 +267,16 @@ export function ChatView({ chat }: { chat: Chat }) {
             <button type="button" onClick={() => update((s) => ({ queue: s.queue.filter((x) => x.id !== q.id) }))} className={`min-h-11 rounded-full px-3 font-semibold underline underline-offset-4 ${FOCUS}`}>Remove</button>
           </p>
         ))}
-        <Composer
+        {onward && (
+          <div className="flex justify-end pt-2">
+            <button type="button" lang={onward.lang} disabled={isBusy} onClick={() => update(nextBeat)} className={PRIMARY}>{onward.next}</button>
+          </div>
+        )}
+        {/* On a phone, the reply that leads on takes its place */}
+        <div className={onward ? "@max-3xl:hidden" : ""}><Composer
           label={about ? `Say something to ${about.name}` : "Ask a question"}
           onSend={(text) => (isBusy ? update((s) => ({ queue: [...s.queue, { id: newId(), chat: chat.id, text }] })) : ask(service, text, { chat: chat.id }))}
-        />
+        /></div>
       </div>
     </div>
   );

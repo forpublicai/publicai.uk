@@ -26,9 +26,9 @@ const LIVE = {
 };
 
 const DEMO = {
-  title: "Public AI UK | A demo by Public AI",
+  title: "Public AI UK | A demo",
   description:
-    "A demo by Public AI of what a UK public AI service could look like: your council, your community and the BBC in one place, all made up. Not a government service.",
+    "A demo of what a UK public AI service could look like: your council, your community and the BBC in one place, all made up. Not a government service.",
   openGraph: {
     title: "Public AI: a demo",
     description:

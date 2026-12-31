@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ROLES, SIGN_IN_CODE, type Role } from "@/lib/service-data";
 import { CONNECTIONS } from "@/lib/connection-data";
+import { STORIES } from "@/lib/story-data";
 import { packedInAddress } from "@/lib/share-link";
 import { Admin } from "./Admin";
 import { ChatView, Home } from "./ChatView";
@@ -13,7 +14,7 @@ import { PublicProjectList, PublicProjectPage } from "./PublicProjects";
 import { ServicePage, Services } from "./Services";
 import { SignIn } from "./SignIn";
 import { Welcome } from "./Welcome";
-import { go, ServiceContext, START, switchTo, unread, usePlace, useService, type State } from "./store";
+import { go, openStory, ServiceContext, START, switchTo, unread, usePlace, useService, type State } from "./store";
 import { FOCUS, Initials, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
@@ -29,7 +30,7 @@ function DemoNote({ state, onPerson, onRestart, onFillCode }: { state: State; on
   return (
     <aside aria-label="About this demo" className="flex flex-wrap items-center justify-between gap-x-8 gap-y-1 px-4 py-2 text-sm leading-snug text-stone-700 md:px-0">
       <p className="flex-1 basis-80">
-        <strong>Demo by Public AI. Not a government service.</strong> Everything here is made up, nothing you type is sent, and no organisation named is taking part.
+        <strong>A demo, not a government service.</strong> Everything here is made up, nothing you type is sent, and no organisation named is taking part.
         {hasSharedLink && " Your link holds a shared conversation, which can't be opened in this demo."}
         {state.codeSent && (
           <span className="block">
@@ -41,7 +42,7 @@ function DemoNote({ state, onPerson, onRestart, onFillCode }: { state: State; on
       <div className="-mx-3 flex flex-wrap items-center md:mx-0">
         <div role="group" aria-label="See it as" className="flex items-center">
           {ROLES.map((role) => (
-            <button key={role} type="button" aria-pressed={state.role === role} onClick={() => onPerson(role)} className={`min-h-11 rounded-full px-3 aria-pressed:font-semibold aria-pressed:text-stone-950 aria-pressed:underline aria-pressed:underline-offset-8 ${NOTE_FOCUS}`}>
+            <button key={role} type="button" aria-pressed={!state.story && state.role === role} onClick={() => onPerson(role)} className={`min-h-11 rounded-full px-3 aria-pressed:font-semibold aria-pressed:text-stone-950 aria-pressed:underline aria-pressed:underline-offset-8 ${NOTE_FOCUS}`}>
               {ROLE_NAMES[role]}
             </button>
           ))}
@@ -49,6 +50,19 @@ function DemoNote({ state, onPerson, onRestart, onFillCode }: { state: State; on
         <button type="button" onClick={onRestart} className={NOTE_BUTTON}>Start again</button>
       </div>
     </aside>
+  );
+}
+
+/** Opens the service part-way through someone's day. Like the note above it, it is no part of the service. */
+function StoryBar({ at, onStory }: { at?: string; onStory: (id: string) => void }) {
+  return (
+    <div role="group" aria-label="Stories" className="flex items-center gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:px-0">
+      {STORIES.map(({ id, label }) => (
+        <button key={id} type="button" aria-pressed={at === id} onClick={() => onStory(id)} className={`min-h-11 shrink-0 rounded-full border border-stone-400 px-4 text-sm font-semibold ring-inset aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white aria-pressed:ring-white ${NOTE_FOCUS}`}>
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -157,7 +171,9 @@ function View({ place: [view, id, tab, item] }: { place: string[] }) {
 }
 
 function Shell() {
-  const place = usePlace();
+  const { state } = useService();
+  const asked = usePlace();
+  const place = asked.length === 0 && state.story ? ["chat", state.story.id] : asked;
   const at = place.join("/");
   // On a phone the list and what it opens take turns
   const [listAt, setListAt] = useState<string | null>(null);
@@ -190,15 +206,16 @@ function Shell() {
 }
 
 const FRAMES = {
-  desktop: "h-[calc(100dvh-13.25rem)] md:h-[clamp(32rem,calc(100dvh-13.75rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
-  mobile: "h-[calc(100dvh-13.25rem)] md:mx-auto md:h-[clamp(32rem,calc(100dvh-13.75rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
+  desktop: "h-[calc(100dvh-16.5rem)] md:h-[clamp(28rem,calc(100dvh-17rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
+  mobile: "h-[calc(100dvh-16.5rem)] md:mx-auto md:h-[clamp(28rem,calc(100dvh-17rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
 };
 
 export function ServiceDemo() {
-  const [state, setState] = useState(START);
+  const [state, setState] = useState(() => openStory(STORIES[0].id));
   const [code, setCode] = useState("");
   const [frame, setFrame] = useState<keyof typeof FRAMES>("desktop");
   const update = useCallback((change: (s: State) => Partial<State>) => setState((s) => ({ ...s, ...change(s) })), []);
+  const story = STORIES.find((s) => s.id === state.story?.id);
   const service = useMemo(() => ({ state, update }), [state, update]);
 
   return (
@@ -208,25 +225,37 @@ export function ServiceDemo() {
           state={state}
           onPerson={(role) => {
             setCode("");
-            update((s) => switchTo(role, s));
+            // From a story, a new resident begins at the sign-in, and the others are already in
+            update((s) => (s.story ? { ...START, ...switchTo(role, START), signedIn: role !== "newcomer" } : switchTo(role, s)));
             go(state.signedIn && role === "admin" ? "admin" : "home");
           }}
           onRestart={() => {
             setCode("");
-            setState(START);
-            go("home");
+            setState(state.story ? openStory(state.story.id) : START);
+            go(state.story ? `chat/${state.story.id}` : "home");
           }}
           onFillCode={() => setCode(SIGN_IN_CODE)}
         />
+        <StoryBar
+          at={state.story?.id}
+          onStory={(id) => {
+            setCode("");
+            setState(openStory(id));
+            go(`chat/${id}`);
+          }}
+        />
         <div data-service style={{ "--accent": state.settings.accent } as React.CSSProperties} className={`@container relative overflow-hidden bg-white text-stone-900 ${FRAMES[frame]}`}>
           <div className={`h-full ${state.largeText ? "[zoom:1.15]" : ""}`}>
-            <ServiceContext value={service}>{!state.signedIn ? <SignIn key={state.role} code={code} setCode={setCode} /> : state.welcomed ? <Shell key={state.role} /> : <Welcome key={state.role} />}</ServiceContext>
+            <ServiceContext value={service}>{!state.signedIn ? <SignIn key={state.role} code={code} setCode={setCode} /> : state.welcomed ? <Shell key={state.story?.id ?? state.role} /> : <Welcome key={state.role} />}</ServiceContext>
           </div>
         </div>
-        <div role="group" aria-label="Preview size" className="hidden justify-center gap-2 py-3 md:flex">
+        <div className="flex items-center justify-center gap-8 md:min-h-17">
+        {story && <p aria-live="polite" className="flex-1 px-4 py-4 text-base leading-snug text-stone-800 md:px-0 md:py-2"><strong>Why public?</strong> {story.why}</p>}
+        <div role="group" aria-label="Preview size" className="hidden shrink-0 gap-2 md:flex">
           {(["desktop", "mobile"] as const).map((f) => (
             <button key={f} type="button" aria-pressed={frame === f} onClick={() => setFrame(f)} className={`min-h-11 w-28 rounded-full border border-stone-400 text-sm font-semibold aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white ${NOTE_FOCUS}`}>{f === "desktop" ? "Desktop" : "Mobile"}</button>
           ))}
+        </div>
         </div>
       </div>
     </section>

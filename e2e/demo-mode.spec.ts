@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { isDemoMode } from "../src/lib/demo-mode";
 import { modes } from "../src/lib/modes";
 import { conversationLink } from "../src/lib/share-link";
+import { STORIES } from "../src/lib/story-data";
 import { samples } from "../src/lib/samples";
 
 // The same build as the other tests use, started as the live site is: with a key, but CHAT_LIVE unset.
@@ -51,6 +52,37 @@ test("only CHAT_LIVE=on turns the demo off", () => {
   }
 });
 
+test("the stories name no real source, and each says why it is public", () => {
+  for (const { id, beats, why } of STORIES) {
+    expect(beats.length, id).toBe(3);
+    expect(beats.map((b) => Boolean(b.next)), id).toEqual([true, true, false]);
+    expect(why.length, id).toBeGreaterThan(20);
+    expect(JSON.stringify(beats), id).not.toMatch(/\bdemo\b|\bsample\b|BBC|GOV\.UK|NHS|https?:|\]\(|\bAct \d{4}|£/i);
+  }
+});
+
+test("every story opens on its own, and runs to its end", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin);
+  const chat = page.getByRole("log", { name: "Conversation" });
+  await expect(chat).toContainText("The hospital's sending Mum home tomorrow");
+  for (const { label, person, beats, why } of STORIES) {
+    await page.getByRole("group", { name: "Stories" }).getByRole("button", { name: label }).click();
+    await expect(page.locator(`a[aria-label='${person.name}, your profile']`)).toBeAttached();
+    await expect(page.getByText(why)).toBeVisible();
+    for (const { next } of beats) if (next) await service(page).getByRole("button", { name: next, exact: true }).click();
+    await expect(chat).toContainText(beats[2].when);
+    await expect(chat.getByRole("button", { name: "Copy" })).toHaveCount(3);
+    await expect(chat).not.toContainText("**");
+  }
+  await page.getByRole("button", { name: "The school corner" }).click();
+  await service(page).getByRole("button", { name: "Yes. Ask them" }).click();
+  await page.getByRole("link", { name: /Mill Lane corner/ }).click();
+  await expect(page.getByRole("heading", { name: "Mill Lane corner" })).toBeVisible();
+  await bar(page).getByRole("button", { name: "Start again" }).click();
+  await expect(service(page).getByRole("button", { name: "Yes. Ask them" })).toBeVisible();
+});
+
 test("the samples cover each mode and name no real source", () => {
   expect(new Set(samples.map((s) => s.id)).size).toBe(samples.length);
   for (const mode of Object.keys(modes)) {
@@ -81,9 +113,6 @@ const bar = (page: Page) => page.getByRole("complementary", { name: "About this 
 async function signIn(page: Page, path = "/") {
   await page.goto(origin + path);
   await bar(page).getByRole("button", { name: "Resident", exact: true }).click();
-  await page.getByRole("button", { name: "Text me a code" }).click();
-  await page.getByRole("button", { name: "Fill it in" }).click();
-  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator("a[aria-label='Sam Carter, your profile']")).toBeAttached();
 }
 
@@ -99,6 +128,7 @@ async function send(page: Page, question: string) {
 
 test("signing in takes no real number, and a wrong code is refused", async ({ page }) => {
   await page.goto(origin);
+  await bar(page).getByRole("button", { name: "New resident" }).click();
   const number = page.getByRole("textbox", { name: "UK mobile number" });
   await expect(number).toHaveValue("7700 900789");
   await expect(number).toHaveAttribute("readonly");
@@ -115,6 +145,7 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
 
 test("a new resident checks what is known about them, and connects what they choose", async ({ page }) => {
   await page.goto(origin);
+  await bar(page).getByRole("button", { name: "New resident" }).click();
   await page.getByRole("button", { name: "Text me a code" }).click();
   await page.getByRole("button", { name: "Fill it in" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -177,10 +208,12 @@ test("the window changes size, and the pitch is under it", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "A UK AI service" })).toBeAttached();
   await expect(page.getByRole("table").getByRole("link", { name: "Source: Draws on" })).toHaveAttribute("href", /^https:\/\/insidegovuk/);
+  await expect(page.getByRole("link", { name: "Prospect, March 2025" })).toHaveAttribute("href", /^https:\/\/www\.prospectmagazine\.co\.uk/);
 });
 
 test("email is a second way in", async ({ page }) => {
   await page.goto(origin);
+  await bar(page).getByRole("button", { name: "New resident" }).click();
   await page.getByRole("button", { name: "Use my email instead" }).click();
   await expect(page.getByRole("textbox", { name: "Email address" })).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Email me a code" }).click();
@@ -273,14 +306,14 @@ test("a question asked during an answer waits its turn", async ({ page }) => {
 
 test("the bar says it is a demo on every screen, and the service itself never does", async ({ page }) => {
   await page.goto(origin);
-  await expect(page).toHaveTitle("Public AI UK | A demo by Public AI");
+  await expect(page).toHaveTitle("Public AI UK | A demo");
   await expect(service(page)).toContainText("Public AI UK");
   await signIn(page);
   await bar(page).getByRole("button", { name: "Admin" }).click();
   for (const place of ["home", "inbox", "services", "services/bbc-news", "services/planning", "new", "project/open-day", "project/open-day/files", "project/open-day/schedule", "project/open-day/setup", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]) {
     await go(page, place);
     await expect(bar(page)).toBeInViewport({ ratio: 1 });
-    await expect(bar(page)).toContainText("Demo by Public AI. Not a government service. Everything here is made up, nothing you type is sent, and no organisation named is taking part.");
+    await expect(bar(page)).toContainText("A demo, not a government service. Everything here is made up, nothing you type is sent, and no organisation named is taking part.");
     await expect(service(page), place).not.toContainText(/\bdemo\b|prototype|claude|anthropic/i);
   }
   expect(await (await page.request.get(origin)).text()).not.toMatch(/claude|anthropic/i);
@@ -436,10 +469,15 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await fits(page, ["home", "inbox", "services", "services/bbc-news", "services/planning", "new", "chat/news-library", "project/mill-lane", "project/mill-lane/files", "project/mill-lane/files/comment", "project/mill-lane/schedule", "project/mill-lane/setup"]);
   await bar(page).getByRole("button", { name: "Admin" }).click();
   await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]);
+  for (const { id, label } of STORIES) {
+    await page.getByRole("button", { name: label }).click();
+    await fits(page, [`chat/${id}`]);
+  }
 });
 
 test("the site's own bar sits outside the demo, and leads to a page about the site", async ({ page }) => {
   await signIn(page, "/#/services");
+  await go(page, "home");
   const top = page.getByRole("banner").first();
   await expect(top.getByRole("button")).toHaveCount(0);
   const box = (await top.getByRole("link", { name: "Public AI" }).boundingBox())!;
@@ -450,6 +488,8 @@ test("the site's own bar sits outside the demo, and leads to a page about the si
   await top.getByRole("link", { name: "About" }).click();
   await expect(page.getByRole("heading", { name: "About this site" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("not part of the government");
+  await expect(page.getByRole("main")).toContainText("its authors are still to be confirmed");
+  await expect(page.getByRole("main")).not.toContainText(/Metagov|United States/);
   await page.getByRole("link", { name: "the proposal" }).click();
   await expect(page.getByRole("heading", { name: "A UK AI service" })).toBeInViewport();
 });

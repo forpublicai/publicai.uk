@@ -21,7 +21,7 @@ If build fails with Turbopack/SWC errors on Apple Silicon, try `next build --web
 
 ## Demo mode
 
-With nothing set, the site is a demo of a whole service: sign-in by phone or email, chats, private projects, public projects, services to connect, an inbox, a profile and an admin area. The written pitch is under it, in `src/components/Pitch.tsx`. The code is in `src/components/service/`. Its answers come from `src/lib/samples.ts` and the rest from `src/lib/service-data.ts`, `src/lib/project-data.ts` and `src/lib/connection-data.ts`. No model is called, nothing is looked up, no text message or email is sent, and everything a visitor does stays in the page's memory until they reload. It needs no key, and ignores one that is set.
+With nothing set, the site is a demo of a whole service: sign-in by phone or email, chats, private projects, public projects, services to connect, an inbox, a profile and an admin area. It opens in one of five short stories, from `src/lib/story-data.ts`. The written pitch is under it, in `src/components/Pitch.tsx`. The code is in `src/components/service/`. Its answers come from `src/lib/samples.ts` and the rest from `src/lib/service-data.ts`, `src/lib/project-data.ts` and `src/lib/connection-data.ts`. No model is called, nothing is looked up, no text message or email is sent, and everything a visitor does stays in the page's memory until they reload. It needs no key, and ignores one that is set.
 
 Everything in it is made up. The note above the window says so, and nothing inside it does. Keep it that way, and keep to the rules at the top of `samples.ts`.
 
