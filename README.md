@@ -80,3 +80,7 @@ The tests fake the model, so they need no API key.
 ## Branches
 
 Work lands on `next`. Merging `next` into `main` puts it on the live site, and a person does that.
+
+## Draft papers
+
+`/papers/<key>` serves one draft PDF to people who have its link. The repository holds it encrypted, in `private/paper.bin`, and nothing on the site links to it. To replace it, run `node scripts/lock-paper.mjs draft.pdf <key>` with the key from the current link. To withdraw it, delete the file.

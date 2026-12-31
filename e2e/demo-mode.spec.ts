@@ -450,6 +450,15 @@ test("the privacy page says that a question stays in the browser", async ({ page
   expect(await page.context().cookies()).toEqual([]);
 });
 
+test("a draft paper can't be found without its key", async ({ request }) => {
+  for (const key of ["x", "AAAAAAAAAAAAAAAAAAAAAA", "..%2F..%2Fpackage.json"]) {
+    const response = await request.get(`${origin}/papers/${key}`);
+    expect(response.status(), key).toBe(404);
+    expect((await response.body()).toString(), key).not.toContain("%PDF");
+  }
+  expect(await (await request.get(origin)).text()).not.toContain("/papers/");
+});
+
 async function fits(page: Page, places: string[]) {
   for (const place of places) {
     await go(page, place);
