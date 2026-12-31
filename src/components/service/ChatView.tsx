@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NOTHING_FOUND } from "@/lib/samples";
+import { NOTHING_FOUND, REAL_HELP } from "@/lib/samples";
 import { urgentHelp } from "@/lib/urgent";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
@@ -22,7 +22,7 @@ export function ask({ update }: Service, text: string, to: { chat?: string; publ
     // In a project, what isn't a question it can answer is something to do
     const isTask = Boolean(inProject) && answer.text === NOTHING_FOUND;
     if (isTask) {
-      answer.text = "I've added that to this project's tasks and started on it. I'll tell you when something needs you.";
+      answer.text = `I've added that to this project's tasks and started on it. I'll tell you when something needs you.\n\n${REAL_HELP}`;
       delete answer.offers;
     }
     const messages: Message[] = [...chat.messages, { id: `${answer.id}q`, from: "person", text }, answer];
