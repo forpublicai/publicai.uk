@@ -26,13 +26,13 @@ const LIVE = {
 };
 
 const DEMO = {
-  title: "Public AI | A demo for news, justice and planning",
+  title: "Public AI UK | A demo",
   description:
-    "A demo by Public AI of what a UK public AI service could look like, with made-up conversations on news, justice and planning. Not an official service.",
+    "A demo of what a UK public AI service could look like: your council, your community and the BBC in one place, all made up. Not a government service.",
   openGraph: {
     title: "Public AI: a demo",
     description:
-      "What AI could look like as UK public infrastructure: a news companion, justice guide and planning assistant, shown in made-up conversations.",
+      "What AI could look like as UK public infrastructure, shown with made-up people, places and answers. Not a government service.",
   },
 };
 
@@ -56,7 +56,7 @@ export default function RootLayout({
       className={`${sourceSerif.variable} ${sourceSans.variable} antialiased`}
     >
       <body className="min-h-screen bg-stone-50 text-stone-900 font-sans">
-        <DemoConsentGate isDemo={isDemoMode()} />
+        {!isDemoMode() && <DemoConsentGate />}
         {children}
       </body>
     </html>

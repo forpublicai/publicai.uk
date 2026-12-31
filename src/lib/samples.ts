@@ -1,6 +1,8 @@
 import type { ModeId } from "@/lib/modes";
 
-// The conversations a visitor can play in demo mode. All of it is made up. Before changing one:
+// The conversations in the demo. All of it is made up, and the bar outside the demo's window says so.
+// Inside the window they read as a normal service would, so they never mention a demo or a sample.
+// Before changing one:
 // - Keep to Samplebury, which doesn't exist, and to made-up papers, firms and guides. Never put
 //   invented words, stories, rules or rulings on a real person, broadcaster, public body or court.
 // - Never state a real time limit, fee or rule of law. A visitor could act on it. Dates may come
@@ -144,7 +146,7 @@ It says nothing about a prize for the town.`,
     turns: [
       {
         question: "I've had a letter about a debt I don't recognise. What do I do?",
-        answer: `**Don't ignore it, and don't pay until you know what it is for.** In this sample, the letter is from Samplebury Gas and asks for a reply by 14 May.
+        answer: `**Don't ignore it, and don't pay until you know what it is for.** Your letter is from Samplebury Gas and asks for a reply by 14 May.
 
 1. Check the name, address and account number on it.
 2. Write back and ask what the debt is and how they worked it out.
@@ -152,7 +154,7 @@ It says nothing about a prize for the town.`,
 
 If a letter comes from a court, get advice straight away, because a reply can be due soon.`,
         sources: [
-          { title: "Sample letter from Samplebury Gas", by: "Made up for this demo" },
+          { title: "Letter from Samplebury Gas, 30 April", by: "Samplebury Gas" },
           { title: "When you don't recognise a debt", by: ADVICE },
         ],
       },
@@ -185,10 +187,10 @@ If nothing happens, a housing adviser can tell you what to do next. Don't stop p
       },
       {
         question: "What does the law say?",
-        answer: `In a real answer, this is where you would see **the law's own words**, with its name, the section and a link, so that you could check it yourself.
+        answer: `It depends on your **tenancy agreement** and on what is wrong with the boiler, and I don't want to give you half of a rule.
 
-This is a demo, so no law was looked up, and I won't make one up.`,
-        sources: [],
+Have the agreement in front of you, then ask the advice centre which rules apply to you. They can also check a letter before you send it.`,
+        sources: [{ title: "Getting repairs done: a tenant's guide", by: ADVICE }],
       },
     ],
   },
@@ -211,9 +213,7 @@ Your letter comes first. If it says something different, follow the letter.`,
       },
       {
         question: "Can I bring someone with me?",
-        answer: `Ask before the day, using the contact details on your letter. The answer can depend on the kind of hearing, and on whether the person is there to support you or to speak for you.
-
-A real answer would link to the official guidance for your kind of hearing.`,
+        answer: `Ask before the day, using the contact details on your letter. The answer can depend on the kind of hearing, and on whether the person is there to support you or to speak for you.`,
         sources: [{ title: "Who can come with you", by: ADVICE }],
       },
     ],
@@ -254,7 +254,7 @@ I can help you to:
     turns: [
       {
         question: "How do I object to the flats planned for Mill Lane in Samplebury?",
-        answer: `Send your comments to the council **by 9 June**, the date on the sample notice. Quote its number, SAMPLE/001.
+        answer: `Send your comments to the council **by 9 June**, the date on the notice. Quote its number, SB/0124.
 
 Say how the plan would affect the area. For example:
 
@@ -264,7 +264,7 @@ Say how the plan would affect the area. For example:
 
 Your comments may be published, so leave out anything private.`,
         sources: [
-          { title: "Sample notice: 24 flats, Mill Lane", by: COUNCIL },
+          { title: "Planning notice: 24 flats, Mill Lane", by: COUNCIL },
           { title: "How to comment on a plan", by: COUNCIL },
         ],
       },
@@ -275,7 +275,7 @@ Your comments may be published, so leave out anything private.`,
 *"I live on Mill Lane. The plan has 24 flats and 10 parking spaces. The street is already full most evenings. Please ask for a parking survey before you decide."*
 
 Change it to what you have seen yourself. A comment in your own words says more than a copied one.`,
-        sources: [{ title: "Sample notice: 24 flats, Mill Lane", by: COUNCIL }],
+        sources: [{ title: "Planning notice: 24 flats, Mill Lane", by: COUNCIL }],
       },
     ],
   },
@@ -293,7 +293,7 @@ Change it to what you have seen yourself. A comment in your own words says more 
 - **Extraction flue to rear** means a pipe at the back to carry away cooking fumes.
 
 If you live behind the shop, the flue is the part to look at: where it ends, and how loud it is.`,
-        sources: [{ title: "Sample notice: 5 High Street", by: COUNCIL }],
+        sources: [{ title: "Planning notice: 5 High Street", by: COUNCIL }],
       },
       {
         question: "What should I check in the drawings?",
@@ -321,7 +321,7 @@ If a drawing has no measurements, you can ask the council for them.`,
 - whether the building is listed or in a conservation area
 - whether the roof will change shape, and on which side
 
-A real answer would show the national rules here, with a link to each one. This is a demo, so it doesn't.`,
+Tell me what you know and I'll narrow it down.`,
         sources: [{ title: "Thinking of changing your loft?", by: COUNCIL }],
       },
       {
@@ -340,27 +340,27 @@ Send them a sketch with the height, the width and the materials. A written answe
     turns: [
       {
         question: "When will Samplebury Council decide on the Mill Lane flats?",
-        answer: `The sample notice gives **21 July** as the date to decide by. Before then:
+        answer: `The notice gives **21 July** as the date to decide by. Before then:
 
 1. Comments close on 9 June.
 2. An officer writes a report.
 3. Councillors vote at a public meeting.
 
 Dates like these can move, so check the plan's own page.`,
-        sources: [{ title: "Sample notice: 24 flats, Mill Lane", by: COUNCIL }],
+        sources: [{ title: "Planning notice: 24 flats, Mill Lane", by: COUNCIL }],
       },
       {
         question: "Can I speak at the meeting?",
-        answer: `The sample guide says yes: ask for a place **three days before**, and you get three minutes.
+        answer: `Yes. Ask for a place **three days before**, and you get three minutes.
 
-Every council has its own rules on this, so a real answer would link to yours.`,
+That is Samplebury's own rule. Other councils do this differently.`,
         sources: [{ title: "Speaking at a planning meeting", by: COUNCIL }],
       },
     ],
   },
 ];
 
-/** What a visitor's own question gets. Nobody has read it, so it doesn't pretend otherwise. */
-export const DEMO_REPLY = `**This is a demo, so it can't answer your question.** No AI model is connected. What you typed stays on this page and wasn't sent anywhere.
+/** What a question gets when none of the conversations fits it */
+export const NOTHING_FOUND = `I don't have an answer to that, so I won't guess.
 
-For real help, go to [GOV.UK](https://www.gov.uk/) or [Citizens Advice](https://www.citizensadvice.org.uk/). To see how the service could work, play a made-up conversation:`;
+For official information, go to [GOV.UK](https://www.gov.uk/). For free advice from a person, try [Citizens Advice](https://www.citizensadvice.org.uk/). Or ask me about one of these:`;

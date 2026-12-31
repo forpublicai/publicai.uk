@@ -111,11 +111,19 @@
 
 ## Demo Mode
 
-- Used whenever no model answers (see the README). Same chat window, same burgundy chrome
-- A notice stays above the conversation: "Demo. The conversations are made up, and no AI model is connected."
-- Every made-up answer has the eyebrow label "Made-up answer" inside its bubble, so a screenshot keeps it
-- Made-up sources are plain text, never links, under "Made-up sources"
-- Samples sit in the side panel by mode, as full-width buttons at least 44px high
+- Used whenever no model answers (see the README). The page is the demo in a framed window, with the written pitch under it (`src/components/Pitch.tsx`)
+- **The site's own bar** (`src/components/SiteBar.tsx`) runs across the top, outside the window: white, the Public AI logo in the center, "About" on the right, no menu button. It scrolls away with the page
+- **Low feature and neat, close to Signal.** A list on the left, one thing on the right. One typeface inside the window (Source Sans), white and `stone-100` surfaces, thin lines, no cards inside cards. Anything a person doesn't need straight away stays folded shut
+- **Everything about the demo sits outside the window.** The note above says that it is a demo, isn't a government service, is made up, and that nobody named is taking part. It also holds the sign-in code, the switch between people and "Start again". "Desktop" and "Mobile" sit below
+- **It opens in a story** (`src/lib/story-data.ts`): a person in need, an answer that acts, one button to move on. The buttons for the stories sit above the window, and "Why public?" says below it what the story is for. No autoplay
+- **Inside, it looks and reads like a normal service.** No "demo", "sample" or "made-up" labels
+- Layout inside follows the window's width, not the screen's: use `@3xl:` and `@max-3xl:`, never `md:`
+- The service is called "Public AI UK", beside the red Public AI mark. It never uses a crown, a coat of arms or GOV.UK's look
+- Buttons use `--accent`, which an administrator can change: `#c8321c` to begin with, as white text on `#f0442c` is below 4.5:1. The mark stays red
+- Real services (BBC, GOV.UK, legislation.gov.uk) are named and linked, and never given words, stories or rules
+- In the pitch, every claim about GOV.UK, another country or a published proposal links to its source, and the table says when it was checked
+- The phone number is from a range kept free for drama and can't be changed, so nobody types a real one
+- Sources are plain text, never links
 
 ## Decisions Log
 
@@ -131,4 +139,10 @@
 | 2026-03-19 | Minimal decoration | Site needs to feel like a public institution, not a startup; decoration erodes trust with this audience |
 | 2026-03-19 | No dark mode (Phase 1) | Adds complexity without clear user need for this audience |
 | 2026-12-26 | Demo mode with made-up conversations | The site can be open without a model or a key, and nobody mistakes a sample for a real answer |
+| 2026-12-31 | The demo opens part-way through a story, not at the sign-in | People care about someone coming home from hospital before they care about features. "New resident" still starts at the sign-in |
+| 2026-12-31 | The original top bar is back above the demo, without its menu button | It says whose site this is, and "About" says what it is for |
+| 2026-12-31 | Demo in a framed window, as neat as Signal, over a written pitch | A calm window is easier to picture using, and the pitch says why it should exist |
+| 2026-12-31 | Demo notices outside the service, not in it | The demo should feel like using a real service. The note is always beside the window, so it is still clear what this is |
+| 2026-12-31 | "Public AI UK" with the red Public AI mark | Names the service, and the mark shows who makes it |
+| 2026-12-31 | A person's own projects and chats come first in the menu, public projects under them | What is yours is private, and what is public says so |
 | 2026-03-19 | Initial design system created | Created by /design-consultation based on existing codebase tokens + design spec from /plan-design-review |

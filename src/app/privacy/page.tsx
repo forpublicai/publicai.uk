@@ -57,7 +57,8 @@ function WhoRunsThis() {
       <p>
         {OPERATOR.project} runs this site. It is a fiscally sponsored project of{" "}
         {OPERATOR.organisation}, a nonprofit in the United States, which is responsible for the
-        personal data described on this page.
+        personal data described on this page. It runs the website only, and is not proposing or
+        offering the service that the demo shows.
       </p>
       <p>
         For questions about your personal data, email{" "}
@@ -238,17 +239,25 @@ function DemoContent() {
           What happens to your question
         </h1>
         <p>
-          It stays in your browser. This site is a demo: the conversations are made up, no AI model
-          is connected, and what you type in the chat is not sent anywhere.
+          It stays in your browser. This site is a demo: the people, places and answers are made up, no AI model
+          is connected, and what you type is not sent anywhere.
         </p>
         <p>This page describes how a prototype works. It is not a legal privacy notice.</p>
       </div>
 
       <Section title="What you type">
         <p>
-          The site answers every question of your own with the same short note, which is already in
-          the page. Your question is not sent to this site, to an AI model or to a search. Closing
-          or reloading the page clears it.
+          The demo&apos;s answers are already in the page. Your question is not sent to this site, to an
+          AI model or to a search. Closing or reloading the page clears it, with everything else you
+          changed in the demo.
+        </p>
+      </Section>
+
+      <Section title="Signing in">
+        <p>
+          The sign-in is made up. The phone number and the email address are already filled in, and
+          belong to nobody. You can&apos;t put in your own. No text message or email is sent, and there are no
+          accounts.
         </p>
       </Section>
 
@@ -265,7 +274,9 @@ function DemoContent() {
         </p>
       </Section>
 
-      <Cookies />
+      <Section title="Cookies">
+        <p>The demo sets no cookies.</p>
+      </Section>
 
       <WhoRunsThis />
     </>

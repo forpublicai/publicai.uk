@@ -23,6 +23,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Read from disk when asked for, so the build has to be told to bring it
+  outputFileTracingIncludes: { "/papers/[key]": ["./private/paper.bin"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
