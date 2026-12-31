@@ -3,7 +3,8 @@
 // The phone numbers are from the ranges Ofcom keeps free for use in drama, so they ring nobody, and the
 // email addresses end in .example, which nobody can own.
 
-export type Role = "resident" | "admin";
+export const ROLES = ["newcomer", "resident", "admin"] as const;
+export type Role = (typeof ROLES)[number];
 
 export interface Person {
   name: string;
@@ -15,6 +16,14 @@ export interface Person {
 }
 
 export const PEOPLE: Record<Role, Person> = {
+  newcomer: {
+    name: "Jo Bennett",
+    phone: "7700 900789",
+    email: "jo@samplebury.example",
+    area: "Mill Lane, Samplebury",
+    language: "English",
+    about: "",
+  },
   resident: {
     name: "Sam Carter",
     phone: "7700 900123",

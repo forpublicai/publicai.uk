@@ -75,14 +75,16 @@ test("the chat route answers nobody, even with a key", async ({ request }) => {
 });
 
 const service = (page: Page) => page.locator("[data-service]");
+const content = (page: Page) => page.getByRole("region", { name: "Content" });
 const bar = (page: Page) => page.getByRole("complementary", { name: "About this demo" });
 
 async function signIn(page: Page, path = "/") {
   await page.goto(origin + path);
+  await bar(page).getByRole("button", { name: "Resident", exact: true }).click();
   await page.getByRole("button", { name: "Text me a code" }).click();
   await page.getByRole("button", { name: "Fill it in" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Hello, Sam")).toBeVisible();
+  await expect(page.locator("a[aria-label='Sam Carter, your profile']")).toBeAttached();
 }
 
 const go = (page: Page, place: string) =>
@@ -98,7 +100,7 @@ async function send(page: Page, question: string) {
 test("signing in takes no real number, and a wrong code is refused", async ({ page }) => {
   await page.goto(origin);
   const number = page.getByRole("textbox", { name: "UK mobile number" });
-  await expect(number).toHaveValue("7700 900123");
+  await expect(number).toHaveValue("7700 900789");
   await expect(number).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Text me a code" }).click();
   await expect(bar(page)).toContainText("No text was sent. The code is 482913.");
@@ -108,7 +110,73 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
   await expect(service(page).getByRole("alert")).toContainText("That code doesn't match.");
   await page.getByRole("textbox", { name: "Code" }).fill("482913");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "What do you need help with?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+});
+
+test("a new resident checks what is known about them, and connects what they choose", async ({ page }) => {
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Text me a code" }).click();
+  await page.getByRole("button", { name: "Fill it in" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  // Council records stay shut until they say so
+  await expect(page.getByRole("switch", { name: /Look me up/ })).not.toBeChecked();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("From public information")).toBeVisible();
+  await expect(page.getByText("From council records")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("switch", { name: /Look me up/ }).check({ force: true });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /Has a library card/ }).uncheck();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Nothing is connected for them, and what they unticked isn't suggested
+  await expect(page.getByRole("switch", { checked: true })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: /Library card/ })).toHaveCount(0);
+  await page.getByRole("switch", { name: /Bins and recycling/ }).check({ force: true });
+  await page.getByRole("button", { name: "Finish" }).click();
+  await expect(content(page).getByText("Recycling goes out on Thursday.")).toBeVisible();
+  await go(page, "profile");
+  await expect(content(page)).toContainText("Lives in Riverside ward");
+  await expect(content(page)).not.toContainText("Has a library card");
+});
+
+test("an unconnected service offers to connect, answers, and sends a report", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await send(page, "My bin was missed");
+  await page.getByRole("button", { name: "Connect Bins and recycling" }).click();
+  await page.getByRole("link", { name: "Report a missed bin", exact: true }).click();
+  await page.getByRole("combobox", { name: "Which bin?" }).selectOption("Recycling");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(content(page)).toContainText("Missed bin reportedRecycling");
+  await go(page, "inbox");
+  await expect(content(page)).toContainText("Missed bin reported: Recycling.");
+
+  // An administrator can turn a service off for everyone
+  await bar(page).getByRole("button", { name: "Admin" }).click();
+  await go(page, "admin/services");
+  await page.getByRole("switch", { name: /Bins and recycling/ }).uncheck({ force: true });
+  await bar(page).getByRole("button", { name: "Resident", exact: true }).click();
+  await go(page, "services");
+  await expect(content(page)).toContainText("Streets and lights");
+  await expect(content(page)).not.toContainText("Bins and recycling");
+});
+
+test("the window changes size, and the pitch is under it", async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await page.getByRole("button", { name: "Mobile" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
+  await page.getByRole("button", { name: "Back to the list" }).click();
+  await page.getByRole("link", { name: /Mill Lane flats/ }).click();
+  await expect(page.getByRole("heading", { name: "Mill Lane flats" })).toBeVisible();
+  expect((await service(page).boundingBox())!.width).toBeLessThan(400);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole("button", { name: "Desktop" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A UK AI service" })).toBeAttached();
+  await expect(page.getByRole("table").getByRole("link", { name: "Source: Draws on" })).toHaveAttribute("href", /^https:\/\/insidegovuk/);
 });
 
 test("email is a second way in", async ({ page }) => {
@@ -119,7 +187,7 @@ test("email is a second way in", async ({ page }) => {
   await expect(bar(page)).toContainText("No email was sent.");
   await page.getByRole("button", { name: "Fill it in" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Hello, Sam")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
 
 test("a person's own projects and chats come before the public projects", async ({ page }) => {
@@ -129,8 +197,8 @@ test("a person's own projects and chats come before the public projects", async 
 
 test("answering a project moves its task on, and changes the file", async ({ page }) => {
   await signIn(page);
-  const main = page.getByRole("main");
-  await page.getByRole("link", { name: /Inbox/ }).first().click();
+  const main = content(page);
+  await page.getByRole("link", { name: "Inbox, 3 unread" }).click();
   await main.getByRole("link", { name: /mention daylight/ }).click();
   await page.getByRole("button", { name: "Yes, add daylight" }).click();
   await expect(main.getByRole("heading", { name: "Needs you" })).toHaveCount(0);
@@ -157,7 +225,7 @@ test("answering a project moves its task on, and changes the file", async ({ pag
 
 test("a new project is private, takes a task from its chat, and can be made public", async ({ page }) => {
   await signIn(page);
-  const main = page.getByRole("main");
+  const main = content(page);
   await page.getByRole("link", { name: "New project" }).click();
   await page.getByRole("button", { name: /^Start a group/ }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Street clean-up");
@@ -166,18 +234,19 @@ test("a new project is private, takes a task from its chat, and can be made publ
   await send(page, "Borrow litter pickers");
   await expect(page.getByRole("log")).toContainText("I've added that to this project's tasks");
   await main.getByRole("link", { name: "Street clean-up" }).click();
-  await expect(main.getByRole("heading", { name: "Borrow litter pickers" })).toBeVisible();
+  await expect(main.getByRole("group").filter({ hasText: "Borrow litter pickers" })).toContainText("Doing now");
 
   await bar(page).getByRole("button", { name: "Admin" }).click();
   await expect(service(page)).not.toContainText("Street clean-up");
-  await bar(page).getByRole("button", { name: "Resident" }).click();
+  await bar(page).getByRole("button", { name: "Resident", exact: true }).click();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Street clean-up" }).click();
   await main.getByRole("link", { name: "Setup" }).click();
+  await page.getByText("Make it public", { exact: true }).click();
   await page.getByRole("button", { name: "Offer it as a public project" }).click();
   await bar(page).getByRole("button", { name: "Admin" }).click();
   await go(page, "admin/projects");
   await page.getByRole("button", { name: "Make it public" }).click();
-  await bar(page).getByRole("button", { name: "Resident" }).click();
+  await bar(page).getByRole("button", { name: "Resident", exact: true }).click();
   await go(page, "inbox");
   await main.getByRole("link", { name: /now a public project/ }).click();
   await expect(main.getByRole("heading", { name: "Street clean-up" })).toBeVisible();
@@ -186,7 +255,7 @@ test("a new project is private, takes a task from its chat, and can be made publ
 
 test("search finds a file from the keyboard", async ({ page }) => {
   await signIn(page);
-  await page.keyboard.press("Control+k");
+  await page.getByRole("textbox", { name: "Ask a question" }).press("Control+k");
   await page.getByRole("searchbox").fill("plain english");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "The notice in plain English" })).toBeVisible();
@@ -208,10 +277,10 @@ test("the bar says it is a demo on every screen, and the service itself never do
   await expect(service(page)).toContainText("Public AI UK");
   await signIn(page);
   await bar(page).getByRole("button", { name: "Admin" }).click();
-  for (const place of ["home", "inbox", "new", "project/open-day", "project/open-day/files", "project/open-day/schedule", "project/open-day/setup", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/projects", "admin/people"]) {
+  for (const place of ["home", "inbox", "services", "services/bbc-news", "services/planning", "new", "project/open-day", "project/open-day/files", "project/open-day/schedule", "project/open-day/setup", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]) {
     await go(page, place);
     await expect(bar(page)).toBeInViewport({ ratio: 1 });
-    await expect(bar(page)).toContainText("Demo by Public AI. Not a government service. Everything here is made up");
+    await expect(bar(page)).toContainText("Demo by Public AI. Not a government service. Everything here is made up, nothing you type is sent, and no organisation named is taking part.");
     await expect(service(page), place).not.toContainText(/\bdemo\b|prototype|claude|anthropic/i);
   }
   expect(await (await page.request.get(origin)).text()).not.toMatch(/claude|anthropic/i);
@@ -246,7 +315,7 @@ test("a question it has no answer for says so, and goes nowhere", async ({ page 
 
 test("a public project counts an answer, and shows what people said", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("link", { name: /Where should the three new benches go/ }).click();
+  await page.getByRole("link", { name: /Where should the three new benches go/ }).first().click();
   await page.getByRole("radio", { name: "Along the river path" }).check();
   await expect(page.getByText("82 people")).toBeVisible();
   await page.getByRole("radio", { name: "By the playground" }).check();
@@ -256,9 +325,9 @@ test("a public project counts an answer, and shows what people said", async ({ p
   await page.getByRole("textbox", { name: "Say something to Riverside Park" }).fill("Please add a water tap");
   await page.keyboard.press("Enter");
   await expect(page.getByText("I've added that to what people have said")).toBeVisible();
-  await page.getByRole("main").getByRole("link", { name: "Riverside Park" }).click();
+  await content(page).getByRole("link", { name: "Riverside Park" }).click();
   await expect(page.getByRole("heading", { name: "Riverside Park", exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByText("Please add a water tap")).toBeVisible();
+  await expect(content(page).getByText("Please add a water tap")).toBeVisible();
 });
 
 test("an approved change reaches residents, and can be undone", async ({ page }) => {
@@ -276,7 +345,7 @@ test("an approved change reaches residents, and can be undone", async ({ page })
   await expect(page.getByText("Release 14 is live.")).toBeVisible();
 
   // Both changes hold, though each was made without the other
-  await bar(page).getByRole("button", { name: "Resident" }).click();
+  await bar(page).getByRole("button", { name: "Resident", exact: true }).click();
   await expect(service(page)).toContainText("Samplebury Helps");
   await expect(page.getByRole("heading", { name: "Ask about letters, local news or planning." })).toBeVisible();
 
@@ -301,7 +370,7 @@ test("a subject that is turned off is no longer answered", async ({ page }) => {
 
 test("a profile is saved, and nobody else sees it", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("link", { name: /Your profile/ }).click();
+  await page.getByRole("link", { name: /your profile/ }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Sam Green");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("navigation", { name: "Main" })).toContainText("Sam Green");
@@ -352,7 +421,7 @@ async function fits(page: Page, places: string[]) {
   for (const place of places) {
     await go(page, place);
     const over = await page.evaluate(() =>
-      [document.documentElement, document.querySelector("main")!].map((e) => e.scrollWidth - e.clientWidth)
+      [document.documentElement, document.querySelector("[aria-label=Content]")!].map((e) => e.scrollWidth - e.clientWidth)
     );
     expect(over, place).toEqual([0, 0]);
   }
@@ -361,10 +430,10 @@ async function fits(page: Page, places: string[]) {
 test("every screen fits a narrow phone, and the menu opens", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await signIn(page);
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Back to the list" }).click();
   await page.getByRole("link", { name: "See all public projects" }).click();
   await expect(page.getByRole("heading", { name: "Public projects" })).toBeVisible();
-  await fits(page, ["home", "inbox", "new", "chat/news-library", "project/mill-lane", "project/mill-lane/files", "project/mill-lane/files/comment", "project/mill-lane/schedule", "project/mill-lane/setup"]);
+  await fits(page, ["home", "inbox", "services", "services/bbc-news", "services/planning", "new", "chat/news-library", "project/mill-lane", "project/mill-lane/files", "project/mill-lane/files/comment", "project/mill-lane/schedule", "project/mill-lane/setup"]);
   await bar(page).getByRole("button", { name: "Admin" }).click();
-  await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/projects", "admin/people"]);
+  await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]);
 });

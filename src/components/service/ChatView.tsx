@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { NOTHING_FOUND } from "@/lib/samples";
+import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
-import { publicReply, go, newId, reply, starters, useService, withProject, type Chat, type Message, type Service } from "./store";
-import { FIELD, FOCUS, GHOST, LIST } from "./ui";
+import { publicReply, go, newId, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
+import { FIELD, FOCUS, GHOST, LIST, PRIMARY } from "./ui";
 
 /** Adds a question and its answer, to a chat that exists or to a new one */
 export function ask({ update }: Service, text: string, to: { chat?: string; publicProject?: string; project?: string }) {
@@ -12,7 +13,7 @@ export function ask({ update }: Service, text: string, to: { chat?: string; publ
   update((s) => {
     const existing = s.chats.find((c) => c.id === id);
     const about = s.publicProjects.find((p) => p.id === (existing?.publicProject ?? to.publicProject));
-    const answer = about ? publicReply(about) : reply(text, s.settings);
+    const answer = about ? publicReply(about) : reply(text, s);
     const chat: Chat = existing ?? { id, title: text, publicProject: about?.id, project: to.project, messages: [] };
     const inProject = existing?.project ?? to.project;
     // In a project, what isn't a question it can answer is something to do
@@ -96,6 +97,13 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
         c.id !== chat.id ? c : { ...c, messages: c.messages.map((m) => (m.id === message.id ? { ...m, rating: m.rating === rating ? undefined : rating } : m)) }
       ),
     }));
+  const connection = CONNECTIONS.find((c) => c.id === message.connect);
+  const action = CONNECTIONS.find((c) => c.id === message.act?.connection)?.actions.find((a) => a.id === message.act?.action);
+  const connectAndGoOn = () => {
+    const question = chat.messages[chat.messages.findIndex((m) => m.id === message.id) - 1].text;
+    update((s) => ({ connected: [...s.connected, connection!.id] }));
+    ask(service, question, { chat: chat.id });
+  };
   const small = `min-h-11 rounded-full px-3 text-sm text-stone-600 hover:bg-stone-100 aria-pressed:bg-stone-200 aria-pressed:text-stone-900 ${FOCUS}`;
 
   return (
@@ -126,6 +134,10 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
             <button type="button" aria-pressed={message.rating === "up"} className={small} onClick={() => rate("up")}>Helpful</button>
             <button type="button" aria-pressed={message.rating === "down"} className={small} onClick={() => rate("down")}>Not helpful</button>
           </div>
+          {isLast && connection && !state.off.includes(connection.id) && !state.connected.includes(connection.id) && (
+            <button type="button" onClick={connectAndGoOn} className={PRIMARY}>Connect {connection.name}</button>
+          )}
+          {action && <a href={`#/services/${message.act!.connection}/${action.id}`} className={PRIMARY}>{action.name}</a>}
           {isLast && message.offers && (
             <ul className="space-y-2">
               {message.offers.map((question) => (
@@ -181,7 +193,9 @@ export function ChatView({ chat }: { chat: Chat }) {
 
   // The newest question stays at the top, with its answer under it
   useEffect(() => {
-    end.current?.querySelector("[data-last-question]")?.scrollIntoView({ block: "start" });
+    // By hand, as scrollIntoView would move the whole page too
+    const [list, question] = [end.current, end.current?.querySelector("[data-last-question]")];
+    if (list && question) list.scrollTop += question.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
   }, [chat.id, chat.messages.length]);
 
   // A question asked during an answer waits for it
@@ -231,47 +245,38 @@ export function ChatView({ chat }: { chat: Chat }) {
   );
 }
 
+/** What to show first: what needs them, then what the public projects ask, then the day's news from their services */
+const forYou = (s: State) => [
+  ...s.projects.filter((p) => !p.muted).flatMap((p) => p.tasks.filter((t) => t.ask).map((t) => ({ from: p.name, text: t.ask!.question, place: `project/${p.id}` }))),
+  ...CONNECTIONS.filter((c) => c.today && s.connected.includes(c.id) && !s.off.includes(c.id)).map((c) => ({ from: c.name, text: forPlace(c.today!, s.people[s.role].area), place: `services/${c.id}` })),
+  ...s.publicProjects.filter((p) => p.question && s.following.includes(p.id) && !s.paused.includes(p.id) && s.votes[p.id] === undefined).map((p) => ({ from: p.name, text: p.question!.ask, place: `public/${p.id}` })),
+];
+
 export function Home() {
   const service = useService();
   const { state } = service;
-  const mine = state.projects.flatMap((p) => p.tasks.filter((t) => t.state === "needs" && t.ask).map((t) => ({ id: `${p.id}-${t.id}`, name: p.name, ask: t.ask!.question, href: `#/project/${p.id}`, by: "" })));
-  const everyone = state.publicProjects
-    .filter((p) => p.question && state.following.includes(p.id) && !state.paused.includes(p.id) && state.votes[p.id] === undefined)
-    .map((p) => ({ id: p.id, name: p.name, ask: p.question!.ask, href: `#/public/${p.id}`, by: p.question!.closes }));
+  const items = forYou(state);
+  const [isAll, setAll] = useState(false);
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-10 px-5 py-10 md:py-16">
-      <div className="space-y-5">
-        <div>
-          <p className="text-stone-600">Hello, {state.people[state.role].name.split(" ")[0]}</p>
-          <h1 className="font-serif text-3xl font-semibold leading-tight md:text-4xl">{state.settings.welcome}</h1>
-        </div>
+    <div className="mx-auto w-full max-w-xl space-y-8 px-5 py-10 @3xl:py-20">
+      <div className="space-y-4">
+        <h1 className="text-2xl font-semibold leading-tight">{state.settings.welcome}</h1>
         <Composer label="Ask a question" onSend={(text) => ask(service, text, {})} />
-        <ul className="grid gap-2 sm:grid-cols-3">
+        <ul className="flex flex-wrap gap-2">
           {starters(state.settings).slice(0, 3).map((s) => (
-            <li key={s.id}>
-              <button type="button" onClick={() => ask(service, s.turns[0].question, {})} className={`h-full min-h-16 w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-left hover:border-stone-400 ${FOCUS}`}>
-                <span className="block text-xs text-stone-600">{state.settings.guides.find((g) => g.id === s.mode)!.name}</span>
-                <span className="font-semibold">{s.label}</span>
-              </button>
-            </li>
+            <li key={s.id}><button type="button" onClick={() => ask(service, s.turns[0].question, {})} className={`min-h-11 rounded-full bg-stone-100 px-4 text-sm hover:bg-stone-200 ${FOCUS}`}>{s.label}</button></li>
           ))}
         </ul>
       </div>
-      {[{ title: "Your projects need you", items: mine }, { title: "Public projects are asking", items: everyone }].map(({ title, items }) => items.length > 0 && (
-        <section key={title} className="space-y-3">
-          <h2 className="font-serif text-xl font-semibold">{title}</h2>
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-stone-600">For you</h2>
+        {items.length === 0 ? <a href="#/services" className={`inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 ${FOCUS}`}>Connect your council, library or local groups</a> : (
           <ul className={LIST}>
-            {items.map((item) => (
-              <li key={item.id}>
-                <a href={item.href} className={`flex items-center justify-between gap-4 px-4 py-3 hover:bg-stone-50 ${FOCUS}`}>
-                  <span><span className="block text-sm text-stone-600">{item.name}</span><span className="font-semibold">{item.ask}</span></span>
-                  {item.by && <span className="shrink-0 text-sm text-stone-600">by {item.by}</span>}
-                </a>
-              </li>
-            ))}
+            {(isAll ? items : items.slice(0, 3)).map((x) => <li key={x.place + x.text}><a href={`#/${x.place}`} className={`block rounded-[inherit] px-4 py-3 hover:bg-stone-200/60 ${FOCUS}`}><span className="block text-sm text-stone-600">{x.from}</span>{x.text}</a></li>)}
           </ul>
-        </section>
-      ))}
+        )}
+        {items.length > 3 && !isAll && <button type="button" onClick={() => setAll(true)} className={`min-h-11 rounded-sm text-sm underline underline-offset-4 ${FOCUS}`}>{items.length - 3} more</button>}
+      </section>
     </div>
   );
 }

@@ -4,8 +4,9 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { samples, NOTHING_FOUND, type Sample, type SampleSource } from "@/lib/samples";
 import {
   FIRST_CHANGE, MEMORIES, PEOPLE, PUBLIC_PROJECTS, RELEASES, SETTINGS, TEAM,
-  type Change, type Person, type PublicProject, type Release, type Role, type Settings,
+  ROLES, type Change, type Person, type PublicProject, type Release, type Role, type Settings,
 } from "@/lib/service-data";
+import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { ADMIN_INBOX, ADMIN_PROJECTS, RESIDENT_INBOX, RESIDENT_PROJECTS, type InboxItem, type Project } from "@/lib/project-data";
 
 // The demo's whole state. It lives in this page's memory alone: nothing is sent or stored, and a
@@ -19,6 +20,10 @@ export interface Message {
   /** Questions to offer under it */
   offers?: string[];
   rating?: "up" | "down";
+  /** The connection that would let it answer */
+  connect?: string;
+  /** What it can do about it, as a connection and an action */
+  act?: { connection: string; action: string };
 }
 
 export interface Chat {
@@ -32,8 +37,20 @@ export interface Chat {
   messages: Message[];
 }
 
-/** What belongs to one person, and the other never sees */
-interface Personal {
+export interface Request {
+  id: string;
+  connection: string;
+  title: string;
+  detail: string;
+}
+
+/** What belongs to one person, and nobody else sees */
+export interface Personal {
+  /** Has told the service about themselves, or chosen not to */
+  welcomed: boolean;
+  connected: string[];
+  /** What they have asked a connected service to do, newest first */
+  requests: Request[];
   memories: string[];
   notices: { projects: boolean; replies: boolean; news: boolean };
   largeText: boolean;
@@ -49,8 +66,8 @@ interface Personal {
 
 export interface State extends Personal {
   role: Role;
-  /** What belongs to the person who isn't being shown */
-  other: Personal;
+  /** What belongs to each person. The one being shown is out of date here: theirs is in the state itself */
+  others: Record<Role, Personal>;
   signedIn: boolean;
   codeSent: boolean;
   /** How they are signing in */
@@ -60,7 +77,11 @@ export interface State extends Personal {
   arriving: string | null;
   publicProjects: PublicProject[];
   /** Private projects offered as public ones */
-  offers: { project: Project; by: string }[];
+  offers: { project: Project; by: string; role: Role }[];
+  /** Services an administrator has turned off for everyone */
+  off: string[];
+  /** Services people have asked for */
+  wanted: string[];
   /** What people said to a public project */
   told: Partial<Record<string, string[]>>;
   paused: string[];
@@ -79,40 +100,62 @@ const answered = (sample: Sample): Chat => ({
   ]),
 });
 
-export const START: State = {
-  role: "resident",
-  other: {
-    memories: ["Looks after the service for the town"],
-    notices: { projects: true, replies: true, news: true },
-    largeText: false,
-    chats: [answered(samples.find((s) => s.id === "news-headlines")!)],
-    projects: ADMIN_PROJECTS,
-    inbox: ADMIN_INBOX,
-    queue: [],
-    following: ["service", "night-bus"],
-    votes: {},
-  },
-  signedIn: false,
-  codeSent: false,
-  way: "phone",
-  publicProjects: PUBLIC_PROJECTS,
-  offers: [],
-  people: PEOPLE,
-  memories: MEMORIES,
+const NOBODY: Personal = {
+  welcomed: false,
+  connected: [],
+  requests: [],
+  memories: [],
   notices: { projects: true, replies: true, news: false },
   largeText: false,
+  chats: [],
+  projects: [],
+  inbox: [],
+  queue: [],
+  following: [],
+  votes: {},
+};
+
+const RESIDENT: Personal = {
+  ...NOBODY,
+  welcomed: true,
+  connected: ["planning", "library", "bbc-news", "govuk", "post"],
+  memories: MEMORIES,
   chats: [
-    { ...answered(samples.find((s) => s.id === "news-library")!) },
-    { ...answered(samples.find((s) => s.id === "justice-debt")!) },
+    answered(samples.find((s) => s.id === "news-library")!),
+    answered(samples.find((s) => s.id === "justice-debt")!),
     { ...answered(samples.find((s) => s.id === "planning-object")!), project: "mill-lane" },
     { ...answered(samples.find((s) => s.id === "justice-boiler")!), project: "boiler" },
   ],
   projects: RESIDENT_PROJECTS,
   inbox: RESIDENT_INBOX,
-  queue: [],
-  arriving: null,
   following: ["riverside-park", "library", "service"],
-  votes: {},
+};
+
+const ADMIN: Personal = {
+  ...NOBODY,
+  welcomed: true,
+  connected: ["post", "govuk"],
+  memories: ["Looks after the service for the town"],
+  notices: { projects: true, replies: true, news: true },
+  chats: [answered(samples.find((s) => s.id === "news-headlines")!)],
+  projects: ADMIN_PROJECTS,
+  inbox: ADMIN_INBOX,
+  following: ["service", "night-bus"],
+};
+
+export const START: State = {
+  ...NOBODY,
+  role: "newcomer",
+  others: { newcomer: NOBODY, resident: RESIDENT, admin: ADMIN },
+  signedIn: false,
+  codeSent: false,
+  way: "phone",
+  publicProjects: PUBLIC_PROJECTS,
+  offers: [],
+  off: [],
+  wanted: [],
+  people: PEOPLE,
+  arriving: null,
   told: {},
   paused: [],
   settings: SETTINGS,
@@ -121,11 +164,20 @@ export const START: State = {
   team: TEAM,
 };
 
-/** Shows the service as the other person has it */
+const own = ({ welcomed, connected, requests, memories, notices, largeText, chats, projects, inbox, queue, following, votes }: State): Personal =>
+  ({ welcomed, connected, requests, memories, notices, largeText, chats, projects, inbox, queue, following, votes });
+
+/** Everyone's things, for counting */
+export const everyone = (s: State) => ROLES.map((role) => (role === s.role ? own(s) : s.others[role]));
+
+/** Changes what belongs to one person, whoever is being shown */
+export const withPerson = (s: State, role: Role, change: (p: Personal) => Partial<Personal>): Partial<State> =>
+  role === s.role ? change(own(s)) : { others: { ...s.others, [role]: { ...s.others[role], ...change(s.others[role]) } } };
+
+/** Shows the service as another person has it */
 export function switchTo(role: Role, s: State): Partial<State> {
   if (role === s.role) return {};
-  const { memories, notices, largeText, chats, projects, inbox, queue, following, votes } = s;
-  return { ...s.other, other: { memories, notices, largeText, chats, projects, inbox, queue, following, votes }, role, codeSent: false, arriving: null };
+  return { ...s.others[role], others: { ...s.others, [s.role]: own(s) }, role, codeSent: false, arriving: null };
 }
 
 export interface Service {
@@ -169,7 +221,31 @@ export const starters = ({ guides }: Settings) =>
     .map((id) => samples.find((s) => s.id === id)!)
     .filter(({ mode }) => guides.find((g) => g.id === mode)?.on);
 
-export function reply(question: string, settings: Settings): Message {
+/** An answer from a connected service, or an offer to connect the one that could give it */
+function fromConnection(question: string, s: State): Message | null {
+  if (samples.some(({ turns }) => turns.some((t) => t.question === question))) return null;
+  for (const c of CONNECTIONS) {
+    const match = !s.off.includes(c.id) && c.answers.find(({ ask }) => ask.test(question));
+    if (!match) continue;
+    const id = newId();
+    if (!s.connected.includes(c.id)) {
+      return { id, from: "service", text: `**${c.name}** can help with that. It would see: ${c.sees.join(", ").toLowerCase()}.\n\nConnect it and I'll carry on.`, connect: c.id };
+    }
+    return {
+      id,
+      from: "service",
+      text: forPlace(match.answer, s.people[s.role].area),
+      sources: [{ title: c.name, by: c.by }],
+      act: match.action ? { connection: c.id, action: match.action } : undefined,
+    };
+  }
+  return null;
+}
+
+export function reply(question: string, s: State): Message {
+  const { settings } = s;
+  const connected = fromConnection(question, s);
+  if (connected) return connected;
   const found = findTurn(question);
   const guide = found && settings.guides.find((g) => g.id === found.sample.mode);
   const id = newId();

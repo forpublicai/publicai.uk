@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AREAS, LANGUAGES, USED } from "@/lib/service-data";
+import { CONNECTIONS } from "@/lib/connection-data";
 import { go, useService } from "./store";
 import { FIELD, Field, FOCUS, GHOST, Initials, LIST, Page, PRIMARY, Section, Switch } from "./ui";
 
@@ -15,6 +16,7 @@ export function Profile() {
     setDraft({ ...draft, ...change });
   };
   const count = state.chats.length;
+  const connected = CONNECTIONS.filter((c) => state.connected.includes(c.id));
 
   return (
     <Page title="Your profile">
@@ -30,7 +32,7 @@ export function Profile() {
           <Initials name={saved.name} />
           <p><span className="block text-lg font-semibold">{saved.name}</span><span className="text-stone-600">+44 {saved.phone}<br />{saved.email}</span></p>
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 @xl:grid-cols-2">
           <Field label="Name"><input value={draft.name} maxLength={60} autoComplete="off" onChange={(e) => edit({ name: e.target.value })} className={FIELD} /></Field>
           <Field label="Where you live">
             <select value={draft.area} onChange={(e) => edit({ area: e.target.value })} className={FIELD}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select>
@@ -61,6 +63,20 @@ export function Profile() {
         ) : (
           <p className="text-stone-600">Nothing yet.</p>
         )}
+      </Section>
+
+      <Section title="Who sees your details" hint="Only the services you connect, and only what each one lists.">
+        {connected.length === 0 ? <p className="text-stone-600">Nobody yet.</p> : (
+          <ul className={LIST}>
+            {connected.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 py-2 pl-4 pr-1">
+                <span><a href={`#/services/${c.id}`} className={`font-semibold underline-offset-4 hover:underline ${FOCUS}`}>{c.name}</a><span className="block text-sm text-stone-600">{c.sees.join(". ")}</span></span>
+                <button type="button" aria-label={`Disconnect ${c.name}`} onClick={() => update((s) => ({ connected: s.connected.filter((id) => id !== c.id) }))} className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold underline underline-offset-4 ${FOCUS}`}>Disconnect</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap gap-3"><a href="#/services" className={GHOST}>Find services</a><button type="button" onClick={() => { update(() => ({ welcomed: false })); go("home"); }} className={GHOST}>Look me up again</button></div>
       </Section>
 
       <Section title="Text messages and reading">

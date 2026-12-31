@@ -46,7 +46,7 @@ function FilePage({ project, file }: { project: Project; file: ProjectFile }) {
     <div className="space-y-6">
       <div>
         <a href={`#/project/${project.id}/files`} className={`inline-flex min-h-11 items-center rounded-sm text-sm underline underline-offset-4 ${FOCUS}`}>All files</a>
-        <h2 className="font-serif text-2xl font-semibold">{file.name}</h2>
+        <h2 className="text-xl font-semibold">{file.name}</h2>
         {now.text.length > 0 && <p role="status" className="text-sm text-stone-600">Version {file.versions.length}, by {now.by}, {now.when.toLowerCase() === "just now" ? "just now" : now.when}</p>}
       </div>
       {draft !== null ? (
@@ -63,7 +63,7 @@ function FilePage({ project, file }: { project: Project; file: ProjectFile }) {
             <a download={`${file.name}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(now.text.join("\n\n"))}`} className={GHOST}>Save a copy</a>
           </div>
           {view === "ways" && file.ways ? (
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid gap-3 @3xl:grid-cols-2">
               {file.ways.map((w) => {
                 const text = keepAdded(w.text, file);
                 return (
@@ -120,7 +120,7 @@ export function ProjectFiles({ project, fileId }: { project: Project; fileId?: s
       {project.files.length === 0 ? <p className="text-stone-600">No files yet. Letters, notes and drafts made in this project are kept here.</p> : (
         <ul className={LIST}>
           {project.files.map((f) => (
-            <li key={f.id}><a href={`#/project/${project.id}/files/${f.id}`} className={`block px-4 py-3 hover:bg-stone-50 ${FOCUS}`}><span className="block font-semibold">{f.name}</span><span className="text-sm text-stone-600">{f.versions.at(-1)!.text.length === 0 ? "Empty" : `Version ${f.versions.length}, by ${f.versions.at(-1)!.by}`}</span></a></li>
+            <li key={f.id}><a href={`#/project/${project.id}/files/${f.id}`} className={`block px-4 py-3 hover:bg-stone-200/60 ${FOCUS}`}><span className="block font-semibold">{f.name}</span><span className="text-sm text-stone-600">{f.versions.at(-1)!.text.length === 0 ? "Empty" : `Version ${f.versions.length}, by ${f.versions.at(-1)!.by}`}</span></a></li>
           ))}
         </ul>
       )}

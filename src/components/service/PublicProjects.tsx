@@ -3,7 +3,7 @@
 import { type PublicProject, type Task } from "@/lib/service-data";
 import { ask, Composer } from "./ChatView";
 import { EMPTY_PROJECT } from "@/lib/project-data";
-import { go, newId, useService } from "./store";
+import { everyone, go, newId, useService } from "./store";
 import { FOCUS, GHOST, LIST, Page, Section } from "./ui";
 
 const STATES: Record<Task["state"], string> = { doing: "Doing now", waiting: "Waiting", done: "Done" };
@@ -48,13 +48,13 @@ function Question({ project }: { project: PublicProject }) {
   const { state, update } = useService();
   const { ask: question, why, closes, options } = project.question!;
   const chosen = state.votes[project.id];
-  const support = options.map((o, i) => o.support + [chosen, state.other.votes[project.id]].filter((v) => v === i).length);
+  const support = options.map((o, i) => o.support + everyone(state).filter((p) => p.votes[project.id] === i).length);
   const total = support.reduce((a, b) => a + b, 0);
   return (
     <fieldset className="space-y-4 rounded-2xl border border-stone-300 bg-white p-5">
       <legend className="sr-only">{question}</legend>
       <div>
-        <h2 className="font-serif text-2xl font-semibold leading-tight">{question}</h2>
+        <h2 className="text-xl font-semibold leading-tight">{question}</h2>
         <p className="mt-1 text-stone-600">{why} Closes {closes}.</p>
       </div>
       <div className="space-y-2">
@@ -107,7 +107,7 @@ export function PublicProjectPage({ project }: { project: PublicProject }) {
   return (
     <Page title={project.name} intro={project.mission}>
       <div className="flex flex-wrap items-center justify-between gap-4 border-y border-stone-200 py-3 text-sm text-stone-600">
-        <p>Run by {project.runBy}, with AI doing the daily work<br />{project.followers + [state.following, state.other.following].filter((f) => f.includes(project.id)).length} people follow it</p>
+        <p>Run by {project.runBy}, with AI doing the daily work<br />{project.followers + everyone(state).filter((p) => p.following.includes(project.id)).length} people follow it</p>
         <FollowButton project={project} />
       </div>
       {isPaused ? (

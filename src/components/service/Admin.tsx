@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { ACCENTS, ACCESS, MODELS, TEAM_ROLES, USE, type Change, type Settings } from "@/lib/service-data";
-import { newId, useService } from "./store";
+import { CONNECTIONS, KINDS } from "@/lib/connection-data";
+import { everyone, newId, useService, withPerson } from "./store";
 import { FIELD, Field, FOCUS, GHOST, LIST, Page, PRIMARY, Section, Switch } from "./ui";
 
 const TABS = [
@@ -10,6 +11,7 @@ const TABS = [
   { id: "changes", name: "Changes" },
   { id: "look", name: "Look" },
   { id: "answers", name: "Answers" },
+  { id: "services", name: "Services" },
   { id: "projects", name: "Projects" },
   { id: "people", name: "People" },
 ];
@@ -81,9 +83,9 @@ function Overview() {
     <>
       <AskForChange />
       <Section title="Past seven days">
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 @xl:grid-cols-4">
           {[["People", USE.people], ["Answers", USE.answers], ["Marked helpful", USE.helpful], ["Nothing found", USE.nothingFound]].map(([label, value]) => (
-            <div key={label} className="flex flex-col-reverse bg-white p-4"><dt className="text-sm text-stone-600">{label}</dt><dd className="font-serif text-2xl font-semibold">{value}</dd></div>
+            <div key={label} className="flex flex-col-reverse bg-white p-4"><dt className="text-sm text-stone-600">{label}</dt><dd className="text-xl font-semibold">{value}</dd></div>
           ))}
         </dl>
         <figure className="rounded-2xl border border-stone-200 bg-white p-4">
@@ -185,7 +187,7 @@ function Draft({ title, children }: { title: string; children: (draft: Settings,
       }}
     >
       {children(draft, (change) => { setSent(false); setDraft({ ...draft, ...change }); })}
-      <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center gap-4 border-t border-stone-200 bg-stone-50 px-1 py-3">
+      <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center gap-4 border-t border-stone-200 bg-white px-1 py-3">
         <button type="submit" disabled={!lines.length || !draft.name.trim() || !draft.welcome.trim()} className={PRIMARY}>Send for approval</button>
         <p role="status" className="text-sm text-stone-600">
           {isSent ? <>Sent. <a href="#/admin/changes" className={`rounded-sm font-semibold text-stone-900 underline underline-offset-4 ${FOCUS}`}>See it under Changes</a></> : lines.length ? `${lines.length} ${lines.length === 1 ? "change" : "changes"} not sent yet` : "Nobody sees a change until it is approved."}
@@ -198,7 +200,7 @@ function Draft({ title, children }: { title: string; children: (draft: Settings,
 function Choices({ legend, name, value, options, onChange }: { legend: string; name: string; value: string; options: { name: string; detail?: string }[]; onChange: (value: string) => void }) {
   return (
     <fieldset className="space-y-3">
-      <legend className="font-serif text-xl font-semibold">{legend}</legend>
+      <legend className="text-lg font-semibold">{legend}</legend>
       <div className={LIST}>
         {options.map((o) => (
           <label key={o.name} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-3">
@@ -261,14 +263,32 @@ const Answers = () => (
   </Draft>
 );
 
+function ServiceControls() {
+  const { state, update } = useService();
+  return (
+    <>
+      <Section title="Asked for by residents">
+        {state.wanted.length === 0 ? <p className="text-stone-600">Nothing yet.</p> : <ul className={LIST}>{state.wanted.map((w, i) => <li key={i} className="px-4 py-3 [overflow-wrap:anywhere]">{w}</li>)}</ul>}
+      </Section>
+      {KINDS.map((kind) => (
+        <Section key={kind} title={kind}>
+          <div className={LIST}>
+            {CONNECTIONS.filter((c) => c.kind === kind).map((c) => (
+              <Switch key={c.id} label={c.name} hint={`${c.by}. ${everyone(state).filter((p) => p.connected.includes(c.id)).length} connected`} on={!state.off.includes(c.id)} onChange={(on) => update((s) => ({ off: on ? s.off.filter((id) => id !== c.id) : [...s.off, c.id] }))} />
+            ))}
+          </div>
+        </Section>
+      ))}
+    </>
+  );
+}
+
 function ProjectControls() {
   const { state, update } = useService();
   const [news, setNews] = useState("");
   const settle = (id: string, isAccepted: boolean) =>
     update((s) => {
-      const { project, by } = s.offers.find((o) => o.project.id === id)!;
-      const isMine = s.projects.some((p) => p.id === id);
-      const owner = isMine ? s : s.other;
+      const { project, by, role } = s.offers.find((o) => o.project.id === id)!;
       const told = {
         id: newId(),
         title: project.name,
@@ -277,14 +297,13 @@ function ProjectControls() {
         place: isAccepted ? `public/public-${id}` : `project/${id}`,
         unread: true,
       };
-      const settled = {
-        inbox: [told, ...owner.inbox],
-        ...(isAccepted && { following: [...owner.following, `public-${id}`] }),
-      };
-      const back = (all: typeof s.projects) => all.map((p) => (p.id === id ? { ...p, offered: false } : p));
       return {
         offers: s.offers.filter((o) => o.project.id !== id),
-        ...(isMine ? { ...settled, projects: back(s.projects) } : { other: { ...s.other, ...settled, projects: back(s.other.projects) } }),
+        ...withPerson(s, role, (p) => ({
+          projects: p.projects.map((x) => (x.id === id ? { ...x, offered: false } : x)),
+          inbox: [told, ...p.inbox],
+          ...(isAccepted && { following: [...p.following, `public-${id}`] }),
+        })),
         ...(isAccepted && {
           publicProjects: [
             ...s.publicProjects,
@@ -342,7 +361,7 @@ function People() {
               <li key={p.phone} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <span><span className="block font-semibold">{p.name}{isYou && " (you)"}</span><span className="text-sm text-stone-600">{p.phone}</span></span>
                 {isYou ? <span className="px-3">{p.role}</span> : (
-                  <select aria-label={`Role of ${p.name}`} value={p.role} onChange={(e) => update((s) => ({ team: s.team.map((x) => (x.phone === p.phone ? { ...x, role: e.target.value } : x)) }))} className={`${FIELD} sm:w-44`}>
+                  <select aria-label={`Role of ${p.name}`} value={p.role} onChange={(e) => update((s) => ({ team: s.team.map((x) => (x.phone === p.phone ? { ...x, role: e.target.value } : x)) }))} className={`${FIELD} @xl:w-44`}>
                     {TEAM_ROLES.map((r) => <option key={r}>{r}</option>)}
                   </select>
                 )}
@@ -358,7 +377,7 @@ function People() {
   );
 }
 
-const VIEWS: Record<string, () => React.ReactNode> = { "": Overview, changes: Changes, look: Look, answers: Answers, projects: ProjectControls, people: People };
+const VIEWS: Record<string, () => React.ReactNode> = { "": Overview, changes: Changes, look: Look, answers: Answers, services: ServiceControls, projects: ProjectControls, people: People };
 
 export function Admin({ tab }: { tab: string }) {
   const { state } = useService();

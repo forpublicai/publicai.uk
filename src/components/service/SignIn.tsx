@@ -29,13 +29,13 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
   };
 
   return (
-    <div className="flex h-full items-start justify-center overflow-y-auto bg-stone-50 px-5 py-10 md:items-center">
+    <div className="flex h-full items-start justify-center overflow-y-auto bg-white px-5 py-10 @3xl:items-center">
       <form onSubmit={submit} className="w-full max-w-sm space-y-8">
         <Logo name={state.settings.name} large />
         {state.codeSent ? (
           <>
             <div className="space-y-2">
-              <h1 className="font-serif text-3xl font-semibold leading-tight">Enter your code</h1>
+              <h1 className="text-2xl font-semibold leading-tight">Enter your code</h1>
               <p className="text-stone-600">We sent a 6-digit code to {isPhone ? `+44 ${phone}` : email}.</p>
             </div>
             <Field label="Code">
@@ -77,7 +77,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
         ) : (
           <>
             <div className="space-y-2">
-              <h1 className="font-serif text-3xl font-semibold leading-tight">{isPhone ? "Sign in with your phone" : "Sign in with email"}</h1>
+              <h1 className="text-2xl font-semibold leading-tight">{isPhone ? "Sign in with your phone" : "Sign in with email"}</h1>
               <p className="text-stone-600">
                 {isPhone ? "You need a UK mobile number to join. We'll text it a code." : "For people who have already joined with a UK mobile number."}
               </p>

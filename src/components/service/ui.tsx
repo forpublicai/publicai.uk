@@ -18,9 +18,9 @@ export function Logo({ name, large = false }: { name: string; large?: boolean })
 
 export function Page({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-8 px-5 py-8 md:px-8 md:py-10">
+    <div className="mx-auto w-full max-w-2xl space-y-8 px-5 py-6 @3xl:px-8 @3xl:py-10">
       <div className="space-y-2">
-        <h1 tabIndex={-1} className="font-serif text-3xl font-semibold leading-tight outline-none">{title}</h1>
+        <h1 tabIndex={-1} className="text-2xl font-semibold leading-tight outline-none">{title}</h1>
         {intro && <p className="max-w-prose text-stone-600">{intro}</p>}
       </div>
       {children}
@@ -32,7 +32,7 @@ export function Section({ title, hint, children }: { title: string; hint?: strin
   return (
     <section className="space-y-3">
       <div>
-        <h2 className="font-serif text-xl font-semibold">{title}</h2>
+        <h2 className="text-lg font-semibold">{title}</h2>
         {hint && <p className="text-sm text-stone-600">{hint}</p>}
       </div>
       {children}
@@ -40,7 +40,20 @@ export function Section({ title, hint, children }: { title: string; hint?: strin
   );
 }
 
-export const LIST = "divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white";
+export const LIST = "divide-y divide-white rounded-xl bg-stone-100 *:first:rounded-t-xl *:last:rounded-b-xl";
+
+/** A part of a page that stays shut until it's wanted */
+export function Fold({ title, hint, children, isOpen = false }: { title: string; hint?: string; children: React.ReactNode; isOpen?: boolean }) {
+  return (
+    <details open={isOpen} className="group border-b border-stone-200">
+      <summary className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-md py-2 [&::-webkit-details-marker]:hidden ${FOCUS}`}>
+        <span><span className="block font-semibold">{title}</span>{hint && <span className="block text-sm text-stone-600">{hint}</span>}</span>
+        <svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0 text-stone-500 group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+      </summary>
+      <div className="space-y-3 pb-6 pt-1">{children}</div>
+    </details>
+  );
+}
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -53,12 +66,12 @@ export function Field({ label, children }: { label: string; children: React.Reac
 
 export function Switch({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-3">
+    <label className="relative flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-3">
       <span className="min-w-0">
         <span className="block font-semibold">{label}</span>
         {hint && <span className="block text-sm text-stone-600">{hint}</span>}
       </span>
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="peer sr-only scroll-mb-24" />
       <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-stone-400 transition-colors after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-[var(--accent)] peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)] peer-focus-visible:ring-offset-2" />
     </label>
   );

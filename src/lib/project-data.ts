@@ -73,11 +73,10 @@ export const SKILLS = [
   { name: "Keep a timeline", detail: "Notes what happened and when" },
   { name: "Watch for news", detail: "Looks for anything new in local sources" },
 ];
-export const CONNECTIONS = [
+export const PROJECT_TOOLS = [
   { name: "Text messages", detail: "Tells you when something needs you" },
   { name: "Email", detail: "Drafts replies. It sends one only when you say so" },
   { name: "Calendar", detail: "Adds dates from letters and notices" },
-  { name: "Samplebury Council account", detail: "Follows plans and reports you've made" },
 ];
 
 export const SERVICE = "Public AI UK";
@@ -99,7 +98,7 @@ export const RESIDENT_PROJECTS: Project[] = [
     people: [{ name: "Ruth Ellis", role: "Can help" }],
     memory: ["The plan's number is SB/0124", "Comments close on 9 June", "Ruth lives opposite the site"],
     skills: ["Write letters", "Explain documents", "Watch for news"],
-    connections: ["Text messages", "Samplebury Council account"],
+    connections: ["Text messages", "Planning near you"],
     tasks: [
       {
         id: "t1",
