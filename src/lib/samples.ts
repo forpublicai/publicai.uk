@@ -360,7 +360,12 @@ That is Samplebury's own rule. Other councils do this differently.`,
   },
 ];
 
+/** Goes with any reply to words the demo did not understand, in case they were about danger */
+export const REAL_HELP = "In an emergency, call **999**. If you're struggling to cope, call **Samaritans** on **116 123**. It's free, day and night.";
+
 /** What a question gets when none of the conversations fits it */
 export const NOTHING_FOUND = `I don't have an answer to that, so I won't guess.
+
+${REAL_HELP}
 
 For official information, go to [GOV.UK](https://www.gov.uk/). For free advice from a person, try [Citizens Advice](https://www.citizensadvice.org.uk/). Or ask me about one of these:`;

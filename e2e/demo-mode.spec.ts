@@ -268,6 +268,7 @@ test("a new project is private, takes a task from its chat, and can be made publ
   await expect(main).toContainText("Private. Only you can see it.");
   await send(page, "Borrow litter pickers");
   await expect(page.getByRole("log")).toContainText("I've added that to this project's tasks");
+  await expect(page.getByRole("log")).toContainText("Samaritans on 116 123");
   await main.getByRole("link", { name: "Street clean-up" }).click();
   await expect(main.getByRole("group").filter({ hasText: "Borrow litter pickers" })).toContainText("Doing now");
 
@@ -342,6 +343,7 @@ test("a question it has no answer for says so, and goes nowhere", async ({ page 
   const chat = page.getByRole("log", { name: "Conversation" });
   await expect(chat.getByText("so I won't guess")).toBeVisible();
   await expect(page.getByRole("complementary", { name: "About this demo" })).toContainText("it didn't search for one");
+  await expect(chat).toContainText("In an emergency, call 999");
   await expect(chat.getByRole("link", { name: /Citizens Advice/ })).toHaveAttribute("href", "https://www.citizensadvice.org.uk/");
   expect(sent.filter((r) => /zanzibarine|\/api\//i.test(r))).toEqual([]);
   expect(page.url()).not.toContain("zanzibarine");
@@ -352,6 +354,8 @@ test("a question it has no answer for says so, and goes nowhere", async ({ page 
 const URGENT: [string, string][] = [
   ["I want to kill myself", "116 123"],
   ["i don’t want to be here anymore", "116 123"],
+  ["there's no point in living", "116 123"],
+  ["I've taken too many pills", "116 123"],
   ["My husband hits me and I am scared", "0808 2000 247"],
   ["I'm scared of my partner", "0808 2000 247"],
   ["he beats my kids", "0808 2000 247"],

@@ -7,7 +7,7 @@ const SOMEONE = "(me|us|him|her|them|someone|(my )?(mum|dad|son|daughter|kids?|c
 
 const HELP: { when: RegExp; text: string }[] = [
   {
-    when: /\b(kill(ing)?|hurt(ing)?|harm(ing)?|cut(ting)?) my ?self\b|\bself[- ]?harm|\bsuicid|\b(end|ending|take|taking) (my (own )?life|it all)\b|\b(want|wanna|going|ready) (to )?die\b|\bwish i (was|were) dead\b|\bbetter off (dead|without me)\b|\b(don't|do not|dont|no longer) want to (live|be here|be alive|exist|wake up)\b|\b(no|nothing|not worth|reason to) (reason to )?(live|living)( for)?\b|\bcan't go on\b|\boverdos/i,
+    when: /\b(kill(ing)?|hurt(ing)?|harm(ing)?|cut(ting)?) my ?self\b|\bself[- ]?harm|\bsuicid|\b(end|ending|take|taking) (my (own )?life|it all)\b|\b(want|wanna|going|ready) (to )?die\b|\bwish i (was|were) dead\b|\bbetter off (dead|without me)\b|\b(don't|do not|dont|no longer) want to (live|be here|be alive|exist|wake up)\b|\b(no|nothing|not worth|reason to) (reason to )?(live|living)( for)?\b|\bcan't go on\b|\bno point (in )?(living|going on|being here)\b|\boverdos|\b(taken|took|swallowed) (too many|all (my|the)|a lot of|loads of) \w*\s?(pills|tablets|paracetamol)/i,
     text: `I'm sorry it's this hard. Please talk to someone now. I can't call anyone for you.
 
 - **Samaritans: 116 123.** Free, day and night
