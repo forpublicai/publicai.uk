@@ -32,6 +32,10 @@ function DemoNote({ state, onPerson, onRestart, onFillCode }: { state: State; on
       <p className="flex-1 basis-80">
         <strong>A demo, not a government service.</strong> Everything here is made up, nothing you type is sent, and no organisation named is taking part.
         {hasSharedLink && " Your link holds a shared conversation, which can't be opened in this demo."}
+        <span role="status">
+          {state.fallback === "none" && <strong className="block">This demo has no answer written for that question, and it didn&apos;t search for one.</strong>}
+          {state.fallback === "urgent" && <strong className="block">This demo can&apos;t get you help, and nobody has seen what you typed. The phone numbers are real. Please use them.</strong>}
+        </span>
         {state.codeSent && (
           <span className="block">
             No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>.

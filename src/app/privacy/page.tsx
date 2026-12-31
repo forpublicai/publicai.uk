@@ -57,7 +57,8 @@ function WhoRunsThis() {
       <p>
         {OPERATOR.project} runs this site. It is a fiscally sponsored project of{" "}
         {OPERATOR.organisation}, a nonprofit in the United States, which is responsible for the
-        personal data described on this page.
+        personal data described on this page. It runs the website only, and is not proposing or
+        offering the service that the demo shows.
       </p>
       <p>
         For questions about your personal data, email{" "}

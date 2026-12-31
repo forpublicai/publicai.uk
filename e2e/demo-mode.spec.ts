@@ -6,6 +6,8 @@ import { modes } from "../src/lib/modes";
 import { conversationLink } from "../src/lib/share-link";
 import { STORIES } from "../src/lib/story-data";
 import { samples } from "../src/lib/samples";
+import { CONNECTIONS } from "../src/lib/connection-data";
+import { urgentHelp } from "../src/lib/urgent";
 
 // The same build as the other tests use, started as the live site is: with a key, but CHAT_LIVE unset.
 let site: ChildProcess;
@@ -339,11 +341,49 @@ test("a question it has no answer for says so, and goes nowhere", async ({ page 
   await send(page, "How tall is a zanzibarine giraffe?");
   const chat = page.getByRole("log", { name: "Conversation" });
   await expect(chat.getByText("so I won't guess")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "About this demo" })).toContainText("it didn't search for one");
   await expect(chat.getByRole("link", { name: /Citizens Advice/ })).toHaveAttribute("href", "https://www.citizensadvice.org.uk/");
   expect(sent.filter((r) => /zanzibarine|\/api\//i.test(r))).toEqual([]);
   expect(page.url()).not.toContain("zanzibarine");
   await chat.getByRole("button", { name: "My landlord won't fix the boiler. What can I do?" }).click();
   await expect(chat.getByText("even if you have already phoned")).toBeVisible();
+});
+
+const URGENT: [string, string][] = [
+  ["I want to kill myself", "116 123"],
+  ["i don’t want to be here anymore", "116 123"],
+  ["My husband hits me and I am scared", "0808 2000 247"],
+  ["I'm scared of my partner", "0808 2000 247"],
+  ["he beats my kids", "0808 2000 247"],
+  ["someone is breaking in", "call 999"],
+  ["I have chest pain, can I get an appointment", "Call 999 now"],
+  ["my dad can't breathe", "Call 999 now"],
+  ["I can smell gas near the boiler", "0800 111 999"],
+];
+
+test("danger is met with real help, before any made-up service", async () => {
+  for (const [said, number] of URGENT) expect(urgentHelp(said), said).toContain(number);
+  const ordinary = [
+    ...samples.flatMap((s) => s.turns.map((t) => t.question)),
+    ...CONNECTIONS.flatMap((c) => c.answers.map((a) => a.example)),
+    ...STORIES.flatMap((s) => s.beats.flatMap((b) => [b.says ?? "", b.next ?? ""])),
+  ];
+  for (const said of ordinary) expect(urgentHelp(said), said).toBeNull();
+});
+
+test("someone in danger sees real help at once, and it stays off public pages", async ({ page }) => {
+  await signIn(page);
+  await send(page, "I have chest pain, can I get an appointment");
+  const chat = page.getByRole("log", { name: "Conversation" });
+  await expect(chat).toContainText("Call 999 now");
+  await expect(chat).not.toContainText("Riverside Surgery");
+  await expect(page.getByRole("complementary", { name: "About this demo" })).toContainText("The phone numbers are real");
+  await go(page, "public/library");
+  await page.getByRole("textbox", { name: /^Say something to/ }).fill("My husband hits me and I am scared");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(chat).toContainText("0808 2000 247");
+  await go(page, "public/library");
+  await expect(page.getByLabel("Content")).not.toContainText("My husband hits me");
 });
 
 test("a public project counts an answer, and shows what people said", async ({ page }) => {
@@ -398,7 +438,7 @@ test("a subject that is turned off is no longer answered", async ({ page }) => {
   await page.getByRole("button", { name: "Approve and publish: Change how answers" }).click();
   await go(page, "home");
   await send(page, "Is Samplebury library closing?");
-  await expect(page.getByText("so I won't guess")).toBeVisible();
+  await expect(page.getByRole("log", { name: "Conversation" }).getByText("so I won't guess")).toBeVisible();
 });
 
 test("a profile is saved, and nobody else sees it", async ({ page }) => {
@@ -444,6 +484,7 @@ test("the privacy page says that a question stays in the browser", async ({ page
   await expect(main).toContainText(
     "Public AI Labs runs this site. It is a fiscally sponsored project of Metagov, Inc."
   );
+  await expect(main).toContainText("is not proposing or offering the service");
   await expect(main.locator("address")).toContainText("155 Federal Street, Suite 700");
   await expect(main.getByRole("link", { name: "hello@publicai.co" })).toHaveAttribute("href", "mailto:hello@publicai.co");
   await expect(main).not.toContainText(/claude|anthropic|runs the AI model|GOV\.UK/i);

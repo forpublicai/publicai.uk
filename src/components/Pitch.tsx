@@ -105,7 +105,7 @@ export function Pitch() {
         <div className="max-w-2xl space-y-14 md:space-y-20">
           <Part title="Parts of it exist already">
             <ul className="space-y-4">
-              <li><strong>Britain</strong> can run public technology at this size. The NHS App has <a href={NHS_APP} className={LINK}>more than 39 million registered users</a>.</li>
+              <li><strong>England</strong> has the NHS App, with <a href={NHS_APP} className={LINK}>more than 39 million registered users</a>.</li>
               <li><strong>Switzerland</strong> has Apertus, <a href={APERTUS} className={LINK}>a fully open language model</a> made by its public universities and trained on a public supercomputer.</li>
               <li><strong>Ukraine</strong> has Diia.AI, which <a href={DIIA} className={LINK}>provides a government service inside the chat</a>. The first was an income certificate.</li>
               <li><strong>The Dominican Republic</strong> has Taína, an open source assistant covering <a href={TAINA} className={LINK}>more than 800 public services</a>.</li>

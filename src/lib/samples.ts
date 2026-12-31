@@ -361,6 +361,6 @@ That is Samplebury's own rule. Other councils do this differently.`,
 ];
 
 /** What a question gets when none of the conversations fits it */
-export const NOTHING_FOUND = `I couldn't find anything about that in the sources I can search, so I won't guess.
+export const NOTHING_FOUND = `I don't have an answer to that, so I won't guess.
 
 For official information, go to [GOV.UK](https://www.gov.uk/). For free advice from a person, try [Citizens Advice](https://www.citizensadvice.org.uk/). Or ask me about one of these:`;

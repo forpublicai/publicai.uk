@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { urgentHelp } from "@/lib/urgent";
 import { samples, NOTHING_FOUND, type Sample, type SampleSource } from "@/lib/samples";
 import {
   FIRST_CHANGE, MEMORIES, PEOPLE, PUBLIC_PROJECTS, RELEASES, SETTINGS, TEAM,
@@ -84,6 +85,8 @@ export interface State extends Personal {
   /** How they are signing in */
   way: "phone" | "email";
   people: Record<Role, Person>;
+  /** What the last question got, if it was not one of the answers written for the demo */
+  fallback: "none" | "urgent" | null;
   /** The answer that is arriving */
   arriving: string | null;
   publicProjects: PublicProject[];
@@ -167,6 +170,7 @@ export const START: State = {
   off: [],
   wanted: [],
   people: PEOPLE,
+  fallback: null,
   arriving: null,
   told: {},
   paused: [],
@@ -189,7 +193,7 @@ export const withPerson = (s: State, role: Role, change: (p: Personal) => Partia
 /** Shows the service as another person has it */
 export function switchTo(role: Role, s: State): Partial<State> {
   if (role === s.role) return {};
-  return { ...s.others[role], others: { ...s.others, [s.role]: own(s) }, role, codeSent: false, arriving: null };
+  return { ...s.others[role], others: { ...s.others, [s.role]: own(s) }, role, codeSent: false, fallback: null, arriving: null };
 }
 
 /** What one beat of a story adds to its chat */
@@ -231,6 +235,7 @@ export function nextBeat(s: State): Partial<State> {
   const added = beatMessages(story, n);
   return {
     story: { id: story.id, beat: n },
+    fallback: null,
     chats: s.chats.map((c) => (c.id === story.id ? { ...c, messages: [...c.messages, ...added] } : c)),
     arriving: added[1].id,
     ...(story.beats[n].opensProject && story.project && { publicProjects: [story.project, ...s.publicProjects], following: [story.project.id, ...s.following] }),
@@ -300,6 +305,8 @@ function fromConnection(question: string, s: State): Message | null {
 }
 
 export function reply(question: string, s: State): Message {
+  const help = urgentHelp(question);
+  if (help) return { id: newId(), from: "service", text: help };
   const { settings } = s;
   const connected = fromConnection(question, s);
   if (connected) return connected;

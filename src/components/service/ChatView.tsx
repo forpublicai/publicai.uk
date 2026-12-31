@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { NOTHING_FOUND } from "@/lib/samples";
+import { urgentHelp } from "@/lib/urgent";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
 import { publicReply, go, newId, nextBeat, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
@@ -13,7 +14,9 @@ export function ask({ update }: Service, text: string, to: { chat?: string; publ
   update((s) => {
     const existing = s.chats.find((c) => c.id === id);
     const about = s.publicProjects.find((p) => p.id === (existing?.publicProject ?? to.publicProject));
-    const answer = about ? publicReply(about) : reply(text, s);
+    // Someone in danger gets help before anything else, and what they said is not put on a public page
+    const isUrgent = urgentHelp(text) !== null;
+    const answer = about && !isUrgent ? publicReply(about) : reply(text, s);
     const chat: Chat = existing ?? { id, title: text, publicProject: about?.id, project: to.project, messages: [] };
     const inProject = existing?.project ?? to.project;
     // In a project, what isn't a question it can answer is something to do
@@ -25,9 +28,11 @@ export function ask({ update }: Service, text: string, to: { chat?: string; publ
     const messages: Message[] = [...chat.messages, { id: `${answer.id}q`, from: "person", text }, answer];
     return {
       chats: [{ ...chat, messages }, ...s.chats.filter((c) => c.id !== id)],
-      arriving: answer.id,
+      // Nothing is looked up for these, so they are there at once
+      arriving: isUrgent || answer.text === NOTHING_FOUND ? null : answer.id,
+      fallback: isUrgent ? "urgent" : answer.text === NOTHING_FOUND ? "none" : null,
       ...(isTask && withProject(s, inProject!, (p) => ({ tasks: [{ id: answer.id, title: text, state: "doing", detail: "Started just now." }, ...p.tasks] }))),
-      ...(about && { told: { ...s.told, [about.id]: [text, ...(s.told[about.id] ?? [])] } }),
+      ...(about && !isUrgent && { told: { ...s.told, [about.id]: [text, ...(s.told[about.id] ?? [])] } }),
     };
   });
   go(`chat/${id}`);
