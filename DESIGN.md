@@ -112,6 +112,7 @@
 ## Demo Mode
 
 - Used whenever no model answers (see the README). The page is the demo in a framed window, with the written pitch under it (`src/components/Pitch.tsx`)
+- **The site's own bar** (`src/components/SiteBar.tsx`) runs across the top, outside the window: white, the Public AI logo in the center, "About" on the right, no menu button. It scrolls away with the page
 - **Low feature and neat, close to Signal.** A list on the left, one thing on the right. One typeface inside the window (Source Sans), white and `stone-100` surfaces, thin lines, no cards inside cards. Anything a person doesn't need straight away stays folded shut
 - **Everything about the demo sits outside the window.** The note above says that it is a demo by Public AI, isn't a government service, is made up, and that nobody named is taking part. It also holds the sign-in code, the switch between people and "Start again". "Desktop" and "Mobile" sit below
 - **Inside, it looks and reads like a normal service.** No "demo", "sample" or "made-up" labels
@@ -137,6 +138,7 @@
 | 2026-03-19 | Minimal decoration | Site needs to feel like a public institution, not a startup; decoration erodes trust with this audience |
 | 2026-03-19 | No dark mode (Phase 1) | Adds complexity without clear user need for this audience |
 | 2026-12-26 | Demo mode with made-up conversations | The site can be open without a model or a key, and nobody mistakes a sample for a real answer |
+| 2026-12-31 | The original top bar is back above the demo, without its menu button | It says whose site this is, and "About" says what it is for |
 | 2026-12-31 | Demo in a framed window, as neat as Signal, over a written pitch | A calm window is easier to picture using, and the pitch says why it should exist |
 | 2026-12-31 | Demo notices outside the service, not in it | The demo should feel like using a real service. The note is always beside the window, so it is still clear what this is |
 | 2026-12-31 | "Public AI UK" with the red Public AI mark | Names the service, and the mark shows who makes it |

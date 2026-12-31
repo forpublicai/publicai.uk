@@ -437,3 +437,19 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await bar(page).getByRole("button", { name: "Admin" }).click();
   await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]);
 });
+
+test("the site's own bar sits outside the demo, and leads to a page about the site", async ({ page }) => {
+  await signIn(page, "/#/services");
+  const top = page.getByRole("banner").first();
+  await expect(top.getByRole("button")).toHaveCount(0);
+  const box = (await top.getByRole("link", { name: "Public AI" }).boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(10);
+  await top.getByRole("link", { name: "Public AI" }).click();
+  await expect(page.getByRole("textbox", { name: "Ask a question" })).toBeVisible();
+
+  await top.getByRole("link", { name: "About" }).click();
+  await expect(page.getByRole("heading", { name: "About this site" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("not part of the government");
+  await page.getByRole("link", { name: "the proposal" }).click();
+  await expect(page.getByRole("heading", { name: "A UK AI service" })).toBeInViewport();
+});

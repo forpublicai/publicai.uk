@@ -32,7 +32,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
 export function Pitch() {
   return (
     <>
-      <main className="mx-auto max-w-5xl space-y-14 px-6 py-16 text-lg leading-relaxed text-stone-700 md:space-y-20 md:py-24 [&_:is(h1,h2,h3,strong)]:text-stone-900">
+      <main id="proposal" className="mx-auto max-w-5xl space-y-14 px-6 py-16 text-lg leading-relaxed text-stone-700 md:space-y-20 md:py-24 [&_:is(h1,h2,h3,strong)]:text-stone-900">
         <header className="max-w-2xl space-y-5">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">The proposal</p>
           <h1 className="font-serif text-4xl font-semibold leading-tight md:text-5xl">A UK AI service</h1>

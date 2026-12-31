@@ -190,8 +190,8 @@ function Shell() {
 }
 
 const FRAMES = {
-  desktop: "h-[calc(100dvh-10rem)] md:h-[clamp(32rem,calc(100dvh-10.5rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
-  mobile: "h-[calc(100dvh-10rem)] md:mx-auto md:h-[clamp(32rem,calc(100dvh-10.5rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
+  desktop: "h-[calc(100dvh-13.25rem)] md:h-[clamp(32rem,calc(100dvh-13.75rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
+  mobile: "h-[calc(100dvh-13.25rem)] md:mx-auto md:h-[clamp(32rem,calc(100dvh-13.75rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
 };
 
 export function ServiceDemo() {

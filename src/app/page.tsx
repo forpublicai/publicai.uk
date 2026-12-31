@@ -1,5 +1,6 @@
 import { HomePage } from "@/components/demo/HomePage";
 import { Pitch } from "@/components/Pitch";
+import { SiteBar } from "@/components/SiteBar";
 import { ServiceDemo } from "@/components/service/ServiceDemo";
 import { answeringModelFromEnv } from "@/lib/chat-model";
 import { isDemoMode } from "@/lib/demo-mode";
@@ -11,6 +12,7 @@ export default function Page() {
   if (!isDemoMode()) return <HomePage model={answeringModelFromEnv()} />;
   return (
     <>
+      <SiteBar page="home" />
       <ServiceDemo />
       <Pitch />
     </>
