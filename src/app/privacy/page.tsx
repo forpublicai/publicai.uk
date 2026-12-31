@@ -238,17 +238,25 @@ function DemoContent() {
           What happens to your question
         </h1>
         <p>
-          It stays in your browser. This site is a demo: the conversations are made up, no AI model
-          is connected, and what you type in the chat is not sent anywhere.
+          It stays in your browser. This site is a demo: the people, places and answers are made up, no AI model
+          is connected, and what you type is not sent anywhere.
         </p>
         <p>This page describes how a prototype works. It is not a legal privacy notice.</p>
       </div>
 
       <Section title="What you type">
         <p>
-          The site answers every question of your own with the same short note, which is already in
-          the page. Your question is not sent to this site, to an AI model or to a search. Closing
-          or reloading the page clears it.
+          The demo&apos;s answers are already in the page. Your question is not sent to this site, to an
+          AI model or to a search. Closing or reloading the page clears it, with everything else you
+          changed in the demo.
+        </p>
+      </Section>
+
+      <Section title="Signing in">
+        <p>
+          The sign-in is made up. The phone number is already filled in, from a range kept free for
+          drama, and you can&apos;t put in your own. No text message is sent, and there are no
+          accounts.
         </p>
       </Section>
 
@@ -265,7 +273,9 @@ function DemoContent() {
         </p>
       </Section>
 
-      <Cookies />
+      <Section title="Cookies">
+        <p>The demo sets no cookies.</p>
+      </Section>
 
       <WhoRunsThis />
     </>

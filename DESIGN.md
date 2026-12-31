@@ -111,11 +111,13 @@
 
 ## Demo Mode
 
-- Used whenever no model answers (see the README). Same chat window, same burgundy chrome
-- A notice stays above the conversation: "Demo. The conversations are made up, and no AI model is connected."
-- Every made-up answer has the eyebrow label "Made-up answer" inside its bubble, so a screenshot keeps it
-- Made-up sources are plain text, never links, under "Made-up sources"
-- Samples sit in the side panel by mode, as full-width buttons at least 44px high
+- Used whenever no model answers (see the README). It shows a whole service: sign-in by phone, chats, public agents, a profile and an admin area
+- **Everything about the demo sits outside the service.** A dark bar (`stone-900`) stays in view above it and says that it is a demo by Public AI, isn't a government service, and is made up. The bar also holds the sign-in code, the switch between people and "Start again"
+- **Inside, it looks and reads like a normal service.** No "demo", "sample" or "made-up" labels
+- The service is called "UK AI Service", in Source Sans beside the red Public AI mark. It never uses a crown, a coat of arms or GOV.UK's look
+- Light surfaces: `stone-50` page, `white` cards, `stone-100` menu. Buttons use `--accent`, which an administrator can change: `#c8321c` to begin with, as white text on `#f0442c` is below 4.5:1. The mark stays red
+- The phone number is from a range kept free for drama and can't be changed, so nobody types a real one
+- Sources are plain text, never links
 
 ## Decisions Log
 
@@ -131,4 +133,6 @@
 | 2026-03-19 | Minimal decoration | Site needs to feel like a public institution, not a startup; decoration erodes trust with this audience |
 | 2026-03-19 | No dark mode (Phase 1) | Adds complexity without clear user need for this audience |
 | 2026-12-26 | Demo mode with made-up conversations | The site can be open without a model or a key, and nobody mistakes a sample for a real answer |
+| 2026-12-31 | Demo notices outside the service, not in it | The demo should feel like using a real service. The bar never scrolls away, so it is still clear what this is |
+| 2026-12-31 | "UK AI Service" with the red Public AI mark | Names the service, and the mark shows who makes it |
 | 2026-03-19 | Initial design system created | Created by /design-consultation based on existing codebase tokens + design spec from /plan-design-review |

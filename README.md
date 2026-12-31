@@ -21,9 +21,9 @@ If build fails with Turbopack/SWC errors on Apple Silicon, try `next build --web
 
 ## Demo mode
 
-With nothing set, the site is a demo. Visitors play conversations made up in advance, from `src/lib/samples.ts`. No model is called, nothing is looked up, and what a visitor types stays in their browser. It needs no key, and ignores one that is set.
+With nothing set, the site is a demo of a whole service: sign-in by phone, chats, public agents, a profile and an admin area. The code is in `src/components/service/`. Its answers come from `src/lib/samples.ts` and the rest from `src/lib/service-data.ts`. No model is called, nothing is looked up, no text message is sent, and everything a visitor does stays in the page's memory until they reload. It needs no key, and ignores one that is set.
 
-Everything in the samples is made up and marked so on the page. Keep it that way: the rules are at the top of the file.
+Everything in it is made up. The bar above the service says so, and nothing inside it does. Keep it that way, and keep to the rules at the top of `samples.ts`.
 
 To have a model answer instead, set `CHAT_LIVE=on` with the settings below, and redeploy. Any other value, or none, keeps the demo.
 

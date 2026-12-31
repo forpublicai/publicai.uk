@@ -1,4 +1,5 @@
 import { HomePage } from "@/components/demo/HomePage";
+import { ServiceDemo } from "@/components/service/ServiceDemo";
 import { answeringModelFromEnv } from "@/lib/chat-model";
 import { isDemoMode } from "@/lib/demo-mode";
 
@@ -6,5 +7,5 @@ import { isDemoMode } from "@/lib/demo-mode";
 export const dynamic = "force-dynamic";
 
 export default function Page() {
-  return <HomePage model={isDemoMode() ? null : answeringModelFromEnv()} />;
+  return isDemoMode() ? <ServiceDemo /> : <HomePage model={answeringModelFromEnv()} />;
 }

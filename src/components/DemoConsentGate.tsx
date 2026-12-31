@@ -25,8 +25,8 @@ function setCookie(name: string, value: string, maxAgeSeconds: number) {
 
 const neverChanges = () => () => {};
 
-/** `isDemo` is true when the conversations are made up and no model answers. */
-export default function DemoConsentGate({ isDemo }: { isDemo: boolean }) {
+/** The notice before the site when a model answers. In demo mode, the bar above the service says it. */
+export default function DemoConsentGate() {
   // null on the server, which draws no notice because it hasn't read the cookie
   const storedConsent = useSyncExternalStore(
     neverChanges,
@@ -94,9 +94,7 @@ export default function DemoConsentGate({ isDemo }: { isDemo: boolean }) {
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f0442c]" aria-hidden />
                   <span>
-                    {isDemo
-                      ? "The conversations are made up, and no AI model is connected. Don't rely on them for news or for legal, planning or other advice."
-                      : "Answers are illustrative — not legal, medical, or professional advice."}
+                    Answers are illustrative — not legal, medical, or professional advice.
                   </span>
                 </li>
                 <li className="flex gap-2.5">
