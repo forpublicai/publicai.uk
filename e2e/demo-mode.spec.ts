@@ -119,11 +119,19 @@ test("the resident's stories are chats, and each runs to its end", async ({ page
 
 const slider = (page: Page) => page.getByRole("slider", { name: "Where the tour has got to" });
 
+/** The first move of the slider. One made before the page is ready to hear it leaves the opening where it is */
+const start = (page: Page, seconds: number) =>
+  expect(async () => {
+    await slider(page).fill(String(seconds));
+    await expect(page.getByRole("button", { name: "Watch the demo" })).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+
 test("each scene of the tour shows what it says, and has what it presses", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await start(page, 1);
   // Backwards as well, as nothing may depend on the scene before
   for (const i of [...SCENES.keys(), ...[...SCENES.keys()].reverse()]) {
     const { says, click, shows, seconds } = SCENES[i];
@@ -170,7 +178,7 @@ test("the tour plays, pauses, and hands over where it stands", async ({ page }) 
 
 test("the tour leaves its words in the box, and ends by handing over", async ({ page }) => {
   await page.goto(origin);
-  await slider(page).fill(String(Math.floor(STARTS[4] + 5)));
+  await start(page, Math.floor(STARTS[4] + 5));
   const box = page.getByRole("textbox", { name: "Ask a question" });
   await expect(box).toHaveValue(/^The hospital's sending Mum home/);
   await box.press("End");
@@ -378,7 +386,7 @@ test("every place on the map leads somewhere real", () => {
 async function join(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
-  await slider(page).fill("1");
+  await start(page, 1);
   await service(page).getByRole("heading", { name: "Sign in with your phone" }).click();
 }
 
