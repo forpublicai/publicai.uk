@@ -180,7 +180,7 @@ export function Pitch() {
       </main>
       <footer className="border-t border-stone-300">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-sm text-stone-600">
-          <span className="relative h-8 w-32"><Image src="/public-AI-logo.png" alt="Public AI" fill sizes="128px" className="object-contain object-left" /></span>
+          <span className="relative h-8 w-42"><Image src="/public-ai-uk-logo.svg" alt="Public AI UK" fill sizes="168px" className="object-contain object-left" /></span>
           <p className="flex-1 basis-72">This is a proposal. No public body named here has endorsed it.</p>
           <Link href="/privacy" className={`inline-flex min-h-11 items-center ${LINK}`}>Privacy</Link>
         </div>

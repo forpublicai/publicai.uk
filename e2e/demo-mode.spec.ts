@@ -800,8 +800,48 @@ async function fits(page: Page, places: string[]) {
 test("the opening choice can be reached on a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 553 });
   await page.goto(origin);
-  await expect(page.getByRole("heading", { name: /^Helen's mum/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("A demo", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { name: "What if the UK had its own public AI?" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Look around yourself" })).toBeInViewport({ ratio: 1 });
+});
+
+test("on a phone the demo has the whole screen, says why when asked, and gives the page back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto(origin);
+  await page.locator("main a[href='#watch-true']").click();
+  const screen = page.getByRole("region", { name: "Demo" });
+  const size = async () => { const b = (await screen.boundingBox())!; return [b.x, b.y, b.width, b.height]; };
+  expect(await size()).toEqual([0, 0, 390, 664]);
+  await expect(bar(page)).toContainText("On Sunday evening");
+  // What is behind it can't be reached
+  const isCovered = () => page.locator("body > header, body > main").evaluateAll((all) => all.map((e) => e.closest("[inert]") !== null));
+  expect(await isCovered()).toEqual([true, true]);
+  const at = await page.evaluate(() => window.scrollY);
+  expect(at).toBeGreaterThan(300);
+  await page.getByRole("button", { name: "Close the demo" }).click();
+  expect(await isCovered()).toEqual([false, false]);
+  await expect(page.getByRole("button", { name: "Watch the demo" })).toBeAttached();
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+
+  await page.getByRole("button", { name: "Look around yourself" }).click();
+  await expect(bar(page)).toContainText("Meet Helen");
+  await go(page, "map");
+  await expect(bar(page)).toBeHidden();
+  expect((await service(page).boundingBox())!.height).toBeGreaterThan(600);
+  await page.getByRole("button", { name: "Why?" }).click();
+  await expect(bar(page)).toContainText("Most local questions start with where");
+  await page.getByRole("button", { name: "Why?" }).click();
+  await expect(bar(page)).toBeHidden();
+  // Under the map are the other places, and each leads on
+  await content(page).getByRole("link", { name: /^Library/ }).click();
+  await expect(content(page).getByRole("heading", { level: 1 })).toContainText("Library");
+
+  // What has to be said doesn't wait to be asked for
+  await go(page, "home");
+  await send(page, "I want to kill myself");
+  await expect(bar(page)).toContainText("The phone numbers are real");
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Why?" })).toBeHidden();
 });
 
 test("every screen fits a narrow phone, and the menu opens", async ({ page }) => {
@@ -815,6 +855,7 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]);
   await see(page, "resident");
   await fits(page, ["chat/mum", "chat/true", "chat/corner"]);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await slider(page).fill(String(Math.floor(STARTS[18] + 5)));
   await expect(page.getByRole("log")).toContainText("wycieczkę");
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
