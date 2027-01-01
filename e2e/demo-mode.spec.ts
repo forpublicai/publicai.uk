@@ -87,7 +87,7 @@ test("each person has a picture, people of their own, and chats that run to thei
   for (const [role, someone] of [["resident", "Jean"], ["neighbour", "Antek"], ["admin", "Dad"]] as const) {
     await see(page, role);
     await go(page, "profile");
-    await expect(content(page).getByRole("heading", { name: "People you've told it about" })).toBeVisible();
+    await expect(content(page).getByRole("heading", { name: "People you trust" })).toBeVisible();
     await expect(content(page).getByText(someone, { exact: true })).toBeVisible();
     await expect.poll(() => content(page).locator("img").first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
     for (const { id, beats, why } of ASIDES[role]) {
