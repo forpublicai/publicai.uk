@@ -333,7 +333,8 @@ test("the tour starts with who Helen is, then types in the phone number", async 
   // The service itself knows nobody yet. The card has gone before anything is pressed
   await start(page, 6.5);
   await expect(page.locator("[data-card]")).toHaveCSS("opacity", "0");
-  await expect(service(page).getByRole("heading", { name: "Welcome", exact: true })).toBeVisible();
+  await expect(service(page).getByRole("heading", { name: "Public AI UK", exact: true })).toBeVisible();
+  await expect(service(page).getByRole("button", { name: "Log in" })).toBeVisible();
   await start(page, Math.ceil(STARTS[1]));
   const number = page.getByLabel("UK mobile number");
   await expect(number).not.toHaveValue("7700 900123");
