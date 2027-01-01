@@ -6,6 +6,7 @@ import { urgentHelp } from "@/lib/urgent";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
 import { publicReply, go, newId, nextBeat, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
+import { MapFigure, MapLink } from "./TownMap";
 import { FIELD, FOCUS, GHOST, LIST, PRIMARY } from "./ui";
 
 /** Adds a question and its answer, to a chat that exists or to a new one */
@@ -122,6 +123,7 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
       {!isArriving && (
         <>
           {message.english && <English text={message.english} />}
+          {message.map && <MapFigure map={message.map} />}
           {message.steps && (
             <ul className={LIST}>
               {message.steps.map(({ who, what, isDone }) => (
@@ -322,6 +324,10 @@ export function Home() {
           </ul>
         )}
         {items.length > 3 && !isAll && <button type="button" onClick={() => setAll(true)} className={`min-h-11 rounded-sm text-sm underline underline-offset-4 ${FOCUS}`}>{items.length - 3} more</button>}
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-stone-600">Near you</h2>
+        <MapLink />
       </section>
     </div>
   );

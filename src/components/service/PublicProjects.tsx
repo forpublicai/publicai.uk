@@ -4,6 +4,7 @@ import { type PublicProject, type Task } from "@/lib/service-data";
 import { ask, Composer } from "./ChatView";
 import { EMPTY_PROJECT } from "@/lib/project-data";
 import { everyone, go, newId, useService } from "./store";
+import { ChoiceMap, MapFigure } from "./TownMap";
 import { FOCUS, GHOST, LIST, Page, Section } from "./ui";
 
 const STATES: Record<Task["state"], string> = { doing: "Doing now", waiting: "Waiting", done: "Done" };
@@ -46,7 +47,8 @@ export function PublicProjectList() {
 
 function Question({ project }: { project: PublicProject }) {
   const { state, update } = useService();
-  const { ask: question, why, closes, options } = project.question!;
+  const { ask: question, why, closes, options, part } = project.question!;
+  const choose = (i: number) => update((s) => ({ votes: { ...s.votes, [project.id]: i } }));
   const chosen = state.votes[project.id];
   const support = options.map((o, i) => o.support + everyone(state).filter((p) => p.votes[project.id] === i).length);
   const total = support.reduce((a, b) => a + b, 0);
@@ -57,6 +59,7 @@ function Question({ project }: { project: PublicProject }) {
         <h2 className="text-xl font-semibold leading-tight">{question}</h2>
         <p className="mt-1 text-stone-600">{why} Closes {closes}.</p>
       </div>
+      {part && <ChoiceMap part={part} spots={options.flatMap((o) => o.spot ? [o.spot] : [])} chosen={chosen} onChoose={choose} />}
       <div className="space-y-2">
         {options.map(({ label }, i) => (
           <label key={label} className="relative flex min-h-12 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-stone-300 px-4 py-2 has-checked:border-stone-800 has-focus-visible:ring-2 has-focus-visible:ring-[var(--accent)] has-focus-visible:ring-offset-2">
@@ -65,9 +68,10 @@ function Question({ project }: { project: PublicProject }) {
               type="radio"
               name={`question-${project.id}`}
               checked={chosen === i}
-              onChange={() => update((s) => ({ votes: { ...s.votes, [project.id]: i } }))}
+              onChange={() => choose(i)}
               className="relative size-5 accent-stone-900 outline-none"
             />
+            {part && <span aria-hidden className="relative w-3 font-semibold text-stone-600">{i + 1}</span>}
             <span className="relative flex-1 font-semibold">{label}</span>
             {chosen !== undefined && <span className="relative text-sm">{support[i]} people</span>}
           </label>
@@ -110,6 +114,7 @@ export function PublicProjectPage({ project }: { project: PublicProject }) {
         <p>Run by {project.runBy}, with AI doing the daily work<br />{project.followers + everyone(state).filter((p) => p.following.includes(project.id)).length} people follow it</p>
         <FollowButton project={project} />
       </div>
+      {project.map && <MapFigure map={project.map} />}
       {isPaused ? (
         <p className="rounded-2xl border border-stone-300 bg-white p-5"><strong>This project is paused.</strong> An administrator stopped it, so it does nothing and asks nothing until it is started again.</p>
       ) : (

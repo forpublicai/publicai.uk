@@ -1,4 +1,5 @@
 import type { SampleSource } from "@/lib/samples";
+import { CORNER_MAP, type StoryMap } from "@/lib/town-data";
 import type { PublicProject } from "@/lib/service-data";
 
 // Short stories, each one a chat with the person it happens to. The tour in tour-data.ts plays them, and
@@ -20,6 +21,7 @@ export interface Beat {
   attached?: string;
   answer: string;
   sources?: SampleSource[];
+  map?: StoryMap;
   /** Who it will contact, or what came back */
   steps?: Step[];
   /** The one thing to press, which leads to the next beat */
@@ -86,6 +88,7 @@ export const STORIES: Story[] = [
       name: "Mill Lane corner",
       mission: "Make the corner by Riverside Primary safe to cross.",
       runBy: "26 parents and neighbours",
+      map: CORNER_MAP,
       followers: 26,
       tasks: [
         { title: "Meet the roads team at the corner", state: "doing", detail: "Tuesday at 8:40, when it's at its worst." },
@@ -110,6 +113,7 @@ export const STORIES: Story[] = [
         when: "Wednesday, 08:55",
         says: "A car nearly hit my daughter on the corner by the school. AGAIN. I've reported it before and nothing happens",
         answer: "I'm so glad she's all right. **And you're not the only one.** 31 people have told me about that corner since January. Each of them thought they were on their own.\n\nI can put those reports together, without names, and ask each person if they'd like to join you.",
+        map: CORNER_MAP,
         next: "Yes. Ask them",
       },
       {
@@ -139,6 +143,7 @@ export const STORIES: Story[] = [
         when: "Sunday, 19:05",
         says: "This is all over the parents' group. Is it true?\n\n“DON'T let your kids drink the tap water!! Chemical leak in Samplebury and the council is hushing it up. Share before it's deleted”",
         answer: "**One part is. The frightening part isn't.**\n\n- **True:** there's a notice to boil water, on Station Road only. A main burst there at noon.\n- **No sign of it:** a chemical leak. The notice and the reporter who went there both say it's a burst pipe.\n- **Not hushed up:** the notice went out at 12:40, and the Post had the story by one.\n\nYou're on Mill Lane, which isn't in the notice.",
+        map: { part: [300, 238, 330, 138], caption: "The notice covers Station Road, marked here, and no other street.", street: "Station Road" },
         sources: [
           { title: "Boil water notice: Station Road, Sunday 12:40", by: "Samplebury Water" },
           { title: "Burst main shuts Station Road", by: "The Samplebury Post" },

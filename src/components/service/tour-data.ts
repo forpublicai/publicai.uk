@@ -157,7 +157,7 @@ export const SCENES: Scene[] = [
     state: approved, shows: "Go back to release 12",
   },
   {
-    chapter: "end", seconds: 11.35, place: "home",
+    chapter: "end", seconds: 11.35, place: "map",
     says: "Helen has handed it longer jobs too, like getting her boiler fixed. Now it's your turn. Click anything.",
     state: () => residentAt([["corner", 2], ["true", 2], ["mum", 2]], true),
   },
@@ -167,6 +167,8 @@ export const STARTS = SCENES.map((_, i) => SCENES.slice(0, i).reduce((t, s) => t
 export const LENGTH = STARTS.at(-1)! + SCENES.at(-1)!.seconds;
 
 export const sceneAt = (t: number) => Math.max(0, STARTS.findLastIndex((start) => start <= t));
+/** Where it plays from behind the opening: the story that the opening is about, and not the sign-in */
+export const OPENING = SCENES.findIndex((s) => s.chapter === "mum");
 export const chapterStart = (chapter: string) => STARTS[SCENES.findIndex((s) => s.chapter === chapter)];
 
 const firstMessage = (id: string) => STORIES.find((s) => s.id === id)?.beats[0].says ?? "";

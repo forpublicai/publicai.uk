@@ -43,7 +43,7 @@ export default function AboutPage() {
         </Part>
         <Part title="Who is behind it">
           <p>Public AI is a global movement dedicated to public AI, or AI as public infrastructure. Public AI UK is a loose group of Brits (and friends) working to build public AI in the UK.</p>
-          <p>See our sister projects, including the <a href="https://publicai.co" className={LINK}>Public AI Inference Utility</a>, <a href="https://publicai.ch" className={LINK}>Public AI Switzerland</a>, <a href="https://publicai.us" className={LINK}>Public AI US</a> and the <a href="https://publicai.network" className={LINK}>Public AI Network</a>.</p>
+          <p>See our sister projects, including the <a href="https://publicai.co" className={LINK}>Public AI Inference Utility</a>, <a href="https://publicai.ch" className={LINK}>Public AI Switzerland</a>, <a href="https://publicai.us" className={LINK}>Public AI USA</a> and the <a href="https://publicai.network" className={LINK}>Public AI Network</a>.</p>
           <p>If you live in the UK, or have lived there, and want to help out, get in touch: <a href={`mailto:${OPERATOR.email}`} className={LINK}>{OPERATOR.email}</a>.</p>
           <p>The <Link href="/privacy" className={LINK}>privacy page</Link> says what happens to what you type.</p>
         </Part>
