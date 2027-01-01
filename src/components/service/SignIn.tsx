@@ -14,6 +14,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
   const [isWrong, setWrong] = useState(false);
   // Seconds until another code can be asked for, once one has been sent again
   const [wait, setWait] = useState<number | null>(null);
+  const box = useRef<HTMLInputElement>(null);
   const signIn = useRef<HTMLButtonElement>(null);
   const { phone, email } = state.people[state.role];
   const isPhone = state.way === "phone";
@@ -55,6 +56,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
             <div className="relative">
               <Field label="Code">
                 <input
+                  ref={box}
                   // The tour must not take the focus from its own controls
                   autoFocus={!shown}
                   inputMode="numeric"
@@ -89,6 +91,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
                   setCode("");
                   setWrong(false);
                   setWait(30);
+                  box.current?.focus();
                 }}
                 className={`${LINK} disabled:no-underline disabled:opacity-70`}
               >

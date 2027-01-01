@@ -408,6 +408,7 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
   // Another code can be asked for, and then not again at once
   await page.getByRole("button", { name: "Resend code" }).click();
   await expect(service(page).getByRole("status")).toContainText("We've sent the code again to +44 7700 900123.");
+  await expect(page.getByRole("textbox", { name: "Code" })).toBeFocused();
   await expect(service(page).getByRole("button", { name: /Send it again in \d+ seconds/ })).toBeDisabled();
 
   // The code is offered in the box, and then the way on has the focus
@@ -732,6 +733,12 @@ test("a profile is saved, and nobody else sees it", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Main" })).toContainText("Helen Green");
   await page.getByRole("button", { name: "Forget: Prefers short answers" }).click();
   await expect(page.getByText("Prefers short answers")).toHaveCount(0);
+
+  // Forgetting someone lasts, whatever is saved after it
+  await page.getByRole("button", { name: "Forget: Mark" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(content(page).getByText("Mark", { exact: true })).toHaveCount(0);
+  await expect(content(page).getByText("Jean", { exact: true })).toBeVisible();
 
   // A resident can't open the admin area by its address, and an administrator doesn't see their chats
   await go(page, "admin");
