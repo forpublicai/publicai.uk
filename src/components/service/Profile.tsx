@@ -15,6 +15,8 @@ export function Profile() {
     setSaved(false);
     setDraft({ ...draft, ...change });
   };
+  const forget = (name: string) =>
+    update((s) => ({ people: { ...s.people, [s.role]: { ...s.people[s.role], family: s.people[s.role].family.filter((f) => f.name !== name) } } }));
   const count = state.chats.length;
   const connected = CONNECTIONS.filter((c) => state.connected.includes(c.id));
 
@@ -24,7 +26,7 @@ export function Profile() {
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          update((s) => ({ people: { ...s.people, [s.role]: { ...draft, name: draft.name.trim() || saved.name } } }));
+          update((s) => ({ people: { ...s.people, [s.role]: { ...draft, family: s.people[s.role].family, name: draft.name.trim() || saved.name } } }));
           setSaved(true);
         }}
       >
@@ -54,7 +56,10 @@ export function Profile() {
         <Section title="People you've told it about" hint="They can see what it says about them, and ask for it to go.">
           <ul className={LIST}>
             {saved.family.map(({ name, who, note }) => (
-              <li key={name} className="px-4 py-3"><span className="font-semibold">{name}</span> <span className="text-stone-600">· {who}</span><span className="block">{note}</span></li>
+              <li key={name} className="flex items-center justify-between gap-4 py-3 pl-4 pr-2">
+                <span><span className="font-semibold">{name}</span> <span className="text-stone-600">· {who}</span><span className="block">{note}</span></span>
+                <button type="button" aria-label={`Forget: ${name}`} onClick={() => forget(name)} className={`min-h-11 rounded-full px-3 text-sm font-semibold underline underline-offset-4 ${FOCUS}`}>Forget</button>
+              </li>
             ))}
           </ul>
         </Section>

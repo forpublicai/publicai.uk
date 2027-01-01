@@ -93,7 +93,7 @@ export const ASIDES: Record<Exclude<Role, "newcomer">, Story[]> = {
           english: { answer: "Here is the reply in English. I won't send anything unless you agree.", next: "Send it" },
         },
         {
-          when: "Tuesday, 09:30",
+          when: "Tuesday, 12:30",
           lang: "pl",
           answer: "Obie osoby odpisały. Jedna zmieniła zdanie i jest teraz za. Druga pyta, czy w niedziele też będzie piernik.",
           english: { answer: "Both people have written back. One has changed their mind and is now for it. The other asks if there will be gingerbread on Sundays too." },
