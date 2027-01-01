@@ -426,7 +426,7 @@ export function ServiceDemo() {
           </div>
         </div>
         <div className={`${isPoster ? "max-md:hidden" : "max-md:shrink-0 max-md:border-t max-md:border-stone-300"} ${frame === "mobile" ? "md:min-w-0 md:max-w-sm md:flex-1 md:space-y-4" : ""}`}>
-          <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isAsked={isWhy} used={used} isHidden={isPoster && scene === 0} />
+          <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isAsked={isWhy} used={used} isHidden={isPoster && scene === 0 && count >= filled(SCENES[0], OPENING)} />
           <div className="flex items-center gap-x-2 gap-y-1 px-2 py-1 md:flex-wrap md:gap-x-4 md:px-0 md:pb-3 md:pt-0">
             <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
             <select aria-label="See it as" value={state.role === "newcomer" ? "resident" : state.role} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 min-w-0 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${scene === null ? "" : "max-md:hidden"} ${NOTE_FOCUS}`}>
