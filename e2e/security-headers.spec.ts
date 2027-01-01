@@ -4,7 +4,7 @@ function expectSecurityHeaders(response: APIResponse) {
   const headers = response.headers();
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-  expect(headers["permissions-policy"]).toBe("camera=(), microphone=(), geolocation=()");
+  expect(headers["permissions-policy"]).toBe("camera=(), microphone=(self), geolocation=()");
   expect(headers["content-security-policy"].split("; ")).toEqual([
     "frame-ancestors 'none'",
     "base-uri 'self'",
