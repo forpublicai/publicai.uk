@@ -53,7 +53,7 @@ export function Profile() {
       </form>
 
       {saved.family.length > 0 && (
-        <Section title="People you've told it about" hint="They can see what it says about them, and ask for it to go.">
+        <Section title="People you trust" hint="We sometimes share information from your chats with them, and you can ask us to do things on their behalf (with their permission).">
           <ul className={LIST}>
             {saved.family.map(({ name, who, note }) => (
               <li key={name} className="flex items-center justify-between gap-4 py-3 pl-4 pr-2">
@@ -65,7 +65,7 @@ export function Profile() {
         </Section>
       )}
 
-      <Section title="What the service remembers" hint="It uses these to answer you, and shows them to nobody else.">
+      <Section title="What the service remembers" hint="It uses these to answer you.">
         {state.memories.length ? (
           <ul className={LIST}>
             {state.memories.map((m) => (

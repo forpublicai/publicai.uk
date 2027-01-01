@@ -7,6 +7,7 @@ import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
 import { publicReply, go, newId, nextBeat, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
 import { MapFigure, NearMap } from "./MapPage";
+import { useMic } from "./useMic";
 import { FIELD, FOCUS, GHOST, LIST, PRIMARY } from "./ui";
 
 /** Adds a question and its answer, to a chat that exists or to a new one */
@@ -39,17 +40,20 @@ export function ask({ update }: Service, text: string, to: { chat?: string; publ
   go(`chat/${id}`);
 }
 
-export function Composer({ label, onSend }: { label: string; onSend: (text: string) => void }) {
+export function Composer({ label, lang, onSend }: { label: string; lang?: string; onSend: (text: string) => void }) {
   const { shown } = useService();
   const [text, setText] = useState("");
+  const mic = useMic({ text, setText, lang });
   // What the tour types stays in the box when someone takes over from it
   if (shown?.typed !== undefined && shown.typed !== text) setText(shown.typed);
   const send = () => {
     if (!text.trim()) return;
+    mic.stop();
     onSend(text.trim());
     setText("");
   };
   return (
+    <div>
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -62,7 +66,7 @@ export function Composer({ label, onSend }: { label: string; onSend: (text: stri
         placeholder={label}
         rows={1}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { mic.stop(); setText(e.target.value); }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
@@ -71,10 +75,13 @@ export function Composer({ label, onSend }: { label: string; onSend: (text: stri
         }}
         className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base outline-none placeholder:text-stone-500"
       />
+      {mic.button}
       <button type="submit" aria-label="Send" disabled={!text.trim()} className={`flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white disabled:bg-stone-300 ${FOCUS}`}>
         <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
       </button>
     </form>
+    {mic.note && <p role="status" className="px-5 pt-2 text-sm text-stone-600">{mic.note}</p>}
+    </div>
   );
 }
 
@@ -314,6 +321,7 @@ export function ChatView({ chat }: { chat: Chat }) {
         )}
         {/* On a phone, the reply that leads on takes its place */}
         <div className={onward ? "@max-3xl:hidden" : ""}><Composer
+          lang={beat?.lang === "pl" ? "pl-PL" : undefined}
           label={about ? `Say something to ${about.name}` : "Ask a question"}
           onSend={(text) => (isBusy ? update((s) => ({ queue: [...s.queue, { id: newId(), chat: chat.id, text }] })) : ask(service, text, { chat: chat.id }))}
         /></div>
