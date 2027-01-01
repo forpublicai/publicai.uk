@@ -704,7 +704,9 @@ test("the site's own bar sits outside the demo, and leads to a page about the si
   await top.getByRole("link", { name: "About" }).click();
   await expect(page.getByRole("heading", { name: "About this site" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("not part of the government");
-  await expect(page.getByRole("main")).toContainText("No public body named here has endorsed it");
+  await expect(page.getByRole("main")).toContainText("No public body named in it has endorsed it");
+  for (const [name, href] of [["Public AI Inference Utility", "https://publicai.co"], ["Public AI Switzerland", "https://publicai.ch"], ["Public AI US", "https://publicai.us"], ["Public AI Network", "https://publicai.network"]])
+    await expect(page.getByRole("main").getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   await expect(page.getByRole("main")).not.toContainText(/Metagov|United States/);
   await page.getByRole("link", { name: "the proposal" }).click();
   await expect(page.getByRole("heading", { name: "A UK AI service" })).toBeInViewport();
