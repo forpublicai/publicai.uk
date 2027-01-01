@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PEOPLE, SIGN_IN_CODE, type Role } from "@/lib/service-data";
 import { CONNECTIONS } from "@/lib/connection-data";
+import { PROJECT_ICONS, type ProjectIcon } from "@/lib/project-data";
 import { packedInAddress } from "@/lib/share-link";
 import { Admin } from "./Admin";
 import { ChatView, Home } from "./ChatView";
@@ -94,9 +95,9 @@ function Opening({ isCovered, onWatch, onLook }: { isCovered: boolean; onWatch: 
   );
 }
 
-const ITEM = `flex min-h-14 items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-stone-200/60 aria-[current]:bg-stone-200 ${FOCUS}`;
+const ITEM = `flex items-center rounded-lg px-2 py-1.5 hover:bg-stone-200/60 aria-[current]:bg-stone-200 ${FOCUS}`;
 const ICON = `relative flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-stone-200/60 ${FOCUS}`;
-const DOT = "size-2.5 shrink-0 rounded-full bg-[var(--accent)]";
+const DOT = "size-2 shrink-0 rounded-full bg-[var(--accent)]";
 
 function Icon({ d }: { d: string }) {
   return <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -108,13 +109,17 @@ const PIN = "M12 21c4-4.5 7-8 7-11.5a7 7 0 1 0-14 0C5 13 8 16.5 12 21zM12 12a2.5
 const GLASS = "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4";
 const BACK = "M15 5l-7 7 7 7";
 
-/** One project or chat: who or what it is, and the last thing said */
-function Row({ href, name, last, isHere, isWaiting = false }: { href: string; name: string; last: string; isHere: boolean; isWaiting?: boolean }) {
+/** One project or chat, in a line. A project has a picture of what it's about: drawn in grey for a private one, and on the map's red for a public one */
+function Row({ href, name, icon, isPublic = false, isHere, isWaiting = false }: { href: string; name: string; icon?: ProjectIcon; isPublic?: boolean; isHere: boolean; isWaiting?: boolean }) {
   return (
     <li>
-      <a href={href} aria-current={isHere ? "page" : undefined} className={ITEM}>
-        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-stone-200 text-sm font-semibold text-stone-700">{name[0]?.toUpperCase()}</span>
-        <span className="min-w-0 flex-1"><span className="block truncate font-semibold leading-tight">{name}</span><span className="block truncate text-sm text-stone-600">{last}</span></span>
+      <a href={href} aria-current={isHere ? "page" : undefined} className={`${ITEM} min-h-11 gap-2.5 pointer-fine:@3xl:min-h-8 pointer-fine:@3xl:py-1`}>
+        {icon && (
+          <span aria-hidden className={`flex size-6 shrink-0 items-center justify-center ${isPublic ? "rounded-full bg-[var(--accent)] text-white" : "text-stone-600"}`}>
+            <svg viewBox="0 0 24 24" className={isPublic ? "size-3.5" : "size-5"} fill="none" stroke="currentColor" strokeWidth={isPublic ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round"><path d={PROJECT_ICONS[icon]} /></svg>
+          </span>
+        )}
+        <span className="min-w-0 flex-1 truncate">{name}</span>
         {isWaiting && <span className={DOT}><span className="sr-only">Needs you</span></span>}
       </a>
     </li>
@@ -124,14 +129,13 @@ function Row({ href, name, last, isHere, isWaiting = false }: { href: string; na
 function Group({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
-      <div className="flex min-h-11 items-center justify-between pl-2 text-sm text-stone-600"><h2>{title}</h2>{note}</div>
+      <div className="flex min-h-11 items-center justify-between pl-2 text-sm text-stone-600 pointer-fine:@3xl:h-9 pointer-fine:@3xl:min-h-0"><h2>{title}</h2>{note}</div>
       <ul>{children}</ul>
     </section>
   );
 }
 
 const pinnedFirst = <T extends { pinned?: boolean }>(all: T[]) => [...all].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false));
-const plain = (text: string) => text.replace(/\*|\n/g, " ").trim();
 
 function Menu({ place, onSearch }: { place: string[]; onSearch: () => void }) {
   const { state } = useService();
@@ -152,24 +156,21 @@ function Menu({ place, onSearch }: { place: string[]; onSearch: () => void }) {
         <a href="#/map" aria-current={view === "map" ? "page" : undefined} className={`flex min-h-11 flex-1 items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-stone-600 aria-[current]:bg-stone-800 aria-[current]:text-white ${FOCUS}`}><Icon d={PIN} />Map</a>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
-        <Group title="Your projects" note={<a href="#/new" aria-label="New project" className={ICON}><Icon d={PLUS} /></a>}>
-          {pinnedFirst(state.projects).map((p) => {
-            const asking = p.tasks.find((t) => t.ask);
-            return <Row key={p.id} href={`#/project/${p.id}`} name={p.name} last={asking?.ask?.question ?? p.tasks[0]?.title ?? p.purpose} isHere={view === "project" && id === p.id} isWaiting={!p.muted && Boolean(asking)} />;
-          })}
+        <Group title="Projects" note={<a href="#/new" aria-label="New project" className={ICON}><Icon d={PLUS} /></a>}>
+          {pinnedFirst(state.projects).map((p) => <Row key={p.id} href={`#/project/${p.id}`} name={p.name} icon={p.icon} isHere={view === "project" && id === p.id} isWaiting={!p.muted && p.tasks.some((t) => t.ask)} />)}
           {state.projects.length === 0 && <li className="px-2 pb-2 text-sm text-stone-600">Only you can see what you start here.</li>}
         </Group>
+        <Group title="Public projects" note={<a href="#/public" aria-label="See all public projects" className={NOTE}>See all</a>}>
+          {state.publicProjects.filter((p) => state.following.includes(p.id)).map((p) => <Row key={p.id} href={`#/public/${p.id}`} name={p.name} icon={p.icon} isPublic isHere={view === "public" && id === p.id} />)}
+        </Group>
         {state.chats.some((c) => !c.project) && (
-          <Group title="Your chats">
-            {pinnedFirst(state.chats.filter((c) => !c.project)).map((c) => <Row key={c.id} href={`#/chat/${c.id}`} name={c.title} last={plain(c.messages.at(-1)?.text ?? "")} isHere={view === "chat" && id === c.id} />)}
+          <Group title="Recents">
+            {pinnedFirst(state.chats.filter((c) => !c.project)).map((c) => <Row key={c.id} href={`#/chat/${c.id}`} name={c.title} isHere={view === "chat" && id === c.id} />)}
           </Group>
         )}
-        <Group title="Public projects" note={<a href="#/public" aria-label="See all public projects" className={NOTE}>See all</a>}>
-          {state.publicProjects.filter((p) => state.following.includes(p.id)).map((p) => <Row key={p.id} href={`#/public/${p.id}`} name={p.name} last={p.question?.ask ?? p.mission} isHere={view === "public" && id === p.id} />)}
-        </Group>
       </div>
-      <div className="flex items-center gap-1 border-t border-stone-200 p-2">
-        <a href="#/profile" aria-label={`${person.name}, your profile`} aria-current={view === "profile" ? "page" : undefined} className={`${ITEM} mr-auto min-w-0`}><Face name={person.name} photo={person.photo} size="small" /><span className="truncate font-semibold">{person.name}</span></a>
+      <div className="flex items-center gap-1 border-t border-stone-200 px-2 py-1">
+        <a href="#/profile" aria-label={`${person.name}, your profile`} aria-current={view === "profile" ? "page" : undefined} className={`${ITEM} mr-auto min-h-12 min-w-0 gap-3`}><Face name={person.name} photo={person.photo} size="small" /><span className="truncate font-semibold">{person.name}</span></a>
         {state.role === "admin" && <a href="#/admin" aria-current={view === "admin" ? "page" : undefined} className={NOTE}>Admin{reviews > 0 && <span className="sr-only">, {reviews} waiting</span>}</a>}
         <a href="#/services" aria-current={view === "services" ? "page" : undefined} className={NOTE}>Services</a>
       </div>

@@ -688,9 +688,13 @@ test("email is a second way in", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
 
-test("a person's own projects and chats come before the public projects", async ({ page }) => {
+test("the list has private projects, then public ones, then chats, each in one line", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("heading")).toHaveText(["Your projects", "Your chats", "Public projects"]);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("heading")).toHaveText(["Projects", "Public projects", "Recents"]);
+  const list = (name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("region", { name, exact: true }).getByRole("listitem");
+  await expect(list("Projects")).toHaveText(["Mill Lane flatsNeeds you", "Getting the boiler fixedNeeds you"]);
+  await expect(list("Public projects").first().locator("svg")).toBeVisible();
+  await expect(list("Recents").locator("svg")).toHaveCount(0);
 });
 
 test("answering a project moves its task on, and changes the file", async ({ page }) => {
@@ -863,7 +867,7 @@ test("someone in danger sees real help at once, and it stays off public pages", 
 
 test("a public project counts an answer, and shows what people said", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("link", { name: /Where should the three new benches go/ }).first().click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Riverside Park" }).click();
   await page.getByRole("radio", { name: "Along the river path" }).check();
   await expect(page.getByText("82 people")).toBeVisible();
   await page.getByRole("radio", { name: "By the playground" }).check();

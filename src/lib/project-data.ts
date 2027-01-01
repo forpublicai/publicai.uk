@@ -1,3 +1,5 @@
+import { ICONS } from "@/lib/town-data";
+
 // The private projects the demo starts with, and what a new one can start from. The rules at the top
 // of samples.ts hold here too: Samplebury only, and never a real time limit, fee or rule of law.
 
@@ -42,7 +44,20 @@ export interface Schedule {
   runs: string[];
 }
 
+/** What a project is about, as a line drawing 24 wide */
+export const PROJECT_ICONS = {
+  ...ICONS,
+  folder: "M3 6.5h6l2 2.5h10v10H3z",
+  spanner: "M14.5 6.5a4.5 4.5 0 0 1 5.8-1.3l-3 3 .5 2 2 .5 3-3a4.5 4.5 0 0 1-6.3 5.3L8.5 21a2.1 2.1 0 0 1-3-3l8-8a4.5 4.5 0 0 1 1-3.5z",
+  calendar: "M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7M8 14.5h3",
+  letter: "M3 6h18v12.5H3zM3.5 6.5l8.5 7 8.5-7",
+  heart: "M12 20C6 15.5 3.5 12.5 3.5 9.2A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 8.5 1.700C20.5 12.5 18 15.5 12 20z",
+  bubble: "M4 5h16v11.5h-8L7.5 20v-3.5H4z",
+};
+export type ProjectIcon = keyof typeof PROJECT_ICONS;
+
 export interface Project {
+  icon: ProjectIcon;
   id: string;
   name: string;
   purpose: string;
@@ -90,6 +105,7 @@ const COMMENT = [
 export const RESIDENT_PROJECTS: Project[] = [
   {
     id: "mill-lane",
+    icon: "flats",
     name: "Mill Lane flats",
     purpose: "Get my comment on the Mill Lane plan in on time, and follow what happens.",
     pinned: true,
@@ -149,6 +165,7 @@ export const RESIDENT_PROJECTS: Project[] = [
   },
   {
     id: "boiler",
+    icon: "spanner",
     name: "Getting the boiler fixed",
     purpose: "Get the landlord to repair the boiler, and keep a record of everything said.",
     pinned: false,
@@ -200,6 +217,7 @@ export const RESIDENT_PROJECTS: Project[] = [
 export const ADMIN_PROJECTS: Project[] = [
   {
     id: "open-day",
+    icon: "calendar",
     name: "Town hall open day",
     purpose: "Plan the open day and answer questions about it.",
     pinned: false,
@@ -220,6 +238,7 @@ export const ADMIN_PROJECTS: Project[] = [
 ];
 
 export const EMPTY_PROJECT: Omit<Project, "id" | "name" | "purpose"> = {
+  icon: "folder",
   pinned: false,
   muted: false,
   asksFirst: true,
@@ -234,12 +253,12 @@ export const EMPTY_PROJECT: Omit<Project, "id" | "name" | "purpose"> = {
 };
 
 /** What a new project can start from */
-export const TEMPLATES: { name: string; purpose: string; tasks: string[]; skills: string[] }[] = [
-  { name: "Answer a letter", purpose: "Understand a letter and send a good reply.", tasks: ["Explain the letter", "Draft a reply", "Note any dates in it"], skills: ["Write letters", "Explain documents"] },
-  { name: "Follow a plan near me", purpose: "Follow a planning notice and have my say.", tasks: ["Explain the notice", "Draft my comment", "Watch for new papers"], skills: ["Write letters", "Explain documents", "Watch for news"] },
-  { name: "Get something repaired", purpose: "Get a repair done, and keep a record.", tasks: ["Write down what's wrong", "Draft a letter", "Keep a timeline"], skills: ["Write letters", "Keep a timeline"] },
-  { name: "Care for someone", purpose: "Keep appointments, forms and contacts in one place.", tasks: ["List who to call", "Note the next appointments"], skills: ["Explain documents", "Keep a timeline"] },
-  { name: "Start a group", purpose: "Get neighbours together to do something.", tasks: ["Write an invitation", "Find a place to meet"], skills: ["Write letters"] },
+export const TEMPLATES: { icon: ProjectIcon; name: string; purpose: string; tasks: string[]; skills: string[] }[] = [
+  { icon: "letter", name: "Answer a letter", purpose: "Understand a letter and send a good reply.", tasks: ["Explain the letter", "Draft a reply", "Note any dates in it"], skills: ["Write letters", "Explain documents"] },
+  { icon: "flats", name: "Follow a plan near me", purpose: "Follow a planning notice and have my say.", tasks: ["Explain the notice", "Draft my comment", "Watch for new papers"], skills: ["Write letters", "Explain documents", "Watch for news"] },
+  { icon: "spanner", name: "Get something repaired", purpose: "Get a repair done, and keep a record.", tasks: ["Write down what's wrong", "Draft a letter", "Keep a timeline"], skills: ["Write letters", "Keep a timeline"] },
+  { icon: "heart", name: "Care for someone", purpose: "Keep appointments, forms and contacts in one place.", tasks: ["List who to call", "Note the next appointments"], skills: ["Explain documents", "Keep a timeline"] },
+  { icon: "people", name: "Start a group", purpose: "Get neighbours together to do something.", tasks: ["Write an invitation", "Find a place to meet"], skills: ["Write letters"] },
 ];
 
 export interface InboxItem {
