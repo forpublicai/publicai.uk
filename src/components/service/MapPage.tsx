@@ -41,6 +41,11 @@ const Tool = ({ name, d, ...rest }: { name: string; d: string } & React.Componen
   </button>
 );
 
+/** Speech comes without a question mark. Asking whether "we" can have something is a request, however it ends */
+const isQuestion = (said: string) =>
+  !/^(can|could) (we|you|there)\b/i.test(said) &&
+  (said.endsWith("?") || /^(who|whose|what|when|where|why|how|which|is|are|was|does|do|did|can|could|will|has|have|czy|co|kto|gdzie|kiedy|dlaczego|jak|ile)(['’]\w+)? /i.test(said));
+
 type Open = { place: string } | { ask: string } | { draft: Spot };
 
 interface Shows {
@@ -188,7 +193,7 @@ function LiveMap({ label, start, caption, street, hasReports, project, spots = [
     if (!said || !draft) return;
     mic.stop();
     // A question is answered in a chat. Someone in danger gets help, and what they said is not put on a public map
-    if (said.endsWith("?") || urgentHelp(said)) return question();
+    if (isQuestion(said) || urgentHelp(said)) return question();
     const id = newId();
     update((s) => ({ asks: [...s.asks, { id, spot: draft, text: said, backers: 0 }], asked: [...s.asked, id] }));
     setText("");
@@ -209,6 +214,8 @@ function LiveMap({ label, start, caption, street, hasReports, project, spots = [
 
   const edge = isPage ? "50cqh" : "50%";
   const isLeft = draft && draft[0] < part[0] + part[2] / 2;
+  const down = draft ? (draft[1] - part[1]) / part[3] : 0;
+  const isHigh = down < 0.5;
   const composer = draft && (
     <form
       onSubmit={(e) => { e.preventDefault(); send(); }}
@@ -216,7 +223,8 @@ function LiveMap({ label, start, caption, street, hasReports, project, spots = [
       // Beside the spot, towards the middle, and never past the edge of what can be seen
       style={isRoomy ? {
         [isLeft ? "left" : "right"]: isLeft ? `calc(${((draft[0] - part[0]) / part[2]) * 100}% + 2rem)` : `calc(${(1 - (draft[0] - part[0]) / part[2]) * 100}% + 0.5rem)`,
-        top: `clamp(50% - ${edge} + 0.5rem, ${((draft[1] - part[1]) / part[3]) * 100}% - 4.5rem, 50% + ${edge} - 8rem)`,
+        // It grows away from the nearer edge as it fills with words
+        [isHigh ? "top" : "bottom"]: `clamp(50% - ${edge} + 0.5rem, ${(isHigh ? down : 1 - down) * 100}% - 3.5rem, 50%)`,
       } : undefined}
       className={`rounded-2xl border border-stone-200 bg-white p-2 ${isRoomy ? "absolute z-30 w-56 cursor-auto select-text shadow-lg shadow-stone-900/20" : "w-full focus-within:border-stone-500"}`}
     >

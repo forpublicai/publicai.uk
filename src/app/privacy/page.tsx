@@ -256,7 +256,7 @@ function DemoContent() {
       <Section title="If you speak">
         <p>
           Some browsers can turn your voice into words, and there the boxes have a microphone. It is off
-          until you press it, and your browser asks you first. Where your browser can do this on your
+          until you press it, and your browser asks you the first time. Where your browser can do this on your
           own device, the demo asks it to. Otherwise the sound may go to the company that makes your
           browser, or one it uses, under its own privacy terms. This site never receives the sound. The
           words go in the box, and stay in your browser like anything you type.

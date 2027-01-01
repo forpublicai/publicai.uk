@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useService } from "./store";
 import { FOCUS } from "./ui";
 
 /** As much of the browser's speech recognition as this uses. Not every browser has it */
@@ -33,11 +34,15 @@ const REMOTE = "Listening. Your browser may send the sound to its maker, to turn
  * Speaking in place of typing. The words go in the box, and nothing is sent until the person sends it.
  * `note` says what happens to the sound, and is there while the browser asks for the microphone.
  */
-export function useMic({ text, setText, lang = "en-GB" }: { text: string; setText: (text: string) => void; lang?: string }) {
+export function useMic({ text, setText, lang }: { text: string; setText: (text: string) => void; lang?: string }) {
+  const { state } = useService();
+  // Halina speaks Polish
+  const spoken = lang ?? (state.role === "neighbour" ? "pl-PL" : "en-GB");
   const canHear = useSyncExternalStore(never, () => Boolean(recognizer()), () => false);
   const [isOn, setOn] = useState(false);
   const [note, setNote] = useState("");
   const now = useRef<Recognition | null>(null);
+  const hasStarted = useRef(false);
 
   /** What is still being heard no longer counts */
   const drop = () => {
@@ -56,9 +61,10 @@ export function useMic({ text, setText, lang = "en-GB" }: { text: string; setTex
     const Heard = recognizer()!;
     const on = new Heard();
     now.current = on;
+    hasStarted.current = false;
     setOn(true);
     setNote(REMOTE);
-    on.lang = lang;
+    on.lang = spoken;
     on.interimResults = true;
     const before = text.trim() ? `${text.trimEnd()} ` : "";
     const end = (said: string) => {
@@ -78,7 +84,7 @@ export function useMic({ text, setText, lang = "en-GB" }: { text: string; setTex
     };
     on.onend = () => end(problem);
     // On the device itself where the browser can, so that the sound goes nowhere
-    const isLocal = await Heard.available?.({ langs: [lang], processLocally: true }).then((a) => a === "available", () => false);
+    const isLocal = await Heard.available?.({ langs: [spoken], processLocally: true }).then((a) => a === "available", () => false);
     if (now.current !== on) return;
     if (isLocal) {
       on.processLocally = true;
@@ -86,6 +92,7 @@ export function useMic({ text, setText, lang = "en-GB" }: { text: string; setTex
     }
     try {
       on.start();
+      hasStarted.current = true;
     } catch {
       end("Speaking isn't working in this browser. You can type instead.");
     }
@@ -99,7 +106,7 @@ export function useMic({ text, setText, lang = "en-GB" }: { text: string; setTex
         type="button"
         aria-label={isOn ? "Stop listening" : "Speak"}
         title={isOn ? "Stop listening" : "Speak"}
-        onClick={() => (isOn ? now.current?.stop() : start())}
+        onClick={() => (!isOn ? start() : hasStarted.current ? now.current?.stop() : stop())}
         className={`flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full ${isOn ? "bg-[var(--accent)] text-white motion-safe:animate-pulse" : "text-stone-700 hover:bg-stone-100"} ${FOCUS}`}
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>

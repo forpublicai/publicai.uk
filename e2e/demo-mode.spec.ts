@@ -647,8 +647,43 @@ test("speaking puts the words in the box, and sends nothing by itself", async ({
   await main.getByRole("button", { name: "Speak" }).click();
   await hear("A bench here");
   await expect(main.getByPlaceholder("Comment on this spot")).toHaveValue("A bench here");
+  // However many words there are, all of the box stays in view
+  const map = (await ground(page).evaluate((e) => e.parentElement!.getBoundingClientRect().toJSON())) as { top: number; bottom: number };
+  for (const y of [0.2, 0.48, 0.52, 0.85]) {
+    await pressMap(page, 0.33, y);
+    await main.getByPlaceholder("Comment on this spot").fill("A bench here. ".repeat(20));
+    const box = (await main.locator("form").filter({ hasText: "Cancel" }).boundingBox())!;
+    expect(box.y, `${y}`).toBeGreaterThanOrEqual(map.top);
+    expect(box.y + box.height, `${y}`).toBeLessThanOrEqual(map.bottom);
+  }
+  await main.getByPlaceholder("Comment on this spot").fill("Can we have a bench here?");
   await main.getByRole("button", { name: "Add comment" }).click();
-  await expect(main.getByRole("status")).toContainText("A bench here");
+  await expect(main.getByRole("status")).toContainText("Can we have a bench here?");
+  await pressMap(page, 0.45, 0.63);
+  await main.getByPlaceholder("Comment on this spot").fill("when is the next bus");
+  await main.getByRole("button", { name: "Add comment" }).click();
+  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("when is the next bus");
+});
+
+test("stopping before the browser is ready keeps the microphone off", async ({ page }) => {
+  await page.addInitScript(() => {
+    class Heard {
+      static available = () => new Promise((done) => Object.assign(window, { ready: () => done("available") }));
+      start() {
+        Object.assign(window, { isHeard: true });
+      }
+      stop() {}
+      abort() {}
+    }
+    Object.assign(window, { SpeechRecognition: Heard });
+  });
+  await signIn(page);
+  await content(page).getByRole("button", { name: "Speak" }).click();
+  await content(page).getByRole("button", { name: "Stop listening" }).click();
+  await expect(content(page).getByRole("button", { name: "Speak" })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { ready: () => void }).ready());
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => "isHeard" in window)).toBe(false);
 });
 
 test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {
