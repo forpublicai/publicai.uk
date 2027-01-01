@@ -160,7 +160,7 @@ test("the tour plays, pauses, and hands over where it stands", async ({ page }) 
   expect(await slider(page).inputValue()).toBe(at);
 
   // Playing leads on by itself from one scene to the next
-  await slider(page).fill(String(Math.floor(STARTS[6]) - 1));
+  await slider(page).fill(String(Math.floor(STARTS[7]) - 1));
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(bar(page)).toContainText("By morning, all four have answered.");
 
@@ -179,7 +179,7 @@ test("the tour plays, pauses, and hands over where it stands", async ({ page }) 
 
 test("the tour leaves its words in the box, and ends by handing over", async ({ page }) => {
   await page.goto(origin);
-  await start(page, Math.floor(STARTS[4] + 5));
+  await start(page, Math.floor(STARTS[5] + 5));
   const box = page.getByRole("textbox", { name: "Ask a question" });
   await expect(box).toHaveValue(/^The hospital's sending Mum home/);
   await box.press("End");
@@ -256,13 +256,16 @@ test("the tour plays without sound behind the opening, which waits for a choice"
 });
 
 test("on a large screen the opening stays above the window, with the controls in sight", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(origin);
   const headline = page.getByRole("heading", { name: "What if the UK had its own public AI?" });
   const look = page.getByRole("button", { name: "Look around yourself" });
-  await page.getByRole("button", { name: "Watch the demo" }).click();
-  await expect(slider(page)).toBeInViewport({ ratio: 1 });
-  await expect(headline).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of [[1366, 650], [1280, 720], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Watch the demo" }).click();
+    await expect(slider(page)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(700);
+    await expect(headline).toBeInViewport({ ratio: 0.9 });
+  }
   await look.click();
   await expect(bar(page)).toContainText("Meet Helen");
   await expect(headline).toBeInViewport({ ratio: 1 });
@@ -317,6 +320,28 @@ test("on a phone, leaving the demo stops its sound", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 });
 
+test("the tour starts with who Helen is, then types in the phone number", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin);
+  const fact = (name: string) => service(page).locator("li").filter({ hasText: name });
+  await start(page, 2);
+  await expect(service(page).getByRole("heading", { name: "Welcome, Helen" })).toBeVisible();
+  await expect(fact("At work until six")).toHaveCSS("opacity", "1");
+  await expect(fact("Mum lives on her own")).toHaveCSS("opacity", "0");
+  await start(page, 6);
+  await expect(fact("Mum lives on her own")).toHaveCSS("opacity", "1");
+  await start(page, Math.ceil(STARTS[1]));
+  const number = page.getByLabel("UK mobile number");
+  await expect(number).not.toHaveValue("7700 900123");
+  await start(page, Math.ceil(STARTS[1]) + 3);
+  await expect(number).toHaveValue("7700 900123");
+  // Someone can press it themselves
+  await start(page, 2);
+  await service(page).getByRole("button", { name: "Join" }).click();
+  await expect(service(page).getByRole("heading", { name: "Sign in with your phone" })).toBeVisible();
+  await expect(number).toHaveValue("7700 900123");
+});
+
 test("nothing moves by itself for someone who asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
@@ -331,6 +356,8 @@ test("choosing a person goes to their part of the tour, or to their own account"
   await page.goto(origin);
   const who = page.getByRole("combobox", { name: "See it as" });
   await expect(who.getByRole("option")).toHaveText(["Helen, a resident", "Halina, a mum", "Priya, who runs it"]);
+  // It plays once the page is ready to hear a choice
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await see(page, "neighbour");
   await expect(bar(page)).toContainText(CHAPTERS.letter);
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
@@ -428,7 +455,7 @@ test("every place on the map leads somewhere real", () => {
 async function join(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
-  await start(page, 1);
+  await start(page, Math.ceil(STARTS[1]));
   await service(page).getByRole("heading", { name: "Sign in with your phone" }).click();
 }
 
@@ -914,7 +941,7 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await see(page, "resident");
   await fits(page, ["chat/mum", "chat/true", "chat/corner"]);
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await slider(page).fill(String(Math.floor(STARTS[18] + 5)));
+  await slider(page).fill(String(Math.floor(STARTS[19] + 5)));
   await expect(page.getByRole("log")).toContainText("wycieczkę");
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBe(0);

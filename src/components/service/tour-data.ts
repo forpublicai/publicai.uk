@@ -1,4 +1,4 @@
-import { FIRST_CHANGE, SIGN_IN_CODE } from "@/lib/service-data";
+import { FIRST_CHANGE, PEOPLE, SIGN_IN_CODE } from "@/lib/service-data";
 import { STORIES } from "@/lib/story-data";
 import { halinaAt, joining, release, residentAt, startAs, type Shown, type State } from "./store";
 
@@ -31,7 +31,7 @@ export interface Scene {
   click?: string;
   /** The name of what to scroll to, if it isn't what is pressed */
   shows?: string;
-  /** Something that fills in bit by bit, and when: the code, the services to connect, or a story's first message */
+  /** Something that fills in bit by bit, and when: who Helen is, the phone number, the code, the services to connect, or a story's first message */
   types?: { what: string; from: number; to: number };
   /** The step of the first visit */
   welcome?: number;
@@ -47,14 +47,20 @@ const approved = (): State => {
 
 export const SCENES: Scene[] = [
   {
-    chapter: "joining", seconds: 11.82, place: "home",
-    says: "This is Helen. She works until six, her daughter's at the primary school, and her mum lives on her own. Today, she's joining Public AI UK.",
-    state: joining, click: "Text me a code",
+    chapter: "joining", seconds: 6.8, place: "home",
+    says: "This is Helen. She works until six, her daughter's at the primary school, and her mum lives on her own.",
+    // The three come at 1.4, 3 and 4.6 seconds, as they are said
+    state: joining, click: "Join", types: { what: "facts", from: -0.2, to: 4.6 },
   },
   {
-    chapter: "joining", seconds: 5.58, place: "home",
+    chapter: "joining", seconds: 3.77, place: "home",
+    says: "Today, she's joining Public AI UK.",
+    state: joining, click: "Text me a code", types: { what: "phone", from: 0.4, to: 2.3 },
+  },
+  {
+    chapter: "joining", seconds: 4.87, place: "home",
     says: "All it takes is a UK mobile number, and a code.",
-    state: () => ({ ...joining(), codeSent: true }), click: "Sign in", types: { what: "code", from: 1, to: 3.5 },
+    state: () => ({ ...joining(), codeSent: true }), click: "Sign in", types: { what: "code", from: 0.8, to: 3 },
   },
   {
     chapter: "joining", seconds: 11.12, place: "home",
@@ -171,13 +177,16 @@ export const sceneAt = (t: number) => Math.max(0, STARTS.findLastIndex((start) =
 export const OPENING = SCENES.findIndex((s) => s.chapter === "mum");
 export const chapterStart = (chapter: string) => STARTS[SCENES.findIndex((s) => s.chapter === chapter)];
 
+const PHONE = PEOPLE.resident.phone;
+/** What fills in that isn't a story's first message, and how many steps it takes */
+const LENGTHS: Record<string, number> = { facts: 3, phone: PHONE.length, code: SIGN_IN_CODE.length, services: PICKS.length };
 const firstMessage = (id: string) => STORIES.find((s) => s.id === id)?.beats[0].says ?? "";
 
 /** How much of what a scene fills in is there yet, `t` seconds into it */
 export function filled({ types }: Scene, t: number) {
   if (!types) return 0;
   const part = Math.min(1, Math.max(0, (t - types.from) / (types.to - types.from)));
-  const all = types.what === "code" ? SIGN_IN_CODE.length : types.what === "services" ? PICKS.length : firstMessage(types.what).length;
+  const all = LENGTHS[types.what] ?? firstMessage(types.what).length;
   // What someone copied in arrives all at once
   const copied = firstMessage(types.what).indexOf("\n\n");
   if (copied > 0) return part === 1 ? all : Math.min(copied, Math.floor((part / 0.8) * copied));
@@ -185,11 +194,13 @@ export function filled({ types }: Scene, t: number) {
 }
 
 /** What the window shows that isn't in the service's own state */
-export function shownIn(scene: Scene, count: number): Shown & { code?: string } {
+export function shownIn(scene: Scene, count: number): Shown & { code?: string; facts?: number } {
   const what = scene.types?.what;
   return {
+    ...(what === "facts" && { facts: count }),
+    ...(what === "phone" && { phone: PHONE.slice(0, count) }),
     ...(what === "code" && { code: SIGN_IN_CODE.slice(0, count) }),
-    ...(scene.place === "home" && what && what !== "code" && what !== "services" && { typed: firstMessage(what).slice(0, count) }),
+    ...(scene.place === "home" && what && !(what in LENGTHS) && { typed: firstMessage(what).slice(0, count) }),
     ...(scene.welcome && { welcome: { step: scene.welcome, household: ["I rent", "I have children", "I look after someone"], chosen: PICKS.slice(0, count) } }),
   };
 }

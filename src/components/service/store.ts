@@ -301,6 +301,8 @@ export const release = (s: State, title: string, settings: Settings, changeId?: 
 export interface Shown {
   /** In the box for a question */
   typed?: string;
+  /** In the box for a phone number */
+  phone?: string;
   /** Where the first visit has got to */
   welcome?: { step: number; household: string[]; chosen: string[] };
 }
