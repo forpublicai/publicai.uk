@@ -486,6 +486,32 @@ test("pressing open ground on the map asks about that spot", async ({ page }) =>
   await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
 });
 
+test("the box on the map keeps the focus, and the map follows the marker", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await go(page, "map");
+  const main = content(page);
+  const box = main.getByPlaceholder("Ask something");
+  await pressMap(page, 0.45, 0.63);
+  await expect(box).toBeFocused();
+  await pressMap(page, 0.3, 0.75);
+  await expect(box).toBeFocused();
+  // What was cancelled does not come back at the next spot
+  await box.fill("Never mind");
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await pressMap(page, 0.45, 0.63);
+  await expect(box).toHaveValue("");
+
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  const marker = main.getByRole("button", { name: /arrow keys move it/ });
+  await marker.focus();
+  for (let i = 0; i < 25; i++) await page.keyboard.press("ArrowRight");
+  await expect(marker).toBeFocused();
+  await expect(marker).toBeInViewport();
+});
+
 test("the map moves and zooms, and dragging it asks nothing", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page);
