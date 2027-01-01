@@ -215,6 +215,16 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     return () => cancelAnimationFrame(now.frame);
   }, []);
 
+  const switchSound = () => {
+    const now = at.current;
+    // Nothing is playing to be heard, as it was never asked for or the browser refused it. A press is what it was waiting for
+    if (isPlaying && now.isSilent) {
+      audio.current!.muted = false;
+      setMuted(false);
+      return play(now.t);
+    }
+    setMuted(!isMuted);
+  };
   const letGo = () => {
     if (at.current.wasPlaying) resume();
     at.current.wasPlaying = false;
@@ -260,7 +270,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
           })}
         </span>
         <span aria-hidden className="w-20 shrink-0 text-center text-sm tabular-nums text-stone-600">{clock(time)} / {clock(LENGTH)}</span>
-        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={() => (isQuiet ? play(at.current.t) : setMuted(!isMuted))} className={`${ROUND} hover:bg-stone-300/60`}>
+        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={switchSound} className={`${ROUND} hover:bg-stone-300/60`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${isMuted || isQuiet ? "M16 9.5l5 5M21 9.5l-5 5" : "M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"}`} /></svg>
         </button>
       </div>
