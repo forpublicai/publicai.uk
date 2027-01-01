@@ -132,6 +132,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
 
   const halt = useCallback(() => {
     cancelAnimationFrame(at.current.frame);
+    at.current.frame = 0;
     audio.current?.pause();
     at.current.isQuiet = false;
     setPlaying(false);
@@ -159,7 +160,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
         setMuted(true);
         return sound.play().catch((again: Error) => { if (again.name !== "AbortError") now.isSilent = true; });
       });
-    }
+    } else sound.pause();
     const next = (ms: number) => {
       // Behind the opening it waits while the page is scrolled past it
       const isAway = now.isQuiet && (view.current?.getBoundingClientRect().bottom ?? 0) < 0;
@@ -198,12 +199,13 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     },
     watch: (chapter) => play(chapter ? chapterStart(chapter) ?? 0 : 0),
     preview: () => play(STARTS[OPENING], true),
-    goTo: (chapter) => (isPlaying ? play(chapterStart(chapter)) : show(chapterStart(chapter), false)),
+    // Asked of the frame and not of the last render, as it may have been stopped since
+    goTo: (chapter) => (at.current.frame ? play(chapterStart(chapter)) : show(chapterStart(chapter), false)),
     mark: (chapter) => {
       at.current.t = chapterStart(chapter);
       setTime(at.current.t);
     },
-  }), [halt, play, draw, show, isPlaying]);
+  }), [halt, play, draw, show]);
 
   // After a move of the slider, once the window has changed
   useEffect(() => {
@@ -214,6 +216,15 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     const now = at.current;
     return () => cancelAnimationFrame(now.frame);
   }, []);
+
+  // A phone that is locked, or showing something else, isn't watching, and the sound would go on without the picture
+  useEffect(() => {
+    const leave = () => {
+      if (document.hidden && at.current.frame && !at.current.isQuiet && window.matchMedia("(width < 48rem)").matches) halt();
+    };
+    document.addEventListener("visibilitychange", leave);
+    return () => document.removeEventListener("visibilitychange", leave);
+  }, [halt]);
 
   const switchSound = () => {
     const now = at.current;

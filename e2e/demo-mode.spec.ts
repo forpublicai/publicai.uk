@@ -123,7 +123,8 @@ const slider = (page: Page) => page.getByRole("slider", { name: "Where the tour 
 const start = (page: Page, seconds: number) =>
   expect(async () => {
     await slider(page).fill(String(seconds));
-    await expect(page.getByRole("button", { name: "Watch the demo" })).toHaveCount(0, { timeout: 500 });
+    // Until someone chooses, the window only plays
+    await expect(page.locator("[data-service] > [inert]")).toHaveCount(0, { timeout: 500 });
   }).toPass();
 
 test("each scene of the tour shows what it says, and has what it presses", async ({ page }) => {
@@ -250,8 +251,25 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(watch).toBeVisible();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(watch).toHaveCount(0);
+  await expect(page.locator("[data-service] > [inert]")).toHaveCount(0);
   await expect.poll(() => sounds.length).toBeGreaterThan(0);
+});
+
+test("on a large screen the opening stays above the window, with the controls in sight", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(origin);
+  const headline = page.getByRole("heading", { name: "What if the UK had its own public AI?" });
+  const look = page.getByRole("button", { name: "Look around yourself" });
+  await page.getByRole("button", { name: "Watch the demo" }).click();
+  await expect(slider(page)).toBeInViewport({ ratio: 1 });
+  await expect(headline).toBeInViewport({ ratio: 1 });
+  await look.click();
+  await expect(bar(page)).toContainText("Meet Helen");
+  await expect(headline).toBeInViewport({ ratio: 1 });
+  // Pressed again, it doesn't undo what someone has done since
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await look.click();
+  await expect(content(page).getByText("You", { exact: true })).toBeVisible();
 });
 
 test("the sound button starts the sound when the browser refused it at first", async ({ page }) => {
@@ -274,6 +292,29 @@ test("the sound button starts the sound when the browser refused it at first", a
   await expect.poll(heard).toBe(true);
   await sound.click();
   await expect.poll(heard).toBe(false);
+});
+
+test("on a phone, leaving the demo stops its sound", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const isHeard = () => page.locator("audio").evaluate((a: HTMLAudioElement) => !a.paused && !a.muted);
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Watch the demo" }).click();
+    await expect.poll(isHeard).toBe(true);
+    await page.getByRole("button", { name: "Close the demo" }).click();
+    await page.waitForTimeout(500);
+    expect(await isHeard()).toBe(false);
+  }
+  // Another app, or the lock screen
+  await page.getByRole("button", { name: "Watch the demo" }).click();
+  await expect.poll(isHeard).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(isHeard).toBe(false);
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 });
 
 test("nothing moves by itself for someone who asks for less motion", async ({ page }) => {
