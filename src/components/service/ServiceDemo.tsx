@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { SIGN_IN_CODE, type Role } from "@/lib/service-data";
+import { PEOPLE, SIGN_IN_CODE, type Role } from "@/lib/service-data";
 import { CONNECTIONS } from "@/lib/connection-data";
 import { packedInAddress } from "@/lib/share-link";
 import { Admin } from "./Admin";
@@ -18,15 +18,15 @@ import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, ty
 import { Pointer, Tour, type TourHandle } from "./Tour";
 import { CHAPTERS, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
 import { MapPage } from "./TownMap";
-import { FOCUS, Initials, Logo } from "./ui";
+import { Face, FOCUS, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
 
 /** Who the service can be seen as, where the tour gets to them, and where looking around as them begins */
 const VIEWS: { role: Role; label: string; chapter: Chapter; place: string; intro: string }[] = [
-  { role: "resident", label: "Helen, a resident", chapter: "joining", place: "home", intro: "Helen works until six. Her daughter is at the primary school, and her mum lives on her own. Click anything, and this space says why it works the way it does." },
-  { role: "neighbour", label: "Halina, a mum", chapter: "letter", place: "chat/letter", intro: "Halina reads Polish. Her nine-year-old usually translates for her, and this letter is about him. Press the red button to carry on for her." },
-  { role: "admin", label: "Priya, who runs it", chapter: "admin", place: "admin", intro: "Priya looks after the service for the town. She sees how it's doing and approves what changes, and she can't read anyone's chats." },
+  { role: "resident", label: "Helen, a resident", chapter: "joining", place: "home", intro: "Helen works at the vet's until six. Her daughter is seven, and her mum lives on her own. Click anything, and this space says why it works the way it does." },
+  { role: "neighbour", label: "Halina, a mum", chapter: "letter", place: "chat/letter", intro: "Halina cleans at the hospital at night and wants to open a café. Her nine-year-old usually translates for her, and this letter is about him. Press the red button to carry on." },
+  { role: "admin", label: "Priya, who runs it", chapter: "admin", place: "admin", intro: "Priya used to work at the library. Now she looks after this for the town: she approves what changes, and can't read anyone's chats." },
 ];
 
 const never = () => () => {};
@@ -39,7 +39,7 @@ interface Used {
 }
 
 /** The space under the window: what is being said, or why the thing just used works the way it does. It is no part of the service. */
-function Explainer({ state, playing, isPoster, used, onFillCode }: { state: State; playing?: Scene; isPoster: boolean; used: Used; onFillCode: () => void }) {
+function Explainer({ state, playing, isPoster, used }: { state: State; playing?: Scene; isPoster: boolean; used: Used }) {
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
@@ -62,11 +62,11 @@ function Explainer({ state, playing, isPoster, used, onFillCode }: { state: Stat
         ) : fallback === "none" ? (
           <>This demo has no answer written for that question, and it didn&apos;t search for one.</>
         ) : isCode ? (
-          <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. <button type="button" onClick={onFillCode} className={`-my-3 min-h-11 rounded-full px-2 font-semibold underline underline-offset-4 ${NOTE_FOCUS}`}>Fill it in</button></>
+          <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. Press it in the box to fill it in.</>
         ) : hasSharedLink ? (
           <>Your link holds a shared conversation, which can&apos;t be opened in this demo.</>
         ) : person ? (
-          person.intro
+          <span className="flex items-start gap-3"><Face name={person.label} photo={PEOPLE[person.role].photo} size="small" /><span>{person.intro}</span></span>
         ) : (
           reasonFor(state, place, pressed)
         )}
@@ -166,7 +166,7 @@ function Menu({ place, onSearch }: { place: string[]; onSearch: () => void }) {
         </Group>
       </div>
       <div className="flex items-center gap-1 border-t border-stone-200 p-2">
-        <a href="#/profile" aria-label={`${person.name}, your profile`} aria-current={view === "profile" ? "page" : undefined} className={`${ITEM} mr-auto min-w-0`}><Initials name={person.name} small /><span className="truncate font-semibold">{person.name}</span></a>
+        <a href="#/profile" aria-label={`${person.name}, your profile`} aria-current={view === "profile" ? "page" : undefined} className={`${ITEM} mr-auto min-w-0`}><Face name={person.name} photo={person.photo} size="small" /><span className="truncate font-semibold">{person.name}</span></a>
         {state.role === "admin" && <a href="#/admin" aria-current={view === "admin" ? "page" : undefined} className={NOTE}>Admin{reviews > 0 && <span className="sr-only">, {reviews} waiting</span>}</a>}
         <a href="#/services" aria-current={view === "services" ? "page" : undefined} className={NOTE}>Services</a>
       </div>
@@ -348,7 +348,7 @@ export function ServiceDemo() {
           <Pointer />
           {isPoster && <Poster onWatch={() => tour.current?.watch()} onLook={lookAround} onTake={takeOver} />}
         </div>
-        <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} onFillCode={() => setCode(SIGN_IN_CODE)} />
+        <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-3 md:px-0">
           <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
           <select aria-label="See it as" value={state.role === "newcomer" ? "resident" : state.role} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${NOTE_FOCUS}`}>

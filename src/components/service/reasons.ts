@@ -1,5 +1,4 @@
-import { STORIES } from "@/lib/story-data";
-import type { State } from "./store";
+import { ALL_STORIES, type State } from "./store";
 
 // Why each part of the service is the way it is, shown under the window when someone uses it. This is
 // the site talking about the service, so it never appears inside the window.
@@ -57,7 +56,7 @@ export function reasonFor(state: State, place: string[], pressed: string): strin
   if (!state.signedIn) return "A UK mobile number is a rough sign that someone lives here, and nearly everyone has one. There is no password to forget.";
   if (!state.welcomed) return "Most forms ask for things the council already knows. Here it can look them up if you say so, and you check every line.";
   const at = place.join("/");
-  const story = place[0] === "chat" && STORIES.find((s) => s.id === place[1]);
+  const story = place[0] === "chat" && ALL_STORIES.find((s) => s.id === place[1]);
   if (story) return story.why;
   const admin = place[0] === "admin" && state.role !== "admin";
   return (!admin && PLACES.find(([where]) => where.test(at))?.[1]) || "One box, because people have problems and not departments. Under it is whatever needs them today.";

@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { isDemoMode } from "../src/lib/demo-mode";
 import { modes } from "../src/lib/modes";
 import { conversationLink } from "../src/lib/share-link";
+import { ASIDES } from "../src/lib/people-data";
 import { STORIES } from "../src/lib/story-data";
 import { CHAPTERS, LENGTH, OPENING, SCENES, STARTS } from "../src/components/service/tour-data";
 import { PUBLIC_PROJECTS } from "../src/lib/service-data";
@@ -63,6 +64,39 @@ test("the stories name no real source, and each says why it is public", () => {
     expect(beats.map((b) => Boolean(b.next)), id).toEqual([true, true, false]);
     expect(why.length, id).toBeGreaterThan(20);
     expect(JSON.stringify(beats), id).not.toMatch(/\bdemo\b|\bsample\b|BBC|GOV\.UK|NHS|https?:|\]\(|\bAct \d{4}|£/i);
+  }
+});
+
+test("what people asked besides keeps to the same rules", () => {
+  const all = Object.values(ASIDES).flat();
+  expect(new Set([...all, ...STORIES].map(({ id }) => id)).size).toBe(all.length + STORIES.length);
+  for (const { id, beats, why } of all) {
+    expect(beats.at(-1)!.next, id).toBeUndefined();
+    expect(beats.slice(0, -1).every((b) => b.next), id).toBe(true);
+    // What is in Polish is there in English too
+    for (const b of beats) if (b.lang) expect([Boolean(b.english?.answer), Boolean(b.english?.next), Boolean(b.english?.says)], id).toEqual([true, Boolean(b.next), Boolean(b.says)]);
+    expect(why.length, id).toBeGreaterThan(20);
+    expect(JSON.stringify(beats), id).not.toMatch(/\bdemo\b|\bsample\b|BBC|GOV\.UK|NHS|https?:|\]\(|\bAct \d{4}|£/i);
+  }
+});
+
+test("each person has a picture, people of their own, and chats that run to their end", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  const chat = page.getByRole("log", { name: "Conversation" });
+  for (const [role, someone] of [["resident", "Jean"], ["neighbour", "Antek"], ["admin", "Dad"]] as const) {
+    await see(page, role);
+    await go(page, "profile");
+    await expect(content(page).getByRole("heading", { name: "People you've told it about" })).toBeVisible();
+    await expect(content(page).getByText(someone, { exact: true })).toBeVisible();
+    await expect.poll(() => content(page).locator("img").first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    for (const { id, beats, why } of ASIDES[role]) {
+      await go(page, `chat/${id}`);
+      await expect(bar(page), id).toContainText(why);
+      for (const { next } of beats) if (next) await service(page).getByRole("button", { name: next, exact: true }).click();
+      await expect(chat.getByRole("button", { name: "Copy" }), id).toHaveCount(beats.length);
+      await expect(chat).not.toContainText("**");
+    }
   }
 });
 
@@ -369,15 +403,25 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
   await page.getByRole("textbox", { name: "Code" }).fill("111111");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(service(page).getByRole("alert")).toContainText("That code doesn't match.");
-  await page.getByRole("textbox", { name: "Code" }).fill("482913");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("textbox", { name: "Code" }).fill("");
+
+  // Another code can be asked for, and then not again at once
+  await page.getByRole("button", { name: "Resend code" }).click();
+  await expect(service(page).getByRole("status")).toContainText("We've sent the code again to +44 7700 900123.");
+  await expect(service(page).getByRole("button", { name: /Send it again in \d+ seconds/ })).toBeDisabled();
+
+  // The code is offered in the box, and then the way on has the focus
+  await page.getByRole("button", { name: "Fill in 482913" }).click();
+  await expect(page.getByRole("textbox", { name: "Code" })).toHaveValue("482913");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
 
 test("a new resident checks what is known about them, and connects what they choose", async ({ page }) => {
   await join(page);
   await page.getByRole("button", { name: "Text me a code" }).click();
-  await page.getByRole("button", { name: "Fill it in" }).click();
+  await page.getByRole("button", { name: "Fill in 482913" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
 
   // Council records stay shut until they say so
@@ -447,7 +491,7 @@ test("email is a second way in", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Email address" })).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(bar(page)).toContainText("No email was sent.");
-  await page.getByRole("button", { name: "Fill it in" }).click();
+  await page.getByRole("button", { name: "Fill in 482913" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
@@ -645,7 +689,7 @@ test("a public project counts an answer, and shows what people said", async ({ p
 test("an approved change reaches residents, and can be undone", async ({ page }) => {
   await signIn(page);
   await see(page, "admin");
-  await page.getByRole("link", { name: "Look" }).click();
+  await page.getByRole("link", { name: "Look", exact: true }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Samplebury Helps");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(service(page)).not.toContainText("Samplebury Helps");
