@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { CHAPTERS, chapterStart, filled, LENGTH, OPENING, sceneAt, SCENES, STARTS, type Chapter } from "./tour-data";
+import { CHAPTERS, chapterStart, filled, LENGTH, OPENING, OPENING_HOLD, sceneAt, SCENES, STARTS, type Chapter } from "./tour-data";
 
 // Plays the tour over the service's window. Where it has got to is one number, the seconds so far, and
 // everything else follows from that: the scene, what is typed, the pointer and the scrolling. So the
@@ -56,7 +56,8 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
   const { t, scene: i } = now;
   const scene = SCENES[i];
   arrow.style.opacity = "0";
-  if (!scene) return;
+  // Nothing points at anything while the splash screen stands still
+  if (!scene || t === OPENING) return;
   const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const into = t - STARTS[i];
   const target = scene.click ? named(root, scene.click) : undefined;
@@ -86,7 +87,7 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
 
 /** The tour's own pointer. It goes in the window, and Tour moves it */
 export const Pointer = () => (
-  <div aria-hidden data-pointer className="group pointer-events-none absolute left-0 top-0 z-20 opacity-0">
+  <div aria-hidden data-pointer className="group pointer-events-none absolute left-0 top-0 z-20 opacity-0 transition-opacity duration-200">
     <span className="absolute -left-4 -top-4 size-8 rounded-full border-2 border-stone-900 opacity-0 group-data-pressed:opacity-60 motion-safe:transition-[scale,opacity] motion-safe:duration-300 group-data-pressed:scale-125" />
     <svg viewBox="0 0 24 24" className="size-7 drop-shadow-md" fill="#1c1917" stroke="white" strokeWidth="1.5" strokeLinejoin="round"><path d="M1 1l6.5 18 3-7.5L18 8.5z" /></svg>
   </div>
@@ -96,6 +97,8 @@ export interface TourHandle {
   /** Stops, and leaves the window to whoever wants it */
   stop: () => void;
   watch: (chapter?: string) => void;
+  /** Puts the window back to how the page opens */
+  rest: () => void;
   /** Plays without sound, behind the opening, until someone chooses */
   preview: () => void;
   /** Goes to a chapter, and carries on playing if it was */
@@ -128,7 +131,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   onFill: (count: number) => void;
   onEnd: () => void;
 }) {
-  const [time, setTime] = useState(STARTS[OPENING]);
+  const [time, setTime] = useState(OPENING);
   const [isPlaying, setPlaying] = useState(false);
   const [isMuted, setMuted] = useState(false);
   // Playing behind the opening, with no sound asked for
@@ -136,7 +139,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   const [peek, setPeek] = useState<{ x: string; t: number } | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   // What the next frame needs, kept out of the render
-  const at = useRef({ t: STARTS[OPENING], scene: -1, count: -1, from: new Map<Element, number>(), at: -1, followed: -1, wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
+  const at = useRef({ t: OPENING, hold: 0, scene: -1, count: -1, from: new Map<Element, number>(), at: -1, followed: -1, wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
 
   const draw = useCallback((since?: number) => drawAt(view, at.current, since), [view]);
 
@@ -174,6 +177,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     // So that the scene is put back as it was, if someone has been using the window
     now.scene = -1;
     now.isSilent = now.isQuiet = quietly;
+    now.hold = quietly ? OPENING_HOLD : 0;
     show(from, true);
     setPlaying(true);
     setQuiet(quietly);
@@ -191,13 +195,18 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     const next = (ms: number) => {
       // Behind the opening it waits while the page is scrolled past it
       const isAway = now.isQuiet && (view.current?.getBoundingClientRect().bottom ?? 0) < 0;
-      const since = isAway ? 0 : Math.min(0.25, (ms - now.last) / 1000);
+      let since = isAway ? 0 : Math.min(0.25, (ms - now.last) / 1000);
       now.last = ms;
+      if (now.hold > 0) {
+        now.hold -= since;
+        since = 0;
+      }
       // The recording keeps the time. Without it, a clock does
       const t = now.isSilent ? now.t + since : Math.max(sound.currentTime, sound.seeking ? now.t : 0);
       if (t >= LENGTH - 0.15 || (!now.isSilent && sound.ended)) {
         if (now.isQuiet) {
-          now.t = STARTS[OPENING];
+          now.t = OPENING;
+          now.hold = OPENING_HOLD;
           now.frame = requestAnimationFrame(next);
           return;
         }
@@ -216,7 +225,8 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     now.frame = requestAnimationFrame(next);
   }, [show, draw, halt, onEnd, view]);
 
-  const resume = () => play(at.current.t >= LENGTH - 0.2 ? 0 : at.current.t);
+  // From the splash screen it begins at the beginning, as Helen has not been introduced
+  const resume = () => play(at.current.t >= LENGTH - 0.2 || at.current.t === OPENING ? 0 : at.current.t);
 
   useImperativeHandle(ref, () => ({
     stop: () => {
@@ -225,7 +235,8 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
       draw();
     },
     watch: (chapter) => play(chapter ? chapterStart(chapter) ?? 0 : 0),
-    preview: () => play(STARTS[OPENING], true),
+    rest: () => show(OPENING, false),
+    preview: () => play(OPENING, true),
     // Asked of the frame and not of the last render, as it may have been stopped since
     goTo: (chapter) => (at.current.frame ? play(chapterStart(chapter)) : show(chapterStart(chapter), false)),
     mark: (chapter) => {
@@ -259,7 +270,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     if (isPlaying && now.isSilent) {
       audio.current!.muted = false;
       setMuted(false);
-      return play(now.t);
+      return resume();
     }
     setMuted(!isMuted);
   };

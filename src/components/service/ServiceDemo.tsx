@@ -18,7 +18,7 @@ import { Welcome } from "./Welcome";
 import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
-import { CHAPTERS, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
+import { CHAPTERS, filled, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
 import { MapPage } from "./MapPage";
 import { Face, FOCUS, Logo } from "./ui";
 
@@ -43,7 +43,7 @@ interface Used {
 }
 
 /** The space under the window: what is being said, or why the thing just used works the way it does. It is no part of the service. */
-function Explainer({ state, playing: scene, isAsked: isWhy, used }: { state: State; playing?: Scene; isAsked: boolean; used: Used }) {
+function Explainer({ state, playing: scene, isAsked: isWhy, used, isHidden }: { state: State; playing?: Scene; isAsked: boolean; used: Used; isHidden: boolean }) {
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
@@ -56,7 +56,7 @@ function Explainer({ state, playing: scene, isAsked: isWhy, used }: { state: Sta
   const isNeeded = Boolean(fallback || isCode || person);
   const room = scene ? "max-md:min-h-24" : isNeeded || isWhy ? "" : "max-md:hidden";
   return (
-    <aside aria-label="About this demo" data-needed={(!scene && isNeeded) || undefined} className={`px-4 pt-2 md:min-h-22 md:px-0 md:pt-3 ${room}`}>
+    <aside aria-label="About this demo" data-needed={(!scene && isNeeded) || undefined} className={`px-4 pt-2 md:min-h-22 md:px-0 md:pt-3 ${room} ${isHidden ? "invisible" : ""}`}>
       <h2 className={`${scene ? "max-md:sr-only" : ""} text-xs font-semibold uppercase tracking-[0.2em] text-stone-600`}>{title}</h2>
       <p role={scene ? undefined : "status"} className="mt-1 text-[0.9375rem] leading-snug text-stone-800 md:text-base">
         {scene ? (
@@ -257,15 +257,15 @@ const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
 const WATCH = /^#watch(?:-(\w+))?$/;
 
 export function ServiceDemo() {
-  const [state, setState] = useState(() => SCENES[OPENING].state());
+  const [state, setState] = useState(() => SCENES[0].state());
   const [code, setCode] = useState("");
   const [frame, setFrame] = useState<keyof typeof FRAMES>("desktop");
   const [isPoster, setPoster] = useState(true);
   // The scene in the window, until someone takes over
-  const [scene, setScene] = useState<number | null>(OPENING);
-  const [count, setCount] = useState(0);
+  const [scene, setScene] = useState<number | null>(0);
+  const [count, setCount] = useState(() => filled(SCENES[0], OPENING));
   // Changes when what is in the window is someone else's, or another visit
-  const [visit, setVisit] = useState<string>(SCENES[OPENING].chapter);
+  const [visit, setVisit] = useState("scene 0");
   // What was used last, and where that left the window. Somewhere else, it no longer needs explaining
   const [used, setUsed] = useState<Used>({ name: "", at: "" });
   const tour = useRef<TourHandle>(null);
@@ -361,7 +361,7 @@ export function ServiceDemo() {
     tour.current?.stop();
     setWhy(false);
     setUsed({ name: "", at: "" });
-    tour.current?.goTo(SCENES[OPENING].chapter);
+    tour.current?.rest();
     setPoster(true);
     if (!isStill()) tour.current?.preview();
   };
@@ -426,7 +426,7 @@ export function ServiceDemo() {
           </div>
         </div>
         <div className={`${isPoster ? "max-md:hidden" : "max-md:shrink-0 max-md:border-t max-md:border-stone-300"} ${frame === "mobile" ? "md:min-w-0 md:max-w-sm md:flex-1 md:space-y-4" : ""}`}>
-          <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isAsked={isWhy} used={used} />
+          <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isAsked={isWhy} used={used} isHidden={isPoster && scene === 0} />
           <div className="flex items-center gap-x-2 gap-y-1 px-2 py-1 md:flex-wrap md:gap-x-4 md:px-0 md:pb-3 md:pt-0">
             <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
             <select aria-label="See it as" value={state.role === "newcomer" ? "resident" : state.role} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 min-w-0 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${scene === null ? "" : "max-md:hidden"} ${NOTE_FOCUS}`}>
