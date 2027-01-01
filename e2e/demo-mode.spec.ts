@@ -6,7 +6,7 @@ import { modes } from "../src/lib/modes";
 import { conversationLink } from "../src/lib/share-link";
 import { ASIDES } from "../src/lib/people-data";
 import { STORIES } from "../src/lib/story-data";
-import { CHAPTERS, LENGTH, OPENING, SCENES, STARTS } from "../src/components/service/tour-data";
+import { CHAPTERS, LENGTH, OPENING, OPENING_HOLD, SCENES, STARTS } from "../src/components/service/tour-data";
 import { PUBLIC_PROJECTS } from "../src/lib/service-data";
 import { TOWN } from "../src/lib/town-data";
 import { samples } from "../src/lib/samples";
@@ -242,7 +242,16 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   const sounds: string[] = [];
   page.on("request", (r) => r.url().endsWith(".mp3") && sounds.push(r.url()));
   await page.goto(origin);
-  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(STARTS[OPENING] + 1);
+  // First the splash screen stands there alone, with nothing said about Helen
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(service(page).getByRole("button", { name: "Join", includeHidden: true })).toBeVisible();
+  await page.waitForTimeout((OPENING_HOLD - 2.5) * 1000);
+  expect(Number(await slider(page).inputValue())).toBeCloseTo(OPENING, 0);
+  await expect(page.locator("[data-card]")).toHaveCSS("opacity", "0");
+  await expect(page.locator("[data-pointer]")).toHaveCSS("opacity", "0");
+  await expect(page.getByText("This is Helen. She works")).toBeHidden();
+  await expect.poll(async () => Number(await slider(page).inputValue()), { timeout: 10_000 }).toBeGreaterThan(OPENING + 2);
+  await expect(bar(page)).toContainText("Today, she's joining");
   const watch = page.getByRole("button", { name: "Watch the demo" });
   await expect(watch).toBeVisible();
   await expect(page.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
@@ -352,7 +361,7 @@ test("nothing moves by itself for someone who asks for less motion", async ({ pa
   await page.goto(origin);
   await expect(page.getByRole("button", { name: "Watch the demo" })).toBeVisible();
   await page.waitForTimeout(1500);
-  expect(await slider(page).inputValue()).toBe(String(Math.round(STARTS[OPENING] * 2) / 2));
+  expect(await slider(page).inputValue()).toBe(String(Math.round(OPENING * 2) / 2));
 });
 
 test("choosing a person goes to their part of the tour, or to their own account", async ({ page }) => {
@@ -926,7 +935,7 @@ test("a question asked during an answer waits its turn", async ({ page }) => {
 test("each screen is explained under the window, and the service itself never says it is a demo", async ({ page }) => {
   await page.goto(origin);
   await expect(page).toHaveTitle("Public AI UK | A demo");
-  await expect(service(page)).toContainText("Public AI UK");
+  await expect(service(page).getByAltText("Public AI UK")).toBeVisible();
   await signIn(page);
   await see(page, "admin");
   const explained = new Set<string>();
