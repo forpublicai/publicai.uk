@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { near, WHOLE, type Ask, type Part, type Spot } from "@/lib/town-data";
 import { urgentHelp } from "@/lib/urgent";
 import { ask } from "./ChatView";
@@ -50,8 +51,10 @@ export function MapPage() {
   const [part, setPart] = useState<Part>(WHOLE);
   const [isDragged, setDragged] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLInputElement>(null);
   const frame = useRef(0);
-  const press = useRef<{ x: number; y: number; part: Part; isMoved: boolean } | null>(null);
+  const isMoved = useRef(false);
+  const press = useRef<{ x: number; y: number; part: Part } | null>(null);
 
   const draft = "draft" in open ? open.draft : undefined;
   const asked: Ask | undefined = "ask" in open ? state.asks.find((a) => a.id === open.ask) : undefined;
@@ -77,8 +80,8 @@ export function MapPage() {
 
   /** How far across and down the sheet something is, from 0 to 1 */
   const within = (e: { clientX: number; clientY: number }): Spot => {
-    const box = sheet.current!.getBoundingClientRect();
-    return [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+    const area = sheet.current!.getBoundingClientRect();
+    return [(e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height];
   };
 
   // Pinching a trackpad, or Ctrl and the wheel. The wheel alone still scrolls the page
@@ -88,42 +91,56 @@ export function MapPage() {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       cancelAnimationFrame(frame.current);
-      const box = on.getBoundingClientRect();
-      const at: Spot = [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+      const area = on.getBoundingClientRect();
+      const at: Spot = [(e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height];
       setPart((p) => partAround([p[0] + at[0] * p[2], p[1] + at[1] * p[3]], p[2] * Math.exp(clamp(e.deltaY, -50, 50) * 0.01), at));
     };
     on.addEventListener("wheel", turn, { passive: false });
     return () => on.removeEventListener("wheel", turn);
   }, []);
 
-  const startDraft = (spot: Spot) => setOpen({ draft: [clamp(spot[0], 8, WHOLE[2] - 8), clamp(spot[1], 24, WHOLE[3] - 8)] });
+  const startDraft = (spot: Spot) => {
+    const [x, y]: Spot = [clamp(spot[0], 8, WHOLE[2] - 8), clamp(spot[1], 24, WHOLE[3] - 8)];
+    setOpen({ draft: [x, y] });
+    // The map follows a marker that the arrow keys take past its edge
+    const [left, top, w, h] = part;
+    if (x < left + w * 0.1 || x > left + w * 0.9 || y < top + h * 0.15 || y > top + h * 0.9) setPart(partAround([x, y], w));
+  };
+  const cancel = () => {
+    setText("");
+    setOpen({ place: "" });
+  };
   const ground = {
     onPointerDown: (e: React.PointerEvent) => {
+      isMoved.current = false;
       if (e.button !== 0 || (e.target as Element).closest("button")) return;
       cancelAnimationFrame(frame.current);
-      press.current = { x: e.clientX, y: e.clientY, part, isMoved: false };
+      press.current = { x: e.clientX, y: e.clientY, part };
     },
     onPointerMove: (e: React.PointerEvent) => {
       const from = press.current;
       if (!from) return;
       const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
-      if (!from.isMoved && Math.hypot(dx, dy) < 5) return;
-      if (!from.isMoved) {
-        from.isMoved = true;
+      if (!isMoved.current && Math.hypot(dx, dy) < 5) return;
+      if (!isMoved.current) {
+        isMoved.current = true;
         e.currentTarget.setPointerCapture(e.pointerId);
         setDragged(from.part[2] < WHOLE[2]);
       }
-      const box = sheet.current!.getBoundingClientRect();
+      const area = sheet.current!.getBoundingClientRect();
       const [x, y, w, h] = from.part;
-      setPart([clamp(x - (dx / box.width) * w, 0, WHOLE[2] - w), clamp(y - (dy / box.height) * h, 0, WHOLE[3] - h), w, h]);
+      setPart([clamp(x - (dx / area.width) * w, 0, WHOLE[2] - w), clamp(y - (dy / area.height) * h, 0, WHOLE[3] - h), w, h]);
     },
-    onPointerUp: (e: React.PointerEvent) => {
-      const from = press.current;
+    onPointerUp: () => {
       press.current = null;
       setDragged(false);
-      if (!from || from.isMoved) return;
+    },
+    // After the press has moved the focus, so that it ends up in the box and a phone shows its keyboard
+    onClick: (e: React.MouseEvent) => {
+      if (isMoved.current || (e.target as Element).closest("button")) return;
       const [x, y] = within(e);
-      startDraft([part[0] + x * part[2], part[1] + y * part[3]]);
+      flushSync(() => setOpen({ draft: [clamp(part[0] + x * part[2], 8, WHOLE[2] - 8), clamp(part[1] + y * part[3], 24, WHOLE[3] - 8)] }));
+      box.current?.focus();
     },
     onPointerCancel: () => {
       press.current = null;
@@ -207,15 +224,15 @@ export function MapPage() {
         </div>
       </div>
       {draft && (
-        <form onSubmit={request} onKeyDown={(e) => e.key === "Escape" && setOpen({ place: "" })} className={PANEL}>
+        <form onSubmit={request} onKeyDown={(e) => e.key === "Escape" && cancel()} className={PANEL}>
           <label className="min-w-0 flex-1 basis-64">
             <strong className="mb-1 block">Near {near(draft)}</strong>
-            <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask something, or ask for something" autoComplete="off" className={FIELD} />
+            <input ref={box} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask something, or ask for something" autoComplete="off" className={FIELD} />
           </label>
           <span className="flex flex-wrap items-center gap-2 self-end">
             <button type="submit" disabled={!text.trim()} className={PRIMARY}>Make a request</button>
             <button type="button" disabled={!text.trim()} onClick={question} className={`${GHOST} disabled:opacity-40`}>Ask a question</button>
-            <button type="button" onClick={() => setOpen({ place: "" })} className={`min-h-11 rounded-full px-2 text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`}>Cancel</button>
+            <button type="button" onClick={cancel} className={`min-h-11 rounded-full px-2 text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`}>Cancel</button>
           </span>
         </form>
       )}
