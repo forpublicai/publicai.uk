@@ -4,5 +4,5 @@ export const OPERATOR = {
   /** Responsible for visitors' data */
   organisation: "Metagov, Inc.",
   address: ["155 Federal Street, Suite 700", "Boston, MA 02110", "United States"],
-  email: "hello@publicai.co",
+  email: "hello@publicai.uk",
 };

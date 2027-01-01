@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { CHAPTERS, chapterStart, filled, LENGTH, sceneAt, SCENES, STARTS, type Chapter } from "./tour-data";
+import { CHAPTERS, chapterStart, filled, LENGTH, OPENING, sceneAt, SCENES, STARTS, type Chapter } from "./tour-data";
 
 // Plays the tour over the service's window. Where it has got to is one number, the seconds so far, and
 // everything else follows from that: the scene, what is typed, the pointer and the scrolling. So the
@@ -102,7 +102,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   onFill: (count: number) => void;
   onEnd: () => void;
 }) {
-  const [time, setTime] = useState(0);
+  const [time, setTime] = useState(STARTS[OPENING]);
   const [isPlaying, setPlaying] = useState(false);
   const [isMuted, setMuted] = useState(false);
   // Playing behind the opening, with no sound asked for
@@ -110,7 +110,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   const [peek, setPeek] = useState<{ x: string; t: number } | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   // What the next frame needs, kept out of the render
-  const at = useRef({ t: 0, scene: -1, count: -1, from: new Map<Element, number>(), wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
+  const at = useRef({ t: STARTS[OPENING], scene: -1, count: -1, from: new Map<Element, number>(), wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
 
   const draw = useCallback(() => drawAt(view, at.current), [view]);
 
@@ -169,7 +169,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
       const t = now.isSilent ? now.t + since : Math.max(sound.currentTime, sound.seeking ? now.t : 0);
       if (t >= LENGTH - 0.15 || (!now.isSilent && sound.ended)) {
         if (now.isQuiet) {
-          now.t = 0;
+          now.t = STARTS[OPENING];
           now.frame = requestAnimationFrame(next);
           return;
         }
@@ -197,7 +197,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
       draw();
     },
     watch: (chapter) => play(chapter ? chapterStart(chapter) ?? 0 : 0),
-    preview: () => play(0, true),
+    preview: () => play(STARTS[OPENING], true),
     goTo: (chapter) => (isPlaying ? play(chapterStart(chapter)) : show(chapterStart(chapter), false)),
     mark: (chapter) => {
       at.current.t = chapterStart(chapter);
@@ -215,6 +215,16 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     return () => cancelAnimationFrame(now.frame);
   }, []);
 
+  const switchSound = () => {
+    const now = at.current;
+    // Nothing is playing to be heard, as it was never asked for or the browser refused it. A press is what it was waiting for
+    if (isPlaying && now.isSilent) {
+      audio.current!.muted = false;
+      setMuted(false);
+      return play(now.t);
+    }
+    setMuted(!isMuted);
+  };
   const letGo = () => {
     if (at.current.wasPlaying) resume();
     at.current.wasPlaying = false;
@@ -260,7 +270,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
           })}
         </span>
         <span aria-hidden className="w-20 shrink-0 text-center text-sm tabular-nums text-stone-600">{clock(time)} / {clock(LENGTH)}</span>
-        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={() => (isQuiet ? play(at.current.t) : setMuted(!isMuted))} className={`${ROUND} hover:bg-stone-300/60`}>
+        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={switchSound} className={`${ROUND} hover:bg-stone-300/60`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${isMuted || isQuiet ? "M16 9.5l5 5M21 9.5l-5 5" : "M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"}`} /></svg>
         </button>
       </div>

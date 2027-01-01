@@ -4,8 +4,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { isDemoMode } from "../src/lib/demo-mode";
 import { modes } from "../src/lib/modes";
 import { conversationLink } from "../src/lib/share-link";
+import { ASIDES } from "../src/lib/people-data";
 import { STORIES } from "../src/lib/story-data";
-import { CHAPTERS, LENGTH, SCENES, STARTS } from "../src/components/service/tour-data";
+import { CHAPTERS, LENGTH, OPENING, SCENES, STARTS } from "../src/components/service/tour-data";
+import { PUBLIC_PROJECTS } from "../src/lib/service-data";
+import { TOWN } from "../src/lib/town-data";
 import { samples } from "../src/lib/samples";
 import { CONNECTIONS } from "../src/lib/connection-data";
 import { urgentHelp } from "../src/lib/urgent";
@@ -61,6 +64,39 @@ test("the stories name no real source, and each says why it is public", () => {
     expect(beats.map((b) => Boolean(b.next)), id).toEqual([true, true, false]);
     expect(why.length, id).toBeGreaterThan(20);
     expect(JSON.stringify(beats), id).not.toMatch(/\bdemo\b|\bsample\b|BBC|GOV\.UK|NHS|https?:|\]\(|\bAct \d{4}|£/i);
+  }
+});
+
+test("what people asked besides keeps to the same rules", () => {
+  const all = Object.values(ASIDES).flat();
+  expect(new Set([...all, ...STORIES].map(({ id }) => id)).size).toBe(all.length + STORIES.length);
+  for (const { id, beats, why } of all) {
+    expect(beats.at(-1)!.next, id).toBeUndefined();
+    expect(beats.slice(0, -1).every((b) => b.next), id).toBe(true);
+    // What is in Polish is there in English too
+    for (const b of beats) if (b.lang) expect([Boolean(b.english?.answer), Boolean(b.english?.next), Boolean(b.english?.says)], id).toEqual([true, Boolean(b.next), Boolean(b.says)]);
+    expect(why.length, id).toBeGreaterThan(20);
+    expect(JSON.stringify(beats), id).not.toMatch(/\bdemo\b|\bsample\b|BBC|GOV\.UK|NHS|https?:|\]\(|\bAct \d{4}|£/i);
+  }
+});
+
+test("each person has a picture, people of their own, and chats that run to their end", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  const chat = page.getByRole("log", { name: "Conversation" });
+  for (const [role, someone] of [["resident", "Jean"], ["neighbour", "Antek"], ["admin", "Dad"]] as const) {
+    await see(page, role);
+    await go(page, "profile");
+    await expect(content(page).getByRole("heading", { name: "People you've told it about" })).toBeVisible();
+    await expect(content(page).getByText(someone, { exact: true })).toBeVisible();
+    await expect.poll(() => content(page).locator("img").first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    for (const { id, beats, why } of ASIDES[role]) {
+      await go(page, `chat/${id}`);
+      await expect(bar(page), id).toContainText(why);
+      for (const { next } of beats) if (next) await service(page).getByRole("button", { name: next, exact: true }).click();
+      await expect(chat.getByRole("button", { name: "Copy" }), id).toHaveCount(beats.length);
+      await expect(chat).not.toContainText("**");
+    }
   }
 });
 
@@ -197,7 +233,7 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   const sounds: string[] = [];
   page.on("request", (r) => r.url().endsWith(".mp3") && sounds.push(r.url()));
   await page.goto(origin);
-  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(1);
+  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(STARTS[OPENING] + 1);
   const watch = page.getByRole("button", { name: "Watch the demo" });
   await expect(watch).toBeVisible();
   await expect(page.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
@@ -210,12 +246,34 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   await expect.poll(() => sounds.length).toBeGreaterThan(0);
 });
 
+test("the sound button starts the sound when the browser refused it at first", async ({ page }) => {
+  // As a browser does for a link from elsewhere, until something is pressed
+  await page.addInitScript(() => {
+    const start = HTMLMediaElement.prototype.play;
+    let isPressed = false;
+    window.addEventListener("pointerdown", () => { isPressed = true; }, true);
+    HTMLMediaElement.prototype.play = function () {
+      return isPressed ? start.call(this) : Promise.reject(new DOMException("No press yet", "NotAllowedError"));
+    };
+  });
+  await page.goto(`${origin}/#watch-true`);
+  const sound = page.getByRole("button", { name: "Sound" });
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  const heard = () => page.locator("audio").evaluate((a: HTMLAudioElement) => !a.paused && !a.muted);
+  expect(await heard()).toBe(false);
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(heard).toBe(true);
+  await sound.click();
+  await expect.poll(heard).toBe(false);
+});
+
 test("nothing moves by itself for someone who asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
   await expect(page.getByRole("button", { name: "Watch the demo" })).toBeVisible();
   await page.waitForTimeout(1500);
-  expect(await slider(page).inputValue()).toBe("0");
+  expect(await slider(page).inputValue()).toBe(String(Math.round(STARTS[OPENING] * 2) / 2));
 });
 
 test("choosing a person goes to their part of the tour, or to their own account", async ({ page }) => {
@@ -261,6 +319,61 @@ test("pointing at the slider shows which chapter is there", async ({ page }) => 
   expect(picture.headers()["content-type"]).toBe("image/webp");
 });
 
+test("the map shows what is going on, and each place leads on", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  const main = content(page);
+  await expect(bar(page)).toContainText("Most local questions start with where");
+  await expect(main.getByText("You", { exact: true })).toBeVisible();
+  for (const { name, text } of TOWN.filter((p) => p.project !== "school-corner")) {
+    await main.getByRole("button", { name }).click();
+    await expect(main.getByRole("status")).toContainText(text);
+  }
+  await main.getByRole("button", { name: "Riverside Park" }).click();
+  await main.getByRole("link", { name: "Have your say" }).click();
+
+  // The numbers on the map are the answers under it
+  await page.locator("figure, fieldset").getByText("2", { exact: true }).first().click();
+  await expect(page.getByRole("radio", { name: "Along the river path" })).toBeChecked();
+  await expect(page.getByText("82 people")).toBeVisible();
+
+  // What an administrator stops or switches off leaves the map
+  await see(page, "admin");
+  await go(page, "admin/services");
+  await page.getByRole("switch", { name: /Riverside Surgery/ }).uncheck({ force: true });
+  await go(page, "map");
+  await expect(main.getByRole("button", { name: "Library" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Riverside Surgery" })).toHaveCount(0);
+});
+
+test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {
+  const check = async () => {
+    const map = (await service(page).locator("div", { has: page.getByRole("img", { name: "Map of Samplebury" }) }).filter({ hasNot: page.getByRole("status") }).first().boundingBox())!;
+    for (const { name } of TOWN.filter((p) => p.project !== "school-corner")) {
+      const pin = (await content(page).getByRole("button", { name }).boundingBox())!;
+      expect(pin.x, name).toBeGreaterThanOrEqual(map.x - 1);
+      expect(pin.x + pin.width, name).toBeLessThanOrEqual(map.x + map.width + 1);
+    }
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page);
+  await go(page, "map");
+  await page.getByRole("button", { name: "Mobile", exact: true }).click();
+  await check();
+  await page.setViewportSize({ width: 430, height: 932 });
+  await check();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await check();
+});
+
+test("every place on the map leads somewhere real", () => {
+  for (const { place, project, service, spot } of TOWN) {
+    expect(place).toBe(project ? `public/${project}` : `services/${service}`);
+    expect([...PUBLIC_PROJECTS.map((p) => p.id), "school-corner", ...CONNECTIONS.map((c) => c.id)]).toContain(project ?? service);
+    expect(spot[0] > 60 && spot[0] < 580 && spot[1] > 60 && spot[1] < 360, place).toBe(true);
+  }
+});
+
 /** Takes the tour over at the sign-in */
 async function join(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -290,15 +403,26 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
   await page.getByRole("textbox", { name: "Code" }).fill("111111");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(service(page).getByRole("alert")).toContainText("That code doesn't match.");
-  await page.getByRole("textbox", { name: "Code" }).fill("482913");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("textbox", { name: "Code" }).fill("");
+
+  // Another code can be asked for, and then not again at once
+  await page.getByRole("button", { name: "Resend code" }).click();
+  await expect(service(page).getByRole("status")).toContainText("We've sent the code again to +44 7700 900123.");
+  await expect(page.getByRole("textbox", { name: "Code" })).toBeFocused();
+  await expect(service(page).getByRole("button", { name: /Send it again in \d+ seconds/ })).toBeDisabled();
+
+  // The code is offered in the box, and then the way on has the focus
+  await page.getByRole("button", { name: "Fill in 482913" }).click();
+  await expect(page.getByRole("textbox", { name: "Code" })).toHaveValue("482913");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
 
 test("a new resident checks what is known about them, and connects what they choose", async ({ page }) => {
   await join(page);
   await page.getByRole("button", { name: "Text me a code" }).click();
-  await page.getByRole("button", { name: "Fill it in" }).click();
+  await page.getByRole("button", { name: "Fill in 482913" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
 
   // Council records stay shut until they say so
@@ -368,7 +492,7 @@ test("email is a second way in", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Email address" })).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(bar(page)).toContainText("No email was sent.");
-  await page.getByRole("button", { name: "Fill it in" }).click();
+  await page.getByRole("button", { name: "Fill in 482913" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
@@ -462,7 +586,7 @@ test("each screen is explained under the window, and the service itself never sa
   await signIn(page);
   await see(page, "admin");
   const explained = new Set<string>();
-  for (const place of ["home", "inbox", "services", "services/bbc-news", "services/planning", "new", "project/open-day", "project/open-day/files", "project/open-day/schedule", "project/open-day/setup", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]) {
+  for (const place of ["home", "map", "inbox", "services", "services/bbc-news", "services/planning", "new", "project/open-day", "project/open-day/files", "project/open-day/schedule", "project/open-day/setup", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]) {
     await go(page, place);
     await expect(bar(page)).toBeInViewport({ ratio: 1 });
     explained.add(await bar(page).innerText());
@@ -566,7 +690,7 @@ test("a public project counts an answer, and shows what people said", async ({ p
 test("an approved change reaches residents, and can be undone", async ({ page }) => {
   await signIn(page);
   await see(page, "admin");
-  await page.getByRole("link", { name: "Look" }).click();
+  await page.getByRole("link", { name: "Look", exact: true }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Samplebury Helps");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(service(page)).not.toContainText("Samplebury Helps");
@@ -610,6 +734,12 @@ test("a profile is saved, and nobody else sees it", async ({ page }) => {
   await page.getByRole("button", { name: "Forget: Prefers short answers" }).click();
   await expect(page.getByText("Prefers short answers")).toHaveCount(0);
 
+  // Forgetting someone lasts, whatever is saved after it
+  await page.getByRole("button", { name: "Forget: Mark" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(content(page).getByText("Mark", { exact: true })).toHaveCount(0);
+  await expect(content(page).getByText("Jean", { exact: true })).toBeVisible();
+
   // A resident can't open the admin area by its address, and an administrator doesn't see their chats
   await go(page, "admin");
   await expect(page.getByRole("heading", { name: "Admin" })).toHaveCount(0);
@@ -643,7 +773,7 @@ test("the privacy page says that a question stays in the browser", async ({ page
   );
   await expect(main).toContainText("is not proposing or offering the service");
   await expect(main.locator("address")).toContainText("155 Federal Street, Suite 700");
-  await expect(main.getByRole("link", { name: "hello@publicai.co" })).toHaveAttribute("href", "mailto:hello@publicai.co");
+  await expect(main.getByRole("link", { name: "hello@publicai.uk" })).toHaveAttribute("href", "mailto:hello@publicai.uk");
   await expect(main).not.toContainText(/claude|anthropic|runs the AI model|GOV\.UK/i);
   expect(await page.context().cookies()).toEqual([]);
 });
@@ -680,7 +810,7 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await page.getByRole("button", { name: "Back to the list" }).click();
   await page.getByRole("link", { name: "See all public projects" }).click();
   await expect(page.getByRole("heading", { name: "Public projects" })).toBeVisible();
-  await fits(page, ["home", "inbox", "services", "services/bbc-news", "services/planning", "new", "chat/news-library", "project/mill-lane", "project/mill-lane/files", "project/mill-lane/files/comment", "project/mill-lane/schedule", "project/mill-lane/setup"]);
+  await fits(page, ["home", "map", "inbox", "services", "services/bbc-news", "services/planning", "new", "chat/news-library", "project/mill-lane", "project/mill-lane/files", "project/mill-lane/files/comment", "project/mill-lane/schedule", "project/mill-lane/setup"]);
   await see(page, "admin");
   await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]);
   await see(page, "resident");
@@ -705,7 +835,7 @@ test("the site's own bar sits outside the demo, and leads to a page about the si
   await expect(page.getByRole("heading", { name: "About this site" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("not part of the government");
   await expect(page.getByRole("main")).toContainText("No public body named in it has endorsed it");
-  for (const [name, href] of [["Public AI Inference Utility", "https://publicai.co"], ["Public AI Switzerland", "https://publicai.ch"], ["Public AI US", "https://publicai.us"], ["Public AI Network", "https://publicai.network"]])
+  for (const [name, href] of [["Public AI Inference Utility", "https://publicai.co"], ["Public AI Switzerland", "https://publicai.ch"], ["Public AI USA", "https://publicai.us"], ["Public AI Network", "https://publicai.network"]])
     await expect(page.getByRole("main").getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   await expect(page.getByRole("main")).not.toContainText(/Metagov|United States/);
   await page.getByRole("link", { name: "the proposal" }).click();

@@ -1,3 +1,5 @@
+import type { Part, Spot, StoryMap } from "@/lib/town-data";
+
 // What the demo starts with. Everything here is made up, and the About page says so.
 // Keep to the rules at the top of samples.ts: Samplebury only, no real people or public bodies.
 // The phone numbers are from the ranges Ofcom keeps free for use in drama, so they ring nobody, and the
@@ -13,6 +15,10 @@ export interface Person {
   area: string;
   language: string;
   about: string;
+  /** A small picture, made by a computer as the person is */
+  photo?: string;
+  /** Who they have told the service about, and what it may do for them */
+  family: { name: string; who: string; note: string }[];
 }
 
 const HELEN: Person = {
@@ -21,12 +27,18 @@ const HELEN: Person = {
   email: "helen@samplebury.example",
   area: "Mill Lane, Samplebury",
   language: "English",
-  about: "I work until six. Keep answers short.",
+  about: "I work until six. Keep answers short. If it can wait until Elsie's in bed, let it wait.",
+  photo: "/people/helen.webp",
+  family: [
+    { name: "Elsie", who: "Your daughter, seven", note: "Asks better questions than you do. Your words." },
+    { name: "Jean", who: "Your mum", note: "She has said you can speak for her." },
+    { name: "Mark", who: "Your brother", note: "Gets a copy of anything about Jean." },
+  ],
 };
 
 /** The same person before joining and after, a neighbour, and whoever looks after the service */
 export const PEOPLE: Record<Role, Person> = {
-  newcomer: { ...HELEN, about: "" },
+  newcomer: { ...HELEN, about: "", photo: undefined, family: [] },
   resident: HELEN,
   neighbour: {
     name: "Halina Wójcik",
@@ -34,7 +46,12 @@ export const PEOPLE: Record<Role, Person> = {
     email: "halina@samplebury.example",
     area: "Station Road, Samplebury",
     language: "Polski",
-    about: "",
+    about: "Proszę pisać po polsku. Pracuję w nocy, więc rano śpię.",
+    photo: "/people/halina.webp",
+    family: [
+      { name: "Antek", who: "Your son, nine", note: "Letters about him come to you, in Polish. He doesn't have to read them." },
+      { name: "Tomasz", who: "Your cousin", note: "Can help with the café. Nothing else is shared." },
+    ],
   },
   admin: {
     name: "Priya Shah",
@@ -42,7 +59,9 @@ export const PEOPLE: Record<Role, Person> = {
     email: "priya@samplebury.example",
     area: "Town centre, Samplebury",
     language: "English",
-    about: "I look after the service for the town.",
+    about: "I look after the service for the town. Tell me what went wrong before you tell me what went well.",
+    photo: "/people/priya.webp",
+    family: [{ name: "Dad", who: "Lives on the High Street", note: "You have lunch there on Sundays. Keep it free." }],
   },
 };
 
@@ -52,11 +71,14 @@ export const LANGUAGES = ["English", "Cymraeg", "Polski", "ਪੰਜਾਬੀ", 
 
 export const MEMORIES = [
   "Rents a flat on Mill Lane",
+  "Works on the front desk at the vet's until six",
   "Looks after her mum, Jean",
   "Jean has said Helen can speak for her",
   "Walks her daughter to Riverside Primary",
   "Prefers short answers",
   "Follows the plan for flats on Mill Lane",
+  "Is learning to bake bread. It isn't going well",
+  "Used to sing, and might again",
 ];
 
 export interface Task {
@@ -72,8 +94,10 @@ export interface PublicProject {
   runBy: string;
   followers: number;
   tasks: Task[];
+  /** Where it is, if that helps to see what it's about */
+  map?: StoryMap;
   /** Left out when it isn't asking anything */
-  question?: { ask: string; why: string; closes: string; options: { label: string; support: number }[] };
+  question?: { ask: string; why: string; closes: string; part?: Part; options: { label: string; support: number; spot?: Spot }[] };
   /** Who settles it when people disagree */
   rule: string;
   changed: { when: string; what: string }[];
@@ -95,10 +119,11 @@ export const PUBLIC_PROJECTS: PublicProject[] = [
       ask: "Where should the three new benches go?",
       why: "The parks team can place them in one spot this year. I've found three that work.",
       closes: "14 June",
+      part: [290, 100, 260, 136],
       options: [
-        { label: "By the playground", support: 64 },
-        { label: "Along the river path", support: 81 },
-        { label: "Near the bus stop", support: 37 },
+        { label: "By the playground", support: 64, spot: [338, 196] },
+        { label: "Along the river path", support: 81, spot: [410, 153] },
+        { label: "Near the bus stop", support: 37, spot: [508, 206] },
       ],
     },
     rule: "The most supported place wins. The parks team can say no, and has to say why here.",

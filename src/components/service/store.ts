@@ -1,5 +1,6 @@
 "use client";
 
+import type { StoryMap } from "@/lib/town-data";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { urgentHelp } from "@/lib/urgent";
 import { samples, NOTHING_FOUND, type Sample, type SampleSource } from "@/lib/samples";
@@ -8,6 +9,7 @@ import {
   ROLES, type Change, type Person, type PublicProject, type Release, type Role, type Settings,
 } from "@/lib/service-data";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
+import { ASIDES } from "@/lib/people-data";
 import { STORIES, type Step, type Story } from "@/lib/story-data";
 import { ADMIN_INBOX, ADMIN_PROJECTS, RESIDENT_INBOX, RESIDENT_PROJECTS, type InboxItem, type Project } from "@/lib/project-data";
 
@@ -30,6 +32,7 @@ export interface Message {
   when?: string;
   attached?: string;
   steps?: Step[];
+  map?: StoryMap;
   next?: string;
   beat?: number;
   lang?: string;
@@ -111,13 +114,16 @@ function beatMessages(story: Story, n: number): Message[] {
   const id = `${story.id}-${n}`;
   return [
     { id: `${id}q`, from: "person", text: said, attached: beat.attached, lang: beat.lang, english: beat.english?.says ?? before?.english?.next, when: n === 0 ? beat.when : undefined },
-    { id, from: "service", text: beat.answer, sources: beat.sources, steps: beat.steps, next: beat.next, beat: n, lang: beat.lang, english: beat.english?.answer, when: n === 0 ? undefined : beat.when },
+    { id, from: "service", text: beat.answer, sources: beat.sources, map: beat.map, steps: beat.steps, next: beat.next, beat: n, lang: beat.lang, english: beat.english?.answer, when: n === 0 ? undefined : beat.when },
   ];
 }
 
+/** The stories the tour tells, and the chats it leaves for people to find */
+export const ALL_STORIES = [...STORIES, ...Object.values(ASIDES).flat()];
+
 /** A story as a chat, as far as one of its beats */
 const storyChat = (id: string, beat: number): Chat => {
-  const story = STORIES.find((s) => s.id === id)!;
+  const story = ALL_STORIES.find((s) => s.id === id)!;
   return { id, title: story.title, messages: story.beats.slice(0, beat + 1).flatMap((_, n) => beatMessages(story, n)) };
 };
 
@@ -129,6 +135,9 @@ const answered = (sample: Sample): Chat => ({
     { id: `${sample.id}-${i}a`, from: "service" as const, text: turn.answer, sources: turn.sources },
   ]),
 });
+
+/** What someone has asked besides, as it stood after the first answer */
+const asides = (role: keyof typeof ASIDES) => ASIDES[role].map(({ id }) => storyChat(id, 0));
 
 const NOBODY: Personal = {
   welcomed: false,
@@ -152,6 +161,7 @@ const RESIDENT: Personal = {
   memories: MEMORIES,
   chats: [
     ...["mum", "true", "corner"].map((id) => storyChat(id, 0)),
+    ...asides("resident"),
     answered(samples.find((s) => s.id === "news-library")!),
     answered(samples.find((s) => s.id === "justice-debt")!),
     { ...answered(samples.find((s) => s.id === "planning-object")!), project: "mill-lane" },
@@ -165,18 +175,32 @@ const RESIDENT: Personal = {
 const NEIGHBOUR: Personal = {
   ...NOBODY,
   welcomed: true,
-  memories: ["Reads Polish", "Has a son, Antek, who is nine"],
-  chats: [storyChat("letter", 0)],
-  following: ["library"],
+  connected: ["library", "buses", "planning", "post"],
+  memories: [
+    "Reads Polish, and is learning English",
+    "Cleans at the hospital, on nights",
+    "Baked for eleven years in Toruń",
+    "Wants to open a café on Station Road",
+    "Sleeps until noon. Messages can wait",
+    "Has a son, Antek, who is nine and good at chess",
+  ],
+  chats: [storyChat("letter", 0), ...asides("neighbour")],
+  following: ["night-bus", "library"],
 };
 
 const ADMIN: Personal = {
   ...NOBODY,
   welcomed: true,
   connected: ["post", "govuk"],
-  memories: ["Looks after the service for the town"],
+  memories: [
+    "Looks after the service for the town",
+    "Worked at the library for nine years",
+    "Runs the chess club on Wednesdays",
+    "Wants bad news first",
+    "Steps aside when a change is about the library",
+  ],
   notices: { projects: true, replies: true, news: true },
-  chats: [answered(samples.find((s) => s.id === "news-headlines")!)],
+  chats: [...asides("admin"), answered(samples.find((s) => s.id === "news-headlines")!)],
   projects: ADMIN_PROJECTS,
   inbox: ADMIN_INBOX,
   following: ["service", "night-bus"],
@@ -222,7 +246,7 @@ export function switchTo(role: Role, s: State): Partial<State> {
 
 /** Moves a story's chat on, as if its button were the person's reply */
 export function nextBeat(s: State, chatId: string): Partial<State> {
-  const story = STORIES.find(({ id }) => id === chatId);
+  const story = ALL_STORIES.find(({ id }) => id === chatId);
   const n = (s.chats.find((c) => c.id === chatId)?.messages.findLast((m) => m.beat !== undefined)?.beat ?? 0) + 1;
   if (!story?.beats[n]) return {};
   const added = beatMessages(story, n);
@@ -260,9 +284,11 @@ export function residentAt(beats: [id: string, beat: number][], settled = false)
 /** The resident before they have joined */
 export const joining = (): State => START;
 
-/** The neighbour the school wrote to */
 /** Halina, whose letter comes in a language they don't read, as far into it as `beat` */
-export const halinaAt = (beat: number): State => ({ ...startAs("neighbour"), chats: [storyChat("letter", beat)] });
+export function halinaAt(beat: number): State {
+  const s = startAs("neighbour");
+  return { ...s, chats: s.chats.map((c) => (c.id === "letter" ? storyChat("letter", beat) : c)) };
+}
 
 /** Publishes a change as a new release */
 export const release = (s: State, title: string, settings: Settings, changeId?: number): Partial<State> => ({

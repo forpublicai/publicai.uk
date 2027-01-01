@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SIGN_IN_CODE } from "@/lib/service-data";
 import { go, useService } from "./store";
 import { FIELD, Field, FOCUS, Logo, PRIMARY } from "./ui";
@@ -12,8 +12,23 @@ const LINK = `min-h-11 w-full rounded-full text-sm font-semibold text-stone-700 
 export function SignIn({ code, setCode }: { code: string; setCode: (code: string) => void }) {
   const { state, update, shown } = useService();
   const [isWrong, setWrong] = useState(false);
+  // Seconds until another code can be asked for, once one has been sent again
+  const [wait, setWait] = useState<number | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const signIn = useRef<HTMLButtonElement>(null);
   const { phone, email } = state.people[state.role];
   const isPhone = state.way === "phone";
+
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+  // Once the code is in, what to press next is ready to press
+  const isFull = code.length === SIGN_IN_CODE.length;
+  useEffect(() => {
+    if (isFull && !shown) signIn.current?.focus();
+  }, [isFull, shown]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,35 +53,57 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
               <h1 className="text-2xl font-semibold leading-tight">Enter your code</h1>
               <p className="text-stone-600">We sent a 6-digit code to {isPhone ? `+44 ${phone}` : email}.</p>
             </div>
-            <Field label="Code">
-              <input
-                // The tour must not take the focus from its own controls
-                autoFocus={!shown}
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={6}
-                value={code}
-                onChange={(e) => {
-                  setWrong(false);
-                  setCode(e.target.value.replace(/\D/g, ""));
-                }}
-                aria-invalid={isWrong}
-                aria-describedby={isWrong ? "code-error" : undefined}
-                className={`${FIELD} text-2xl tracking-[0.4em]`}
-              />
-            </Field>
+            <div className="relative">
+              <Field label="Code">
+                <input
+                  ref={box}
+                  // The tour must not take the focus from its own controls
+                  autoFocus={!shown}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => {
+                    setWrong(false);
+                    setCode(e.target.value.replace(/\D/g, ""));
+                  }}
+                  aria-invalid={isWrong}
+                  aria-describedby={isWrong ? "code-error" : undefined}
+                  className={`${FIELD} min-h-14! text-2xl! tracking-[0.4em]`}
+                />
+              </Field>
+              {/* As a phone offers the code from a message that has just come */}
+              {!code && (
+                <button type="button" onClick={() => setCode(SIGN_IN_CODE)} className={`absolute bottom-1.5 right-1.5 min-h-11 rounded-lg bg-[var(--accent)] px-4 font-semibold text-white hover:brightness-90 ${FOCUS}`}>Fill in {SIGN_IN_CODE}</button>
+              )}
+            </div>
             {isWrong && (
               <p id="code-error" role="alert" className="text-sm font-semibold text-red-700">
                 That code doesn&apos;t match. Check the message and try again.
               </p>
             )}
             <div className="space-y-2">
-              <button type="submit" disabled={code.length < 6} className={`${PRIMARY} w-full`}>Sign in</button>
+              <button ref={signIn} type="submit" disabled={!isFull} className={`${PRIMARY} w-full`}>Sign in</button>
+              <button
+                type="button"
+                disabled={Boolean(wait)}
+                onClick={() => {
+                  setCode("");
+                  setWrong(false);
+                  setWait(30);
+                  box.current?.focus();
+                }}
+                className={`${LINK} disabled:no-underline disabled:opacity-70`}
+              >
+                {wait ? `Send it again in ${wait} seconds` : "Resend code"}
+              </button>
+              <p role="status" className="text-center text-sm text-stone-600 empty:hidden">{wait !== null && `We've sent the code again${isPhone ? ` to +44 ${phone}` : ""}.`}</p>
               <button
                 type="button"
                 onClick={() => {
                   setCode("");
                   setWrong(false);
+                  setWait(null);
                   update(() => ({ codeSent: false }));
                 }}
                 className={LINK}

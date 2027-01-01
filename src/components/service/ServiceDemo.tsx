@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { SIGN_IN_CODE, type Role } from "@/lib/service-data";
+import { PEOPLE, SIGN_IN_CODE, type Role } from "@/lib/service-data";
 import { CONNECTIONS } from "@/lib/connection-data";
 import { packedInAddress } from "@/lib/share-link";
 import { Admin } from "./Admin";
@@ -16,16 +16,17 @@ import { Welcome } from "./Welcome";
 import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
-import { CHAPTERS, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
-import { FOCUS, Initials, Logo } from "./ui";
+import { CHAPTERS, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
+import { MapPage } from "./TownMap";
+import { Face, FOCUS, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
 
 /** Who the service can be seen as, where the tour gets to them, and where looking around as them begins */
 const VIEWS: { role: Role; label: string; chapter: Chapter; place: string; intro: string }[] = [
-  { role: "resident", label: "Helen, a resident", chapter: "joining", place: "home", intro: "Helen works until six. Her daughter is at the primary school, and her mum lives on her own. Click anything, and this space says why it works the way it does." },
-  { role: "neighbour", label: "Halina, a mum", chapter: "letter", place: "chat/letter", intro: "Halina reads Polish. Her nine-year-old usually translates for her, and this letter is about him. Press the red button to carry on for her." },
-  { role: "admin", label: "Priya, who runs it", chapter: "admin", place: "admin", intro: "Priya looks after the service for the town. She sees how it's doing and approves what changes, and she can't read anyone's chats." },
+  { role: "resident", label: "Helen, a resident", chapter: "joining", place: "home", intro: "Helen works at the vet's until six. Her daughter is seven, and her mum lives on her own. Click anything, and this space says why it works the way it does." },
+  { role: "neighbour", label: "Halina, a mum", chapter: "letter", place: "chat/letter", intro: "Halina cleans at the hospital at night and wants to open a café. Her nine-year-old usually translates for her, and this letter is about him. Press the red button to carry on." },
+  { role: "admin", label: "Priya, who runs it", chapter: "admin", place: "admin", intro: "Priya used to work at the library. Now she looks after this for the town: she approves what changes, and can't read anyone's chats." },
 ];
 
 const never = () => () => {};
@@ -38,7 +39,7 @@ interface Used {
 }
 
 /** The space under the window: what is being said, or why the thing just used works the way it does. It is no part of the service. */
-function Explainer({ state, playing, isPoster, used, onFillCode }: { state: State; playing?: Scene; isPoster: boolean; used: Used; onFillCode: () => void }) {
+function Explainer({ state, playing, isPoster, used }: { state: State; playing?: Scene; isPoster: boolean; used: Used }) {
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
@@ -61,11 +62,11 @@ function Explainer({ state, playing, isPoster, used, onFillCode }: { state: Stat
         ) : fallback === "none" ? (
           <>This demo has no answer written for that question, and it didn&apos;t search for one.</>
         ) : isCode ? (
-          <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. <button type="button" onClick={onFillCode} className={`-my-3 min-h-11 rounded-full px-2 font-semibold underline underline-offset-4 ${NOTE_FOCUS}`}>Fill it in</button></>
+          <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. Press it in the box to fill it in.</>
         ) : hasSharedLink ? (
           <>Your link holds a shared conversation, which can&apos;t be opened in this demo.</>
         ) : person ? (
-          person.intro
+          <span className="flex items-start gap-3"><Face name={person.label} photo={PEOPLE[person.role].photo} size="small" /><span>{person.intro}</span></span>
         ) : (
           reasonFor(state, place, pressed)
         )}
@@ -74,10 +75,10 @@ function Explainer({ state, playing, isPoster, used, onFillCode }: { state: Stat
   );
 }
 
-/** Over the window while the tour plays behind it without sound, until someone chooses. To one side where there is room, so that the film can be seen */
+/** Over the window while the tour plays behind it without sound, until someone chooses. */
 function Poster({ onWatch, onLook, onTake }: { onWatch: () => void; onLook: () => void; onTake: () => void }) {
   return (
-    <div onClick={onTake} className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden @3xl:justify-end @3xl:pr-10">
+    <div onClick={onTake} className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden">
       <div onClick={(e) => e.stopPropagation()} className="flex size-[min(21.5rem,96vw)] shrink-0 flex-col items-center justify-center gap-3 rounded-full bg-white/80 px-8 text-center shadow-[0_0_4rem_rgb(28_25_23/0.28)] backdrop-blur-md @3xl:size-[25rem] @3xl:gap-4">
         <h2 className="font-serif text-2xl font-semibold leading-tight text-balance text-stone-900 md:text-3xl">Helen&apos;s mum comes home from hospital tomorrow</h2>
         <p className="text-[0.9375rem] leading-snug text-balance text-stone-800 md:text-base">Four minutes, with sound. Stop it and click around whenever you like.</p>
@@ -100,6 +101,7 @@ function Icon({ d }: { d: string }) {
 const BELL = "M6 10a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 20h4";
 const PENCIL = "M12 20h8M4 20l1-4L16 5l3 3L8 19z";
 const PLUS = "M12 5v14M5 12h14";
+const PIN = "M12 21c4-4.5 7-8 7-11.5a7 7 0 1 0-14 0C5 13 8 16.5 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
 const GLASS = "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4";
 const BACK = "M15 5l-7 7 7 7";
 
@@ -142,7 +144,10 @@ function Menu({ place, onSearch }: { place: string[]; onSearch: () => void }) {
         <a href="#/inbox" aria-label={waiting > 0 ? `Inbox, ${waiting} unread` : "Inbox"} className={ICON}><Icon d={BELL} />{waiting > 0 && <span aria-hidden className={`${DOT} absolute right-2 top-2`} />}</a>
         <a href="#/home" aria-label="New chat" className={ICON}><Icon d={PENCIL} /></a>
       </div>
-      <div className="px-3"><button type="button" onClick={onSearch} className={`flex min-h-11 w-full items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-left text-stone-600 ${FOCUS}`}><Icon d={GLASS} />Search</button></div>
+      <div className="flex gap-2 px-3">
+        <button type="button" onClick={onSearch} className={`flex min-h-11 flex-1 items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-left text-stone-600 ${FOCUS}`}><Icon d={GLASS} />Search</button>
+        <a href="#/map" aria-current={view === "map" ? "page" : undefined} className={`flex min-h-11 flex-1 items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-stone-600 aria-[current]:bg-stone-800 aria-[current]:text-white ${FOCUS}`}><Icon d={PIN} />Map</a>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <Group title="Your projects" note={<a href="#/new" aria-label="New project" className={ICON}><Icon d={PLUS} /></a>}>
           {pinnedFirst(state.projects).map((p) => {
@@ -161,7 +166,7 @@ function Menu({ place, onSearch }: { place: string[]; onSearch: () => void }) {
         </Group>
       </div>
       <div className="flex items-center gap-1 border-t border-stone-200 p-2">
-        <a href="#/profile" aria-label={`${person.name}, your profile`} aria-current={view === "profile" ? "page" : undefined} className={`${ITEM} mr-auto min-w-0`}><Initials name={person.name} small /><span className="truncate font-semibold">{person.name}</span></a>
+        <a href="#/profile" aria-label={`${person.name}, your profile`} aria-current={view === "profile" ? "page" : undefined} className={`${ITEM} mr-auto min-w-0`}><Face name={person.name} photo={person.photo} size="small" /><span className="truncate font-semibold">{person.name}</span></a>
         {state.role === "admin" && <a href="#/admin" aria-current={view === "admin" ? "page" : undefined} className={NOTE}>Admin{reviews > 0 && <span className="sr-only">, {reviews} waiting</span>}</a>}
         <a href="#/services" aria-current={view === "services" ? "page" : undefined} className={NOTE}>Services</a>
       </div>
@@ -188,6 +193,7 @@ function View({ place: [view, id, tab, item] }: { place: string[] }) {
     return connection ? <ServicePage key={`${connection.id}-${tab}`} connection={connection} actionId={tab} /> : <Services />;
   }
   if (view === "new") return <NewProject />;
+  if (view === "map") return <MapPage />;
   if (view === "inbox") return <Inbox />;
   if (view === "profile") return <Profile key={state.role} />;
   if (view === "admin" && state.role === "admin") return <Admin tab={id ?? ""} />;
@@ -236,15 +242,15 @@ const FRAMES = {
 const WATCH = /^#watch(?:-(\w+))?$/;
 
 export function ServiceDemo() {
-  const [state, setState] = useState(() => SCENES[0].state());
+  const [state, setState] = useState(() => SCENES[OPENING].state());
   const [code, setCode] = useState("");
   const [frame, setFrame] = useState<keyof typeof FRAMES>("desktop");
   const [isPoster, setPoster] = useState(true);
   // The scene in the window, until someone takes over
-  const [scene, setScene] = useState<number | null>(0);
+  const [scene, setScene] = useState<number | null>(OPENING);
   const [count, setCount] = useState(0);
   // Changes when what is in the window is someone else's, or another visit
-  const [visit, setVisit] = useState("scene 0");
+  const [visit, setVisit] = useState<string>(SCENES[OPENING].chapter);
   // What was used last, and where that left the window. Somewhere else, it no longer needs explaining
   const [used, setUsed] = useState<Used>({ name: "", at: "" });
   const tour = useRef<TourHandle>(null);
@@ -342,7 +348,7 @@ export function ServiceDemo() {
           <Pointer />
           {isPoster && <Poster onWatch={() => tour.current?.watch()} onLook={lookAround} onTake={takeOver} />}
         </div>
-        <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} onFillCode={() => setCode(SIGN_IN_CODE)} />
+        <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-3 md:px-0">
           <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
           <select aria-label="See it as" value={state.role === "newcomer" ? "resident" : state.role} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${NOTE_FOCUS}`}>
