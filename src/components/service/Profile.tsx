@@ -80,7 +80,7 @@ export function Profile() {
         )}
       </Section>
 
-      <Section title="Who sees your details" hint="Besides the people you trust, only the services you connect, and only what each one lists.">
+      <Section title="Who sees your details" hint="Only the services you connect, and only what each one lists.">
         {connected.length === 0 ? <p className="text-stone-600">Nobody yet.</p> : (
           <ul className={LIST}>
             {connected.map((c) => (
