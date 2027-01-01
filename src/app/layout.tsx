@@ -30,9 +30,9 @@ const DEMO = {
   description:
     "A demo of what a UK public AI service could look like: your council, your community and the BBC in one place, all made up. Not a government service.",
   openGraph: {
-    title: "Public AI: a demo",
+    title: "What if the UK had its own public AI?",
     description:
-      "What AI could look like as UK public infrastructure, shown with made-up people, places and answers. Not a government service.",
+      "A four-minute demo. Helen's mum comes home from hospital tomorrow, and the council, the surgery and a neighbour all need to know. Everyone in it is made up. Not a government service.",
   },
 };
 

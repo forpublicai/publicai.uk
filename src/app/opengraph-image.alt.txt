@@ -1,1 +1,1 @@
-Public AI: a prototype for news, justice and planning. Not an official service.
+What if the UK had its own public AI? A demo, not a government service. Beside it, a phone shows a chat about helping someone home from hospital.

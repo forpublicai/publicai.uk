@@ -119,11 +119,19 @@ test("the resident's stories are chats, and each runs to its end", async ({ page
 
 const slider = (page: Page) => page.getByRole("slider", { name: "Where the tour has got to" });
 
+/** The first move of the slider. One made before the page is ready to hear it leaves the opening where it is */
+const start = (page: Page, seconds: number) =>
+  expect(async () => {
+    await slider(page).fill(String(seconds));
+    await expect(page.getByRole("button", { name: "Watch the demo" })).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+
 test("each scene of the tour shows what it says, and has what it presses", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await start(page, 1);
   // Backwards as well, as nothing may depend on the scene before
   for (const i of [...SCENES.keys(), ...[...SCENES.keys()].reverse()]) {
     const { says, click, shows, seconds } = SCENES[i];
@@ -170,7 +178,7 @@ test("the tour plays, pauses, and hands over where it stands", async ({ page }) 
 
 test("the tour leaves its words in the box, and ends by handing over", async ({ page }) => {
   await page.goto(origin);
-  await slider(page).fill(String(Math.floor(STARTS[4] + 5)));
+  await start(page, Math.floor(STARTS[4] + 5));
   const box = page.getByRole("textbox", { name: "Ask a question" });
   await expect(box).toHaveValue(/^The hospital's sending Mum home/);
   await box.press("End");
@@ -378,7 +386,7 @@ test("every place on the map leads somewhere real", () => {
 async function join(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
-  await slider(page).fill("1");
+  await start(page, 1);
   await service(page).getByRole("heading", { name: "Sign in with your phone" }).click();
 }
 
@@ -758,6 +766,8 @@ test("a shared conversation isn't shown, and the bar says why", async ({ page })
   })!;
   await page.goto(link);
   await expect(bar(page)).toContainText("a shared conversation, which can't be opened in this demo");
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect(page.getByRole("status").filter({ hasText: "a shared conversation" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("A forged answer")).toHaveCount(0);
 });
 
@@ -800,8 +810,54 @@ async function fits(page: Page, places: string[]) {
 test("the opening choice can be reached on a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 553 });
   await page.goto(origin);
-  await expect(page.getByRole("heading", { name: /^Helen's mum/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("A demo", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { name: "What if the UK had its own public AI?" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Look around yourself" })).toBeInViewport({ ratio: 1 });
+});
+
+test("on a phone the demo has the whole screen, says why when asked, and gives the page back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto(origin);
+  await page.locator("main a[href='#watch-true']").click();
+  const screen = page.getByRole("region", { name: "Demo" });
+  const size = async () => { const b = (await screen.boundingBox())!; return [b.x, b.y, b.width, b.height]; };
+  expect(await size()).toEqual([0, 0, 390, 664]);
+  await expect(bar(page)).toContainText("On Sunday evening");
+  // What is behind it can't be reached
+  const isCovered = () => page.locator("body > header, body > main").evaluateAll((all) => all.map((e) => e.closest("[inert]") !== null));
+  expect(await isCovered()).toEqual([true, true]);
+  const at = await page.evaluate(() => window.scrollY);
+  expect(at).toBeGreaterThan(300);
+  // On its side the phone is wide enough for the demo to sit in the page, where it is still in view
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(service(page)).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 664 });
+  expect(await size()).toEqual([0, 0, 390, 664]);
+  await page.getByRole("button", { name: "Close the demo" }).click();
+  await expect(page.locator("main a[href='#watch-true']")).toBeFocused();
+  expect(await isCovered()).toEqual([false, false]);
+  await expect(page.getByRole("button", { name: "Watch the demo" })).toBeAttached();
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+
+  await page.getByRole("button", { name: "Look around yourself" }).click();
+  await expect(bar(page)).toContainText("Meet Helen");
+  await go(page, "map");
+  await expect(bar(page)).toBeHidden();
+  expect((await service(page).boundingBox())!.height).toBeGreaterThan(600);
+  await page.getByRole("button", { name: "Why?" }).click();
+  await expect(bar(page)).toContainText("Most local questions start with where");
+  await page.getByRole("button", { name: "Why?" }).click();
+  await expect(bar(page)).toBeHidden();
+  // Under the map are the other places, and each leads on
+  await content(page).getByRole("link", { name: /^Library/ }).click();
+  await expect(content(page).getByRole("heading", { level: 1 })).toContainText("Library");
+
+  // What has to be said doesn't wait to be asked for
+  await go(page, "home");
+  await send(page, "I want to kill myself");
+  await expect(bar(page)).toContainText("The phone numbers are real");
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Why?" })).toBeHidden();
 });
 
 test("every screen fits a narrow phone, and the menu opens", async ({ page }) => {
@@ -815,6 +871,7 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await fits(page, ["home", "public", "public/library", "profile", "admin", "admin/changes", "admin/look", "admin/answers", "admin/services", "admin/projects", "admin/people"]);
   await see(page, "resident");
   await fits(page, ["chat/mum", "chat/true", "chat/corner"]);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await slider(page).fill(String(Math.floor(STARTS[18] + 5)));
   await expect(page.getByRole("log")).toContainText("wycieczkę");
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -93,6 +93,15 @@ function Arriving({ text, onDone }: { text: string; onDone: () => void }) {
   return <AnswerText text={all.slice(0, Math.ceil((all.length * step) / STEPS)).join("")} isArriving />;
 }
 
+const COPY = "M9 9h10v11H9zM6 15H5V4h10v2";
+const TICK = "M5 12.5l4.5 4.5L19 7.5";
+const THUMB = "M4 11h3.5v9H4zM7.5 11L11 3.5c1.6 0 2.5 1 2.5 2.5v3.5h5a1.8 1.8 0 0 1 1.8 2.1l-1.1 6.8a1.9 1.9 0 0 1-1.9 1.6H7.5";
+
+/** A button's picture. It fills in once the button is pressed */
+const Sign = ({ d, isDown }: { d: string; isDown?: boolean }) => (
+  <svg aria-hidden viewBox="0 0 24 24" className={`size-5 group-aria-pressed:fill-current/25 ${isDown ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+
 function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLast: boolean }) {
   const service = useService();
   const { state, update } = service;
@@ -113,7 +122,7 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
     update((s) => ({ connected: [...s.connected, connection!.id] }));
     ask(service, question, { chat: chat.id });
   };
-  const small = `min-h-11 rounded-full px-3 text-sm text-stone-600 hover:bg-stone-100 aria-pressed:bg-stone-200 aria-pressed:text-stone-900 ${FOCUS}`;
+  const small = `group flex size-11 items-center justify-center rounded-full text-stone-600 hover:bg-stone-100 hover:text-stone-900 aria-pressed:text-stone-900 ${FOCUS}`;
 
   return (
     <div className="space-y-3">
@@ -147,13 +156,15 @@ function Answer({ message, chat, isLast }: { message: Message; chat: Chat; isLas
           <div className="-ml-3 flex flex-wrap">
             <button
               type="button"
+              aria-label={isCopied ? "Copied" : "Copy"}
+              title={isCopied ? "Copied" : "Copy"}
               className={small}
               onClick={() => navigator.clipboard?.writeText(message.text.replace(/\*\*/g, "")).then(() => setCopied(true), () => {})}
             >
-              {isCopied ? "Copied" : "Copy"}
+              <Sign d={isCopied ? TICK : COPY} />
             </button>
-            <button type="button" aria-pressed={message.rating === "up"} className={small} onClick={() => rate("up")}>Helpful</button>
-            <button type="button" aria-pressed={message.rating === "down"} className={small} onClick={() => rate("down")}>Not helpful</button>
+            <button type="button" aria-label="Helpful" title="Helpful" aria-pressed={message.rating === "up"} className={small} onClick={() => rate("up")}><Sign d={THUMB} /></button>
+            <button type="button" aria-label="Not helpful" title="Not helpful" aria-pressed={message.rating === "down"} className={small} onClick={() => rate("down")}><Sign d={THUMB} isDown /></button>
           </div>
           {isLast && connection && !state.off.includes(connection.id) && !state.connected.includes(connection.id) && (
             <button type="button" onClick={connectAndGoOn} className={PRIMARY}>Connect {connection.name}</button>
@@ -241,7 +252,7 @@ export function ChatView({ chat }: { chat: Chat }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 py-1">
+      <div className="flex shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 py-1 @max-3xl:pl-12">
         <h1 className="min-w-0 flex-1 truncate font-semibold">
           {(about || project) && <><a href={about ? `#/public/${about.id}` : `#/project/${project!.id}`} className={`rounded-sm font-normal text-stone-600 underline underline-offset-4 ${FOCUS}`}>{(about ?? project)!.name}</a><span aria-hidden className="text-stone-500"> / </span></>}
           {chat.title}

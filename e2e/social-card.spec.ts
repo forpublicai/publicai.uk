@@ -16,7 +16,7 @@ test("a shared link has a title and a large picture that loads", async ({ page, 
   expect(await tag("og:image:height")).toBe("630");
 
   for (const network of ["og", "twitter"]) {
-    expect(await tag(`${network}:image:alt`)).toContain("prototype");
+    expect(await tag(`${network}:image:alt`)).toContain("public AI");
 
     // Outside Vercel the address is the live site's. Load the same path from the build under test.
     const address = new URL(await tag(`${network}:image`));

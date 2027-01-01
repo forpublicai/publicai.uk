@@ -289,12 +289,12 @@ export default function PrivacyPage() {
       <header className="border-b border-stone-200 bg-white/90 backdrop-blur-sm sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center gap-3">
           <Link href="/" className={`flex items-center gap-3 rounded-sm ${FOCUS}`}>
-            <div className="relative h-8 w-32 overflow-hidden rounded-sm">
+            <div className="relative h-8 w-42 overflow-hidden rounded-sm">
               <Image
-                src="/public-AI-logo.png"
-                alt="Public AI"
+                src="/public-ai-uk-logo.svg"
+                alt="Public AI UK"
                 fill
-                sizes="128px"
+                sizes="168px"
                 className="object-contain"
                 priority
               />

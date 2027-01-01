@@ -102,12 +102,12 @@ function HomeContent({ packed, model }: { packed: string | null; model: Answerin
             href="#top"
             className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
           >
-            <div className="relative h-8 w-32 overflow-hidden rounded-sm">
+            <div className="relative h-8 w-42 overflow-hidden rounded-sm">
               <Image
-                src="/public-AI-logo.png"
-                alt="Public AI"
+                src="/public-ai-uk-logo.svg"
+                alt="Public AI UK"
                 fill
-                sizes="128px"
+                sizes="168px"
                 className="object-contain"
                 priority
               />

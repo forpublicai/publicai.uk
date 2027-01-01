@@ -66,8 +66,8 @@ export default function DemoConsentGate() {
           <div className="flex items-center gap-3 border-b border-stone-200 px-5 py-4 md:px-6">
             <div className="relative h-8 w-28 shrink-0 overflow-hidden rounded-sm">
               <Image
-                src="/public-AI-logo.png"
-                alt="Public AI"
+                src="/public-ai-uk-logo.svg"
+                alt="Public AI UK"
                 fill
                 sizes="112px"
                 className="object-contain"
