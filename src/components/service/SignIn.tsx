@@ -124,7 +124,7 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
               <Field label="UK mobile number">
                 <span className="flex gap-2">
                   <span aria-hidden className="flex min-h-11 shrink-0 items-center rounded-xl border border-stone-300 bg-stone-100 px-3 text-lg">+44</span>
-                  <input readOnly type="tel" autoComplete="off" value={phone} className={`${FIELD} text-lg`} />
+                  <input readOnly type="tel" autoComplete="off" value={shown?.phone ?? phone} className={`${FIELD} text-lg ${shown?.phone === undefined ? "" : "border-stone-900! ring-1 ring-stone-900"}`} />
                 </span>
               </Field>
             ) : (

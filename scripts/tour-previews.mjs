@@ -8,7 +8,7 @@ import sharp from "sharp";
 const [WIDTH, HEIGHT, COLUMNS] = [416, 232, 5]; // Twice the size in Tour.tsx
 const site = process.argv[2] ?? "http://localhost:3000";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-const page = await browser.newPage({ viewport: { width: 1280, height: 796 }, reducedMotion: "reduce" });
+const page = await browser.newPage({ viewport: { width: 1280, height: 980 }, reducedMotion: "reduce" });
 await page.goto(site);
 await page.getByRole("button", { name: "Look around yourself" }).click();
 const ends = JSON.parse(await page.locator("[data-scenes]").getAttribute("data-scenes"));

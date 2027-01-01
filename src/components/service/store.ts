@@ -1,6 +1,6 @@
 "use client";
 
-import type { StoryMap } from "@/lib/town-data";
+import { ASKS, type Ask, type StoryMap } from "@/lib/town-data";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { urgentHelp } from "@/lib/urgent";
 import { samples, NOTHING_FOUND, type Sample, type SampleSource } from "@/lib/samples";
@@ -75,6 +75,9 @@ export interface Personal {
   following: string[];
   /** The option they chose, by public project */
   votes: Partial<Record<string, number>>;
+  /** What they asked for on the map, and what they backed of other people's */
+  asked: string[];
+  backed: string[];
 }
 
 export interface State extends Personal {
@@ -100,6 +103,8 @@ export interface State extends Personal {
   /** What people said to a public project */
   told: Partial<Record<string, string[]>>;
   paused: string[];
+  /** What people have asked for on the map */
+  asks: Ask[];
   settings: Settings;
   changes: Change[];
   releases: Release[];
@@ -152,6 +157,8 @@ const NOBODY: Personal = {
   queue: [],
   following: [],
   votes: {},
+  asked: [],
+  backed: [],
 };
 
 const RESIDENT: Personal = {
@@ -222,14 +229,15 @@ export const START: State = {
   arriving: null,
   told: {},
   paused: [],
+  asks: ASKS,
   settings: SETTINGS,
   changes: [FIRST_CHANGE],
   releases: RELEASES,
   team: TEAM,
 };
 
-const own = ({ welcomed, connected, requests, memories, notices, largeText, chats, projects, inbox, queue, following, votes }: State): Personal =>
-  ({ welcomed, connected, requests, memories, notices, largeText, chats, projects, inbox, queue, following, votes });
+const own = ({ welcomed, connected, requests, memories, notices, largeText, chats, projects, inbox, queue, following, votes, asked, backed }: State): Personal =>
+  ({ welcomed, connected, requests, memories, notices, largeText, chats, projects, inbox, queue, following, votes, asked, backed });
 
 /** Everyone's things, for counting */
 export const everyone = (s: State) => ROLES.map((role) => (role === s.role ? own(s) : s.others[role]));
@@ -301,6 +309,8 @@ export const release = (s: State, title: string, settings: Settings, changeId?: 
 export interface Shown {
   /** In the box for a question */
   typed?: string;
+  /** In the box for a phone number */
+  phone?: string;
   /** Where the first visit has got to */
   welcome?: { step: number; household: string[]; chosen: string[] };
 }

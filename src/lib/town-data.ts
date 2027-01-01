@@ -42,7 +42,7 @@ export const NAMES: [name: string, ...Spot][] = [
 /** What makes it this town and no other. The last of each says if it waits for a map with room for it */
 export const SIGHTS: [name: string, ...Spot, isWideOnly?: boolean][] = [
   ["River Dawdle", 268, 112], ["Gravy Lane", 306, 332], ["Wonky Bridge", 86, 92, true], ["Duck Parliament", 456, 203, true],
-  ["The Nervous Badger", 377, 382, true], ["Giant marrow allotments", 74, 362, true], ["Café, any day now", 436, 300, true],
+  ["The Nervous Badger", 377, 382, true], ["Giant marrows", 74, 362, true], ["Café, any day now", 436, 300, true],
 ];
 /** The bridge's two sides. They don't quite agree */
 export const BRIDGE = "M133 82L135 114M153 79L149 111";
@@ -114,3 +114,27 @@ export const TOWN: Place[] = [
   { name: "Community centre", short: "Lunch club", icon: "people", spot: [128, 322], text: "Lunch club is here on Wednesday. Seconds are expected.", place: "services/whats-on", link: "What's on", service: "whats-on" },
   { name: "Riverside Surgery", short: "Surgery", icon: "cross", spot: [558, 158], text: "Ask for appointments and repeat prescriptions.", place: "services/surgery", link: "Riverside Surgery", service: "surgery" },
 ];
+
+/** What someone has asked for at a spot on the map. Everyone sees it, and nobody sees who it was */
+export interface Ask {
+  id: string;
+  spot: Spot;
+  text: string;
+  backers: number;
+}
+
+export const ASKS: Ask[] = [
+  { id: "ducks", spot: [480, 176], text: "A duck crossing sign, before someone brakes too hard for Gerald.", backers: 41 },
+  { id: "bridge", spot: [158, 90], text: "Please don't straighten the bridge. We like it.", backers: 63 },
+  { id: "light", spot: [282, 334], text: "The streetlight by number 9 has been off since Easter.", backers: 17 },
+  { id: "puddle", spot: [66, 288], text: "The puddle by the kerb is now old enough to vote.", backers: 52 },
+];
+
+const NEAR: [name: string, ...Spot][] = [
+  ["Mill Lane", 50, 268], ["Mill Lane", 200, 254], ["Mill Lane", 290, 258], ["Mill Lane", 404, 260], ["Mill Lane", 620, 246], ["the High Street", 148, 30], ["the High Street", 126, 290], ["the High Street", 122, 390],
+  ["Station Road", 480, 305], ["the station", 548, 392], ["Gravy Lane", 200, 337], ["Gravy Lane", 306, 340], ["Gravy Lane", 420, 336], ["the school", 206, 286], ["the library", 140, 196],
+  ["the park", 340, 180], ["the park", 410, 190], ["the duck pond", 456, 184], ["the Wonky Bridge", 142, 98], ["the River Dawdle", 30, 118], ["the River Dawdle", 268, 112], ["the River Dawdle", 400, 128], ["the River Dawdle", 580, 88],
+  ["the Nervous Badger", 377, 366], ["the giant marrows", 46, 350], ["the surgery", 558, 158], ["the community centre", 108, 322],
+];
+/** The nearest thing with a name */
+export const near = ([x, y]: Spot) => NEAR.toSorted((a, b) => Math.hypot(a[1] - x, a[2] - y) - Math.hypot(b[1] - x, b[2] - y))[0][0];

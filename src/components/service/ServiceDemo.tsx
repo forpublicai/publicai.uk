@@ -11,13 +11,14 @@ import { Profile } from "./Profile";
 import { NewProject, ProjectPage } from "./Projects";
 import { PublicProjectList, PublicProjectPage } from "./PublicProjects";
 import { ServicePage, Services } from "./Services";
+import { Meet } from "./Meet";
 import { SignIn } from "./SignIn";
 import { Welcome } from "./Welcome";
 import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
 import { CHAPTERS, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
-import { MapPage } from "./TownMap";
+import { MapPage } from "./MapPage";
 import { Face, FOCUS, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
@@ -45,14 +46,13 @@ function Explainer({ state, playing: scene, isAsked: isWhy, used }: { state: Sta
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
-  const hasSharedLink = useSharedLink();
   const isCode = !scene && state.codeSent && !state.signedIn;
   // It belongs to the chat it was said in, which is the newest, and gives way to what is pressed there
   const isAsked = place[0] === "chat" && place[1] === state.chats[0]?.id;
   const fallback = isAsked && (state.fallback === "urgent" || !isExplained(pressed)) ? state.fallback : null;
-  const title = scene ? CHAPTERS[scene.chapter] : fallback || isCode || hasSharedLink ? "About this demo" : person ? `Meet ${person.label.split(",")[0]}` : "Why it works like this";
+  const title = scene ? CHAPTERS[scene.chapter] : fallback || isCode ? "About this demo" : person ? `Meet ${person.label.split(",")[0]}` : "Why it works like this";
   // On a phone the service needs the room, so why something works as it does is said when it is asked for
-  const isNeeded = Boolean(fallback || isCode || hasSharedLink || person);
+  const isNeeded = Boolean(fallback || isCode || person);
   const room = scene ? "max-md:min-h-24" : isNeeded || isWhy ? "" : "max-md:hidden";
   return (
     <aside aria-label="About this demo" data-needed={(!scene && isNeeded) || undefined} className={`px-4 pt-2 md:min-h-22 md:px-0 md:pt-3 ${room}`}>
@@ -66,8 +66,6 @@ function Explainer({ state, playing: scene, isAsked: isWhy, used }: { state: Sta
           <>This demo has no answer written for that question, and it didn&apos;t search for one.</>
         ) : isCode ? (
           <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. Press it in the box to fill it in.</>
-        ) : hasSharedLink ? (
-          NO_SHARED_CHAT
         ) : person ? (
           <span className="flex items-start gap-3"><Face name={person.label} photo={PEOPLE[person.role].photo} size="small" /><span>{person.intro}{person.role === "resident" && <> Click anything<span className="max-md:hidden">, and this space says why it works the way it does.</span><span className="md:hidden">, and press &ldquo;Why?&rdquo; to see why it works the way it does.</span></>}</span></span>
         ) : (
@@ -78,14 +76,14 @@ function Explainer({ state, playing: scene, isAsked: isWhy, used }: { state: Sta
   );
 }
 
-/** What this is, before anything else. Under it the tour plays without sound until someone chooses. */
-function Opening({ onWatch, onLook }: { onWatch: () => void; onLook: () => void }) {
+/** What this is, before anything else. Under it the tour plays without sound until someone chooses. On a phone the demo then covers it. */
+function Opening({ isCovered, onWatch, onLook }: { isCovered: boolean; onWatch: () => void; onLook: () => void }) {
   const hasSharedLink = useSharedLink();
   return (
-    <div className="flex flex-col items-center gap-3 px-6 pb-7 pt-6 text-center md:gap-4 md:pb-8 md:pt-8">
+    <div className={`flex flex-col items-center gap-3 px-6 pb-7 pt-6 text-center md:pb-5 md:pt-2 md:[@media(height<47rem)]:gap-2 md:[@media(height<47rem)]:pb-3 ${isCovered ? "max-md:hidden" : ""}`}>
       {hasSharedLink && <p role="status" className="text-[0.9375rem] leading-snug text-stone-800">{NO_SHARED_CHAT}</p>}
-      <h2 className="font-serif text-[1.75rem] font-semibold leading-tight text-balance text-stone-900 md:text-5xl">What if the UK had its own public AI?</h2>
-      <p className="max-w-xs text-base leading-snug text-balance text-stone-800 md:max-w-none md:text-xl">Helen&apos;s mum comes home from hospital tomorrow. See how it helps, in four minutes, with sound.</p>
+      <h2 className="font-serif text-[1.75rem] font-semibold leading-tight text-balance text-stone-900 md:text-[2.5rem]">What if the UK had its own public AI?</h2>
+      <p className="max-w-xs text-base leading-snug text-balance text-stone-800 md:max-w-none md:text-lg md:[@media(height<47rem)]:hidden">Helen&apos;s mum comes home from hospital tomorrow. See how it helps, in four minutes, with sound.</p>
       <div className="flex flex-col items-center gap-3 md:flex-row md:gap-4">
         <button type="button" onClick={onWatch} className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c93418] px-6 font-semibold text-white hover:bg-[#b02c13] focus-visible:ring-offset-2 ${NOTE_FOCUS}`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>Watch the demo
@@ -244,14 +242,16 @@ function Shell({ tourPlace }: { tourPlace?: string }) {
   );
 }
 
+// Each leaves room for the opening above it, so that the whole demo is in sight on most screens. A short one has a shorter window, and the opening says less
 const FRAMES = {
-  desktop: "md:h-[clamp(28rem,calc(100dvh-14.5rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
+  desktop: "md:h-[clamp(28rem,calc(100dvh-26rem),46rem)] md:[@media(height<47rem)]:h-[23.75rem] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
   // What goes under the window is beside this one, which leaves it the height of a phone
-  mobile: "md:h-[clamp(28rem,calc(100dvh-7rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
+  mobile: "md:h-[clamp(34rem,calc(100dvh-17rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
 };
 
 const PHONE = "(width < 48rem)";
 const isPhone = () => window.matchMedia(PHONE).matches;
+const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const WATCH = /^#watch(?:-(\w+))?$/;
 
@@ -269,6 +269,7 @@ export function ServiceDemo() {
   const [used, setUsed] = useState<Used>({ name: "", at: "" });
   const tour = useRef<TourHandle>(null);
   const section = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const isAsked = useRef(false);
   const [isWhy, setWhy] = useState(false);
@@ -285,6 +286,13 @@ export function ServiceDemo() {
     setScene(i);
     if (!isQuiet) setPoster(false);
     setVisit(s.signedIn && s.welcomed ? next.chapter : `scene ${i}`);
+  }, []);
+
+  /** Moves the page only as far as it takes to see the window and what is under it. On a phone they cover the page, which stays where it was */
+  const reveal = useCallback(() => {
+    // On a screen too short for both, the window comes first
+    const isTall = (stage.current?.offsetHeight ?? 0) > window.innerHeight;
+    if (!isPhone()) stage.current?.scrollIntoView({ block: isTall ? "start" : "nearest", behavior: isStill() ? "auto" : "smooth" });
   }, []);
 
   /** Hands the window over as it stands */
@@ -307,15 +315,14 @@ export function ServiceDemo() {
       isAsked.current = true;
       // So that the same link works a second time
       window.location.replace("#/home");
-      // On a phone it covers the page, which is still where it was once it is closed
-      if (!isPhone()) section.current?.scrollIntoView({ block: "start" });
+      reveal();
       tour.current?.watch(asked[1]);
     };
     watch();
-    if (!isAsked.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) tour.current?.preview();
+    if (!isAsked.current && !isStill()) tour.current?.preview();
     window.addEventListener("hashchange", watch);
     return () => window.removeEventListener("hashchange", watch);
-  }, []);
+  }, [reveal]);
 
   // While it has a phone's whole screen, nothing behind it scrolls or takes the focus
   useEffect(() => {
@@ -334,11 +341,9 @@ export function ServiceDemo() {
     const fit = () => {
       cover(phone.matches);
       // Turned on its side, a phone can be wide enough for the demo to go back to its place in the page
-      if (!phone.matches && at !== null) section.current?.scrollIntoView({ block: "start" });
+      if (!phone.matches && at !== null) stage.current?.scrollIntoView({ block: "start" });
     };
     fit();
-    // The opening has gone from above it. Chosen from further down, the window could be out of sight
-    if (!phone.matches && place.getBoundingClientRect().top < 0) place.scrollIntoView({ block: "start" });
     phone.addEventListener("change", fit);
     return () => {
       phone.removeEventListener("change", fit);
@@ -357,7 +362,7 @@ export function ServiceDemo() {
     setUsed({ name: "", at: "" });
     tour.current?.goTo(SCENES[OPENING].chapter);
     setPoster(true);
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) tour.current?.preview();
+    if (!isStill()) tour.current?.preview();
   };
 
   const see = (role: Role) => {
@@ -373,7 +378,15 @@ export function ServiceDemo() {
     go(place);
   };
 
+  const watch = () => {
+    tour.current?.watch();
+    reveal();
+  };
+
   const lookAround = () => {
+    reveal();
+    // Already doing so, and what they have changed stays
+    if (scene === null) return;
     tour.current?.stop();
     tour.current?.mark("joining");
     setPoster(false);
@@ -388,9 +401,9 @@ export function ServiceDemo() {
     // On a phone it has the whole screen once someone has chosen. Its place in the page keeps its height, so that nothing behind it moves
     <div className="max-md:h-[47rem]">
     <section ref={section} aria-label="Demo" className={`border-b border-stone-300 bg-stone-200 md:px-6 md:pt-4 ${isPoster ? "max-md:h-full max-md:overflow-hidden" : "max-md:fixed max-md:inset-0 max-md:z-50 max-md:flex max-md:flex-col max-md:border-0"}`}>
-      {isPoster && <Opening onWatch={() => tour.current?.watch()} onLook={lookAround} />}
-      <div className={`mx-auto w-full max-w-5xl ${isPoster ? "" : "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col"} ${frame === "mobile" ? "md:flex md:items-center md:justify-center md:gap-10 md:pb-4" : ""}`}>
-        <div className={`relative ${isPoster ? "" : "max-md:min-h-0 max-md:flex-1"} ${frame === "mobile" ? "md:shrink-0" : ""}`} onClick={() => isPoster && tour.current?.watch()}>
+      <Opening isCovered={!isPoster} onWatch={watch} onLook={lookAround} />
+      <div ref={stage} className={`mx-auto w-full max-w-5xl ${isPoster ? "" : "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col"} ${frame === "mobile" ? "md:flex md:items-center md:justify-center md:gap-10 md:pb-4" : ""}`}>
+        <div className={`relative ${isPoster ? "" : "max-md:min-h-0 max-md:flex-1"} ${frame === "mobile" ? "md:shrink-0" : ""}`} onClick={() => isPoster && watch()}>
           <div
             ref={view}
             data-service
@@ -406,7 +419,7 @@ export function ServiceDemo() {
             }}
           >
             <div inert={isPoster} className={`h-full ${state.largeText ? "[zoom:1.15]" : ""}`}>
-              <ServiceContext value={service}>{!state.signedIn ? <SignIn key={visit} code={shown?.code ?? code} setCode={setCode} /> : state.welcomed ? <Shell key={visit} tourPlace={scene === null ? undefined : SCENES[scene].place} /> : <Welcome key={visit} />}</ServiceContext>
+              <ServiceContext value={service}>{shown?.meet !== undefined ? <Meet key={visit} step={shown.meet} /> : !state.signedIn ? <SignIn key={visit} code={shown?.code ?? code} setCode={setCode} /> : state.welcomed ? <Shell key={visit} tourPlace={scene === null ? undefined : SCENES[scene].place} /> : <Welcome key={visit} />}</ServiceContext>
             </div>
             <Pointer />
           </div>

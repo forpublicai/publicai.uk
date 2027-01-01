@@ -123,7 +123,8 @@ const slider = (page: Page) => page.getByRole("slider", { name: "Where the tour 
 const start = (page: Page, seconds: number) =>
   expect(async () => {
     await slider(page).fill(String(seconds));
-    await expect(page.getByRole("button", { name: "Watch the demo" })).toHaveCount(0, { timeout: 500 });
+    // Until someone chooses, the window only plays
+    await expect(page.locator("[data-service] > [inert]")).toHaveCount(0, { timeout: 500 });
   }).toPass();
 
 test("each scene of the tour shows what it says, and has what it presses", async ({ page }) => {
@@ -159,7 +160,7 @@ test("the tour plays, pauses, and hands over where it stands", async ({ page }) 
   expect(await slider(page).inputValue()).toBe(at);
 
   // Playing leads on by itself from one scene to the next
-  await slider(page).fill(String(Math.floor(STARTS[6]) - 1));
+  await slider(page).fill(String(Math.floor(STARTS[7]) - 1));
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(bar(page)).toContainText("By morning, all four have answered.");
 
@@ -178,7 +179,7 @@ test("the tour plays, pauses, and hands over where it stands", async ({ page }) 
 
 test("the tour leaves its words in the box, and ends by handing over", async ({ page }) => {
   await page.goto(origin);
-  await start(page, Math.floor(STARTS[4] + 5));
+  await start(page, Math.floor(STARTS[5] + 5));
   const box = page.getByRole("textbox", { name: "Ask a question" });
   await expect(box).toHaveValue(/^The hospital's sending Mum home/);
   await box.press("End");
@@ -250,8 +251,28 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(watch).toBeVisible();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(watch).toHaveCount(0);
+  await expect(page.locator("[data-service] > [inert]")).toHaveCount(0);
   await expect.poll(() => sounds.length).toBeGreaterThan(0);
+});
+
+test("on a large screen the opening stays above the window, with the controls in sight", async ({ page }) => {
+  const headline = page.getByRole("heading", { name: "What if the UK had its own public AI?" });
+  const look = page.getByRole("button", { name: "Look around yourself" });
+  for (const [width, height] of [[1366, 650], [1280, 720], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Watch the demo" }).click();
+    await expect(slider(page)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(700);
+    await expect(headline).toBeInViewport({ ratio: 0.9 });
+  }
+  await look.click();
+  await expect(bar(page)).toContainText("Meet Helen");
+  await expect(headline).toBeInViewport({ ratio: 1 });
+  // Pressed again, it doesn't undo what someone has done since
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await look.click();
+  await expect(content(page).getByText("Home", { exact: true })).toBeVisible();
 });
 
 test("the sound button starts the sound when the browser refused it at first", async ({ page }) => {
@@ -276,6 +297,55 @@ test("the sound button starts the sound when the browser refused it at first", a
   await expect.poll(heard).toBe(false);
 });
 
+test("on a phone, leaving the demo stops its sound", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const isHeard = () => page.locator("audio").evaluate((a: HTMLAudioElement) => !a.paused && !a.muted);
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Watch the demo" }).click();
+    await expect.poll(isHeard).toBe(true);
+    await page.getByRole("button", { name: "Close the demo" }).click();
+    await page.waitForTimeout(500);
+    expect(await isHeard()).toBe(false);
+  }
+  // Another app, or the lock screen
+  await page.getByRole("button", { name: "Watch the demo" }).click();
+  await expect.poll(isHeard).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(isHeard).toBe(false);
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+});
+
+test("the tour starts with who Helen is, then types in the phone number", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin);
+  const fact = (name: string) => service(page).locator("li").filter({ hasText: name });
+  await start(page, 2);
+  await expect(service(page).getByRole("heading", { name: "This is Helen" })).toBeVisible();
+  await expect(fact("At work until six")).toHaveCSS("opacity", "1");
+  await expect(fact("Mum lives on her own")).toHaveCSS("opacity", "0");
+  await start(page, 6);
+  await expect(fact("Mum lives on her own")).toHaveCSS("opacity", "1");
+  // The service itself knows nobody yet. The card has gone before anything is pressed
+  await start(page, 6.5);
+  await expect(page.locator("[data-card]")).toHaveCSS("opacity", "0");
+  await expect(service(page).getByRole("heading", { name: "Welcome", exact: true })).toBeVisible();
+  await start(page, Math.ceil(STARTS[1]));
+  const number = page.getByLabel("UK mobile number");
+  await expect(number).not.toHaveValue("7700 900123");
+  await start(page, Math.ceil(STARTS[1]) + 3);
+  await expect(number).toHaveValue("7700 900123");
+  // Someone can press it themselves
+  await start(page, 2);
+  await service(page).getByRole("button", { name: "Join" }).click();
+  await expect(service(page).getByRole("heading", { name: "Sign in with your phone" })).toBeVisible();
+  await expect(number).toHaveValue("7700 900123");
+});
+
 test("nothing moves by itself for someone who asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
@@ -290,6 +360,8 @@ test("choosing a person goes to their part of the tour, or to their own account"
   await page.goto(origin);
   const who = page.getByRole("combobox", { name: "See it as" });
   await expect(who.getByRole("option")).toHaveText(["Helen, a resident", "Halina, a mum", "Priya, who runs it"]);
+  // It plays once the page is ready to hear a choice
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await see(page, "neighbour");
   await expect(bar(page)).toContainText(CHAPTERS.letter);
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
@@ -333,7 +405,7 @@ test("the map shows what is going on, and each place leads on", async ({ page })
   await page.getByRole("link", { name: "Map", exact: true }).click();
   const main = content(page);
   await expect(bar(page)).toContainText("Most local questions start with where");
-  await expect(main.getByText("You", { exact: true })).toBeVisible();
+  await expect(main.getByText("Home", { exact: true })).toBeVisible();
   for (const { name, text } of TOWN.filter((p) => p.project !== "school-corner")) {
     await main.getByRole("button", { name }).click();
     await expect(main.getByRole("status")).toContainText(text);
@@ -353,6 +425,90 @@ test("the map shows what is going on, and each place leads on", async ({ page })
   await go(page, "map");
   await expect(main.getByRole("button", { name: "Library" })).toBeVisible();
   await expect(main.getByRole("button", { name: "Riverside Surgery" })).toHaveCount(0);
+});
+
+const ground = (page: Page) => page.locator("[data-ground]");
+/** Presses the map this far across and down it */
+const pressMap = async (page: Page, x: number, y: number) => {
+  const box = (await ground(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+};
+
+test("pressing open ground on the map asks about that spot", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await go(page, "map");
+  const main = content(page);
+  const status = main.getByRole("status");
+  const cursor = (on: ReturnType<typeof ground>) => on.evaluate((e) => getComputedStyle(e).cursor);
+  expect(await cursor(ground(page))).toContain("url(");
+  expect(await cursor(main.getByRole("button", { name: "Library" }))).toBe("pointer");
+
+  // A request is on the map for everyone, and the person can take it back
+  await pressMap(page, 0.45, 0.63);
+  await expect(main.getByText("Near Mill Lane")).toBeVisible();
+  await main.getByPlaceholder("Ask something").fill("A bench here, for waiting parents");
+  await main.getByRole("button", { name: "Make a request" }).click();
+  await expect(status).toContainText("Your request near Mill Lane");
+  await see(page, "neighbour");
+  await go(page, "map");
+  await main.getByRole("button", { name: "Request near Mill Lane" }).last().click();
+  await expect(status).toContainText("A bench here, for waiting parents");
+  await expect(main.getByRole("button", { name: "Take it back" })).toHaveCount(0);
+  await see(page, "resident");
+  await go(page, "map");
+  await main.getByRole("button", { name: "Request near Mill Lane" }).last().click();
+  await main.getByRole("button", { name: "Take it back" }).click();
+  await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
+
+  // Someone else's can be backed
+  await main.getByRole("button", { name: "Request near the duck pond" }).click();
+  await expect(status).toContainText("41 people want this.");
+  await main.getByRole("button", { name: "Me too" }).click();
+  await expect(status).toContainText("You and 41 others want this.");
+
+  // From the keyboard
+  await main.getByRole("button", { name: "Ask about a spot" }).click();
+  await main.getByRole("button", { name: /arrow keys move it/ }).focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+  await expect(main.getByText("Near Gravy Lane")).toBeVisible();
+
+  // A question is asked in a chat, and danger never goes on the map
+  await main.getByPlaceholder("Ask something").fill("Who lives in the pub?");
+  await main.getByRole("button", { name: "Ask a question" }).click();
+  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("Near Gravy Lane: Who lives in the pub?");
+  await go(page, "map");
+  await pressMap(page, 0.45, 0.63);
+  await main.getByPlaceholder("Ask something").fill("I want to kill myself");
+  await main.getByRole("button", { name: "Make a request" }).click();
+  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("116 123");
+  await go(page, "map");
+  await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
+});
+
+test("the map moves and zooms, and dragging it asks nothing", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await go(page, "map");
+  const main = content(page);
+  const view = () => page.getByRole("img", { name: "Map of Samplebury" }).getAttribute("viewBox");
+  const whole = await view();
+  await expect(main.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  const closer = await view();
+  expect(closer).not.toBe(whole);
+  const box = (await ground(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.66);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+  expect(await view()).not.toBe(closer);
+  await expect(main.getByPlaceholder("Ask something")).toHaveCount(0);
+  await main.getByRole("button", { name: "Zoom out" }).click();
+  expect(await view()).toBe(whole);
+  // The buttons hide no place on a phone
+  await page.setViewportSize({ width: 390, height: 664 });
+  for (const { name } of TOWN.filter((p) => p.project !== "school-corner")) await main.getByRole("button", { name, exact: true }).click();
 });
 
 test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {
@@ -387,7 +543,7 @@ test("every place on the map leads somewhere real", () => {
 async function join(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
-  await start(page, 1);
+  await start(page, Math.ceil(STARTS[1]));
   await service(page).getByRole("heading", { name: "Sign in with your phone" }).click();
 }
 
@@ -873,7 +1029,7 @@ test("every screen fits a narrow phone, and the menu opens", async ({ page }) =>
   await see(page, "resident");
   await fits(page, ["chat/mum", "chat/true", "chat/corner"]);
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await slider(page).fill(String(Math.floor(STARTS[18] + 5)));
+  await slider(page).fill(String(Math.floor(STARTS[19] + 5)));
   await expect(page.getByRole("log")).toContainText("wycieczkę");
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBe(0);
