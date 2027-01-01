@@ -191,7 +191,83 @@ async function signIn(page: Page, path = "/") {
   await expect(page.locator("a[aria-label='Helen Marsh, your profile']")).toBeAttached();
 }
 
-const see = (page: Page, role: "newcomer" | "resident" | "admin") => page.getByRole("combobox", { name: "See it as" }).selectOption(role);
+const see = (page: Page, role: "resident" | "neighbour" | "admin") => page.getByRole("combobox", { name: "See it as" }).selectOption(role);
+
+test("the tour plays without sound behind the opening, which waits for a choice", async ({ page }) => {
+  const sounds: string[] = [];
+  page.on("request", (r) => r.url().endsWith(".mp3") && sounds.push(r.url()));
+  await page.goto(origin);
+  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(1);
+  const watch = page.getByRole("button", { name: "Watch the demo" });
+  await expect(watch).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
+  expect(sounds).toEqual([]);
+  // Pausing it isn't a choice. Asking for sound is
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(watch).toBeVisible();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(watch).toHaveCount(0);
+  await expect.poll(() => sounds.length).toBeGreaterThan(0);
+});
+
+test("nothing moves by itself for someone who asks for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin);
+  await expect(page.getByRole("button", { name: "Watch the demo" })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await slider(page).inputValue()).toBe("0");
+});
+
+test("choosing a person goes to their part of the tour, or to their own account", async ({ page }) => {
+  const start = (scene: number) => Math.floor(STARTS[scene] * 2) / 2;
+  const letter = SCENES.findIndex((s) => s.chapter === "letter");
+  await page.goto(origin);
+  const who = page.getByRole("combobox", { name: "See it as" });
+  await expect(who.getByRole("option")).toHaveText(["Helen, a resident", "Halina, a mum", "Priya, who runs it"]);
+  await see(page, "neighbour");
+  await expect(bar(page)).toContainText(CHAPTERS.letter);
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  expect(Number(await slider(page).inputValue())).toBeGreaterThanOrEqual(start(letter));
+
+  // Paused, it goes there and stays paused
+  await page.getByRole("button", { name: "Pause" }).click();
+  await see(page, "admin");
+  await expect(bar(page)).toContainText(CHAPTERS.admin);
+  await expect(who).toHaveValue("admin");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+  // After the tour, it opens the service as them, with an introduction
+  await signIn(page);
+  await see(page, "neighbour");
+  await expect(bar(page)).toContainText("Meet Halina");
+  await expect(page.locator("a[aria-label='Halina Wójcik, your profile']")).toBeAttached();
+  await page.getByRole("button", { name: "Tak, proszę odpisać" }).click();
+  await expect(bar(page)).not.toContainText("Meet Halina");
+  await see(page, "resident");
+  await expect(bar(page)).toContainText("Meet Helen");
+});
+
+test("pointing at the slider shows which chapter is there", async ({ page }) => {
+  await page.goto(origin);
+  const box = (await slider(page).boundingBox())!;
+  const middle = (STARTS[SCENES.findIndex((s) => s.chapter === "corner")] + 5) / LENGTH;
+  await page.mouse.move(box.x + 8 + (box.width - 16) * middle, box.y + box.height / 2);
+  const peek = page.locator("[data-peek]");
+  await expect(peek).toContainText(CHAPTERS.corner);
+  await expect(page.getByRole("button", { name: "Watch the demo" })).toBeVisible();
+  await page.mouse.move(box.x, box.y - 200);
+  await expect(peek).toHaveCount(0);
+  const picture = await page.request.get(`${origin}/tour/previews.webp`);
+  expect(picture.headers()["content-type"]).toBe("image/webp");
+});
+
+/** Takes the tour over at the sign-in */
+async function join(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin);
+  await slider(page).fill("1");
+  await service(page).getByRole("heading", { name: "Sign in with your phone" }).click();
+}
 
 const go = (page: Page, place: string) =>
   page.evaluate((to) => {
@@ -204,10 +280,9 @@ async function send(page: Page, question: string) {
 }
 
 test("signing in takes no real number, and a wrong code is refused", async ({ page }) => {
-  await page.goto(origin);
-  await see(page, "newcomer");
+  await join(page);
   const number = page.getByRole("textbox", { name: "UK mobile number" });
-  await expect(number).toHaveValue("7700 900789");
+  await expect(number).toHaveValue("7700 900123");
   await expect(number).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Text me a code" }).click();
   await expect(bar(page)).toContainText("No text was sent. The code is 482913.");
@@ -221,8 +296,7 @@ test("signing in takes no real number, and a wrong code is refused", async ({ pa
 });
 
 test("a new resident checks what is known about them, and connects what they choose", async ({ page }) => {
-  await page.goto(origin);
-  await see(page, "newcomer");
+  await join(page);
   await page.getByRole("button", { name: "Text me a code" }).click();
   await page.getByRole("button", { name: "Fill it in" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -289,8 +363,7 @@ test("the window changes size, and the pitch is under it", async ({ page }) => {
 });
 
 test("email is a second way in", async ({ page }) => {
-  await page.goto(origin);
-  await see(page, "newcomer");
+  await join(page);
   await page.getByRole("button", { name: "Use my email instead" }).click();
   await expect(page.getByRole("textbox", { name: "Email address" })).toHaveAttribute("readonly");
   await page.getByRole("button", { name: "Email me a code" }).click();
@@ -631,7 +704,9 @@ test("the site's own bar sits outside the demo, and leads to a page about the si
   await top.getByRole("link", { name: "About" }).click();
   await expect(page.getByRole("heading", { name: "About this site" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("not part of the government");
-  await expect(page.getByRole("main")).toContainText("No public body named here has endorsed it");
+  await expect(page.getByRole("main")).toContainText("No public body named in it has endorsed it");
+  for (const [name, href] of [["Public AI Inference Utility", "https://publicai.co"], ["Public AI Switzerland", "https://publicai.ch"], ["Public AI US", "https://publicai.us"], ["Public AI Network", "https://publicai.network"]])
+    await expect(page.getByRole("main").getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   await expect(page.getByRole("main")).not.toContainText(/Metagov|United States/);
   await page.getByRole("link", { name: "the proposal" }).click();
   await expect(page.getByRole("heading", { name: "A UK AI service" })).toBeInViewport();

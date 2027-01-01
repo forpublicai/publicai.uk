@@ -1,5 +1,5 @@
 import type { SampleSource } from "@/lib/samples";
-import type { Person, PublicProject } from "@/lib/service-data";
+import type { PublicProject } from "@/lib/service-data";
 
 // Short stories, each one a chat with the person it happens to. The tour in tour-data.ts plays them, and
 // the same chats can be carried on by hand. All made up, by
@@ -40,12 +40,6 @@ export interface Story {
   beats: Beat[];
   why: string;
 }
-
-/** Who the letter comes to. The other stories happen to the resident in service-data.ts */
-export const HALINA = {
-  person: { name: "Halina Wójcik", phone: "7700 900174", email: "halina@samplebury.example", area: "Station Road, Samplebury", language: "Polski", about: "" } satisfies Person,
-  memories: ["Reads Polish", "Has a son, Antek, who is nine"],
-};
 
 export const STORIES: Story[] = [
   {

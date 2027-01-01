@@ -115,7 +115,9 @@
 - **The site's own bar** (`src/components/SiteBar.tsx`) runs across the top, outside the window: white, the Public AI logo in the center, "About" on the right, no menu button. It scrolls away with the page
 - **Low feature and neat, close to Signal.** A list on the left, one thing on the right. One typeface inside the window (Source Sans), white and `stone-100` surfaces, thin lines, no cards inside cards. Anything a person doesn't need straight away stays folded shut
 - **Everything about the demo sits outside the window**, and under it. One space holds the caption while the tour plays, and otherwise says why the thing just used works the way it does. It also gives the sign-in code, and says when a question has no answer or someone may be in danger. Under that is one row: play, slider, sound, "See it as", "Desktop" and "Mobile". The footer and the About page say that this is a proposal and what is real
-- **It opens with a choice:** watch the tour, or look around. The tour (`src/components/service/tour-data.ts`) is a list of scenes with a recorded voice, and never starts by itself unless a link asks for a chapter. Using the window stops it and hands over from that point. Three of the stories (`src/lib/story-data.ts`) are chats in the resident's account
+- **It opens playing:** the tour starts at once without sound, under a soft, see-through circle that offers to play it with sound or to look around. It stands to one side where there is room, so the film can be seen. It is the only round panel on the site. With reduced motion, the first scene stands still. The tour (`src/components/service/tour-data.ts`) is a list of scenes with a recorded voice. Using the window stops it and hands over from that point. Three of the stories (`src/lib/story-data.ts`) are chats in Helen's account, and one is Halina's
+- **"See it as" names three people:** Helen, Halina and Priya. During the tour it goes to their part, and after that it opens the service as them. Each is introduced in a line or two under the window
+- **Pointing at the slider shows the chapter's name and a picture of it.** The pictures are in `public/tour/previews.webp`. Make them again with `scripts/tour-previews.mjs` when the service or the tour changes how it looks
 - **Inside, it looks and reads like a normal service.** No "demo", "sample" or "made-up" labels
 - Layout inside follows the window's width, not the screen's: use `@3xl:` and `@max-3xl:`, never `md:`
 - The service is called "Public AI UK", beside the red Public AI mark. It never uses a crown, a coat of arms or GOV.UK's look
@@ -139,11 +141,12 @@
 | 2026-03-19 | Minimal decoration | Site needs to feel like a public institution, not a startup; decoration erodes trust with this audience |
 | 2026-03-19 | No dark mode (Phase 1) | Adds complexity without clear user need for this audience |
 | 2026-12-26 | Demo mode with made-up conversations | The site can be open without a model or a key, and nobody mistakes a sample for a real answer |
-| 2026-12-31 | The demo opens part-way through a story, not at the sign-in | People care about someone coming home from hospital before they care about features. "New resident" still starts at the sign-in |
+| 2026-12-31 | The demo opens part-way through a story, not at the sign-in | People care about someone coming home from hospital before they care about features. The sign-in is the tour's first chapter |
 | 2026-12-31 | The original top bar is back above the demo, without its menu button | It says whose site this is, and "About" says what it is for |
 | 2026-12-31 | Demo in a framed window, as neat as Signal, over a written pitch | A calm window is easier to picture using, and the pitch says why it should exist |
 | 2026-12-31 | Demo notices outside the service, not in it | The demo should feel like using a real service. The note is always beside the window, so it is still clear what this is |
 | 2027-01-01 | A narrated tour with a slider, in place of the notice and the story buttons above the window | There were too many choices at the top. One thing to watch is easier to start, and what people click is explained as they go |
+| 2027-01-01 | The tour plays without sound under a soft circle, and "See it as" names three people | A film already moving explains itself. Seeing how someone unlike you uses the service is more personal than a list of roles |
 | 2026-12-31 | "Public AI UK" with the red Public AI mark | Names the service, and the mark shows who makes it |
 | 2026-12-31 | A person's own projects and chats come first in the menu, public projects under them | What is yours is private, and what is public says so |
 | 2026-03-19 | Initial design system created | Created by /design-consultation based on existing codebase tokens + design spec from /plan-design-review |
