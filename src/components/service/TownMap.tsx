@@ -79,10 +79,10 @@ export function MapPage() {
   const [name, setName] = useState("");
   const open: Place | undefined = places.find((p) => p.name === name) ?? places[0];
   return (
-    <div className="flex h-full min-h-80 flex-col">
+    <div className="@container flex h-full min-h-80 flex-col">
       <h1 className="sr-only">Map of Samplebury</h1>
-      {/* Fills the space whatever its shape, so the edges of the town may be cut off */}
-      <div className="[container-type:size] relative min-h-0 flex-1 overflow-hidden">
+      {/* Fills the space, with the edges of the town cut off, but never so far that a place on it is lost */}
+      <div className="[container-type:size] relative max-h-[calc(112cqw*420/640)] min-h-0 flex-1 overflow-hidden">
         <div className="absolute left-1/2 top-1/2 w-[max(100cqw,calc(100cqh*640/420))] -translate-x-1/2 -translate-y-1/2">
           <TownMap label="Map of Samplebury">
             {places.map((p) => (

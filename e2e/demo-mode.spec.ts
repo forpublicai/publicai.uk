@@ -312,6 +312,26 @@ test("the map shows what is going on, and each place leads on", async ({ page })
   await expect(main.getByRole("button", { name: "Riverside Surgery" })).toHaveCount(0);
 });
 
+test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {
+  const check = async () => {
+    const map = (await service(page).locator("div", { has: page.getByRole("img", { name: "Map of Samplebury" }) }).filter({ hasNot: page.getByRole("status") }).first().boundingBox())!;
+    for (const { name } of TOWN.filter((p) => p.project !== "school-corner")) {
+      const pin = (await content(page).getByRole("button", { name }).boundingBox())!;
+      expect(pin.x, name).toBeGreaterThanOrEqual(map.x - 1);
+      expect(pin.x + pin.width, name).toBeLessThanOrEqual(map.x + map.width + 1);
+    }
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page);
+  await go(page, "map");
+  await page.getByRole("button", { name: "Mobile", exact: true }).click();
+  await check();
+  await page.setViewportSize({ width: 430, height: 932 });
+  await check();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await check();
+});
+
 test("every place on the map leads somewhere real", () => {
   for (const { place, project, service, spot } of TOWN) {
     expect(place).toBe(project ? `public/${project}` : `services/${service}`);
