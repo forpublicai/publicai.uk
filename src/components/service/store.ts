@@ -1,5 +1,6 @@
 "use client";
 
+import type { StoryMap } from "@/lib/town-data";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { urgentHelp } from "@/lib/urgent";
 import { samples, NOTHING_FOUND, type Sample, type SampleSource } from "@/lib/samples";
@@ -30,6 +31,7 @@ export interface Message {
   when?: string;
   attached?: string;
   steps?: Step[];
+  map?: StoryMap;
   next?: string;
   beat?: number;
   lang?: string;
@@ -111,7 +113,7 @@ function beatMessages(story: Story, n: number): Message[] {
   const id = `${story.id}-${n}`;
   return [
     { id: `${id}q`, from: "person", text: said, attached: beat.attached, lang: beat.lang, english: beat.english?.says ?? before?.english?.next, when: n === 0 ? beat.when : undefined },
-    { id, from: "service", text: beat.answer, sources: beat.sources, steps: beat.steps, next: beat.next, beat: n, lang: beat.lang, english: beat.english?.answer, when: n === 0 ? undefined : beat.when },
+    { id, from: "service", text: beat.answer, sources: beat.sources, map: beat.map, steps: beat.steps, next: beat.next, beat: n, lang: beat.lang, english: beat.english?.answer, when: n === 0 ? undefined : beat.when },
   ];
 }
 

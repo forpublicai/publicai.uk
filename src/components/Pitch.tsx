@@ -174,7 +174,7 @@ export function Pitch() {
             <p>Who should run it. How it is paid for. Which open model it uses, and where that runs. What the BBC and other publishers would want in return for their work. These need the people who&apos;d have to live with the answers, so we&apos;d rather ask than guess.</p>
           </Part>
           <Part title="Help build it">
-            <p>If you work in a council, a library, a newsroom or a residents&apos; group and would try this with us, write to <a href="mailto:hello@publicai.co" className={LINK}>hello@publicai.co</a>.</p>
+            <p>If you work in a council, a library, a newsroom or a residents&apos; group and would try this with us, write to <a href="mailto:hello@publicai.uk" className={LINK}>hello@publicai.uk</a>.</p>
           </Part>
         </div>
       </main>

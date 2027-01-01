@@ -16,7 +16,8 @@ import { Welcome } from "./Welcome";
 import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
-import { CHAPTERS, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
+import { CHAPTERS, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
+import { MapPage } from "./TownMap";
 import { FOCUS, Initials, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
@@ -74,10 +75,10 @@ function Explainer({ state, playing, isPoster, used, onFillCode }: { state: Stat
   );
 }
 
-/** Over the window while the tour plays behind it without sound, until someone chooses. To one side where there is room, so that the film can be seen */
+/** Over the window while the tour plays behind it without sound, until someone chooses. */
 function Poster({ onWatch, onLook, onTake }: { onWatch: () => void; onLook: () => void; onTake: () => void }) {
   return (
-    <div onClick={onTake} className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden @3xl:justify-end @3xl:pr-10">
+    <div onClick={onTake} className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden">
       <div onClick={(e) => e.stopPropagation()} className="flex size-[min(21.5rem,96vw)] shrink-0 flex-col items-center justify-center gap-3 rounded-full bg-white/80 px-8 text-center shadow-[0_0_4rem_rgb(28_25_23/0.28)] backdrop-blur-md @3xl:size-[25rem] @3xl:gap-4">
         <h2 className="font-serif text-2xl font-semibold leading-tight text-balance text-stone-900 md:text-3xl">Helen&apos;s mum comes home from hospital tomorrow</h2>
         <p className="text-[0.9375rem] leading-snug text-balance text-stone-800 md:text-base">Four minutes, with sound. Stop it and click around whenever you like.</p>
@@ -100,6 +101,7 @@ function Icon({ d }: { d: string }) {
 const BELL = "M6 10a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 20h4";
 const PENCIL = "M12 20h8M4 20l1-4L16 5l3 3L8 19z";
 const PLUS = "M12 5v14M5 12h14";
+const PIN = "M12 21c4-4.5 7-8 7-11.5a7 7 0 1 0-14 0C5 13 8 16.5 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
 const GLASS = "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4";
 const BACK = "M15 5l-7 7 7 7";
 
@@ -142,7 +144,10 @@ function Menu({ place, onSearch }: { place: string[]; onSearch: () => void }) {
         <a href="#/inbox" aria-label={waiting > 0 ? `Inbox, ${waiting} unread` : "Inbox"} className={ICON}><Icon d={BELL} />{waiting > 0 && <span aria-hidden className={`${DOT} absolute right-2 top-2`} />}</a>
         <a href="#/home" aria-label="New chat" className={ICON}><Icon d={PENCIL} /></a>
       </div>
-      <div className="px-3"><button type="button" onClick={onSearch} className={`flex min-h-11 w-full items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-left text-stone-600 ${FOCUS}`}><Icon d={GLASS} />Search</button></div>
+      <div className="flex gap-2 px-3">
+        <button type="button" onClick={onSearch} className={`flex min-h-11 flex-1 items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-left text-stone-600 ${FOCUS}`}><Icon d={GLASS} />Search</button>
+        <a href="#/map" aria-current={view === "map" ? "page" : undefined} className={`flex min-h-11 flex-1 items-center gap-2 rounded-lg bg-stone-200/70 px-3 text-stone-600 aria-[current]:bg-stone-800 aria-[current]:text-white ${FOCUS}`}><Icon d={PIN} />Map</a>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <Group title="Your projects" note={<a href="#/new" aria-label="New project" className={ICON}><Icon d={PLUS} /></a>}>
           {pinnedFirst(state.projects).map((p) => {
@@ -188,6 +193,7 @@ function View({ place: [view, id, tab, item] }: { place: string[] }) {
     return connection ? <ServicePage key={`${connection.id}-${tab}`} connection={connection} actionId={tab} /> : <Services />;
   }
   if (view === "new") return <NewProject />;
+  if (view === "map") return <MapPage />;
   if (view === "inbox") return <Inbox />;
   if (view === "profile") return <Profile key={state.role} />;
   if (view === "admin" && state.role === "admin") return <Admin tab={id ?? ""} />;
@@ -236,15 +242,15 @@ const FRAMES = {
 const WATCH = /^#watch(?:-(\w+))?$/;
 
 export function ServiceDemo() {
-  const [state, setState] = useState(() => SCENES[0].state());
+  const [state, setState] = useState(() => SCENES[OPENING].state());
   const [code, setCode] = useState("");
   const [frame, setFrame] = useState<keyof typeof FRAMES>("desktop");
   const [isPoster, setPoster] = useState(true);
   // The scene in the window, until someone takes over
-  const [scene, setScene] = useState<number | null>(0);
+  const [scene, setScene] = useState<number | null>(OPENING);
   const [count, setCount] = useState(0);
   // Changes when what is in the window is someone else's, or another visit
-  const [visit, setVisit] = useState("scene 0");
+  const [visit, setVisit] = useState<string>(SCENES[OPENING].chapter);
   // What was used last, and where that left the window. Somewhere else, it no longer needs explaining
   const [used, setUsed] = useState<Used>({ name: "", at: "" });
   const tour = useRef<TourHandle>(null);

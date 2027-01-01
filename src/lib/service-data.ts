@@ -1,3 +1,5 @@
+import type { Part, Spot, StoryMap } from "@/lib/town-data";
+
 // What the demo starts with. Everything here is made up, and the About page says so.
 // Keep to the rules at the top of samples.ts: Samplebury only, no real people or public bodies.
 // The phone numbers are from the ranges Ofcom keeps free for use in drama, so they ring nobody, and the
@@ -72,8 +74,10 @@ export interface PublicProject {
   runBy: string;
   followers: number;
   tasks: Task[];
+  /** Where it is, if that helps to see what it's about */
+  map?: StoryMap;
   /** Left out when it isn't asking anything */
-  question?: { ask: string; why: string; closes: string; options: { label: string; support: number }[] };
+  question?: { ask: string; why: string; closes: string; part?: Part; options: { label: string; support: number; spot?: Spot }[] };
   /** Who settles it when people disagree */
   rule: string;
   changed: { when: string; what: string }[];
@@ -95,10 +99,11 @@ export const PUBLIC_PROJECTS: PublicProject[] = [
       ask: "Where should the three new benches go?",
       why: "The parks team can place them in one spot this year. I've found three that work.",
       closes: "14 June",
+      part: [290, 100, 260, 136],
       options: [
-        { label: "By the playground", support: 64 },
-        { label: "Along the river path", support: 81 },
-        { label: "Near the bus stop", support: 37 },
+        { label: "By the playground", support: 64, spot: [338, 196] },
+        { label: "Along the river path", support: 81, spot: [410, 153] },
+        { label: "Near the bus stop", support: 37, spot: [508, 206] },
       ],
     },
     rule: "The most supported place wins. The parks team can say no, and has to say why here.",
