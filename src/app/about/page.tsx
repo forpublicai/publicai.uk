@@ -39,7 +39,7 @@ export default function AboutPage() {
         </Part>
         <Part title="What is real">
           <p>The proposal is real, and its facts link to their sources. No public body named in it has endorsed it, and no company or charity is putting it forward.</p>
-          <p>Everything in the demo is made up: the people, the town, the council and the answers. No AI model is connected, and no council, broadcaster or public body is taking part. The voices in the tour are made by a computer.</p>
+          <p>Everything in the demo is made up: the people, the town, the council and the answers. No AI model is connected, and no council, broadcaster or public body is taking part. The voices in the tour and the pictures of the people are made by a computer.</p>
         </Part>
         <Part title="Who is behind it">
           <p>Public AI is a global movement dedicated to public AI, or AI as public infrastructure. Public AI UK is a loose group of Brits (and friends) working to build public AI in the UK.</p>

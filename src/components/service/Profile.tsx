@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AREAS, LANGUAGES, USED } from "@/lib/service-data";
 import { CONNECTIONS } from "@/lib/connection-data";
 import { go, useService } from "./store";
-import { FIELD, Field, FOCUS, GHOST, Initials, LIST, Page, PRIMARY, Section, Switch } from "./ui";
+import { FIELD, Field, Face, FOCUS, GHOST, LIST, Page, PRIMARY, Section, Switch } from "./ui";
 
 export function Profile() {
   const { state, update } = useService();
@@ -29,7 +29,7 @@ export function Profile() {
         }}
       >
         <div className="flex items-center gap-4">
-          <Initials name={saved.name} />
+          <Face name={saved.name} photo={saved.photo} />
           <p><span className="block text-lg font-semibold">{saved.name}</span><span className="text-stone-600">+44 {saved.phone}<br />{saved.email}</span></p>
         </div>
         <div className="grid gap-5 @xl:grid-cols-2">
@@ -49,6 +49,16 @@ export function Profile() {
           <p role="status" className="text-sm text-stone-600">{isSaved && "Saved"}</p>
         </div>
       </form>
+
+      {saved.family.length > 0 && (
+        <Section title="People you've told it about" hint="They can see what it says about them, and ask for it to go.">
+          <ul className={LIST}>
+            {saved.family.map(({ name, who, note }) => (
+              <li key={name} className="px-4 py-3"><span className="font-semibold">{name}</span> <span className="text-stone-600">· {who}</span><span className="block">{note}</span></li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Section title="What the service remembers" hint="It uses these to answer you, and shows them to nobody else.">
         {state.memories.length ? (

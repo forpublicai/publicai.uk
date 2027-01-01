@@ -15,6 +15,10 @@ export interface Person {
   area: string;
   language: string;
   about: string;
+  /** A small picture, made by a computer as the person is */
+  photo?: string;
+  /** Who they have told the service about, and what it may do for them */
+  family: { name: string; who: string; note: string }[];
 }
 
 const HELEN: Person = {
@@ -23,12 +27,18 @@ const HELEN: Person = {
   email: "helen@samplebury.example",
   area: "Mill Lane, Samplebury",
   language: "English",
-  about: "I work until six. Keep answers short.",
+  about: "I work until six. Keep answers short. If it can wait until Elsie's in bed, let it wait.",
+  photo: "/people/helen.webp",
+  family: [
+    { name: "Elsie", who: "Your daughter, seven", note: "Asks better questions than you do. Your words." },
+    { name: "Jean", who: "Your mum", note: "She has said you can speak for her." },
+    { name: "Mark", who: "Your brother", note: "Gets a copy of anything about Jean." },
+  ],
 };
 
 /** The same person before joining and after, a neighbour, and whoever looks after the service */
 export const PEOPLE: Record<Role, Person> = {
-  newcomer: { ...HELEN, about: "" },
+  newcomer: { ...HELEN, about: "", photo: undefined, family: [] },
   resident: HELEN,
   neighbour: {
     name: "Halina Wójcik",
@@ -36,7 +46,12 @@ export const PEOPLE: Record<Role, Person> = {
     email: "halina@samplebury.example",
     area: "Station Road, Samplebury",
     language: "Polski",
-    about: "",
+    about: "Proszę pisać po polsku. Pracuję w nocy, więc rano śpię.",
+    photo: "/people/halina.webp",
+    family: [
+      { name: "Antek", who: "Your son, nine", note: "Letters about him come to you, in Polish. He doesn't have to read them." },
+      { name: "Tomasz", who: "Your cousin", note: "Can help with the café. Nothing else is shared." },
+    ],
   },
   admin: {
     name: "Priya Shah",
@@ -44,7 +59,9 @@ export const PEOPLE: Record<Role, Person> = {
     email: "priya@samplebury.example",
     area: "Town centre, Samplebury",
     language: "English",
-    about: "I look after the service for the town.",
+    about: "I look after the service for the town. Tell me what went wrong before you tell me what went well.",
+    photo: "/people/priya.webp",
+    family: [{ name: "Dad", who: "Lives on the High Street", note: "You have lunch there on Sundays. Keep it free." }],
   },
 };
 
@@ -54,11 +71,14 @@ export const LANGUAGES = ["English", "Cymraeg", "Polski", "ਪੰਜਾਬੀ", 
 
 export const MEMORIES = [
   "Rents a flat on Mill Lane",
+  "Works on the front desk at the vet's until six",
   "Looks after her mum, Jean",
   "Jean has said Helen can speak for her",
   "Walks her daughter to Riverside Primary",
   "Prefers short answers",
   "Follows the plan for flats on Mill Lane",
+  "Is learning to bake bread. It isn't going well",
+  "Used to sing, and might again",
 ];
 
 export interface Task {

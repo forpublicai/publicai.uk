@@ -77,9 +77,12 @@ export function Switch({ label, hint, on, onChange }: { label: string; hint?: st
   );
 }
 
-export function Initials({ name, small = false }: { name: string; small?: boolean }) {
+/** Someone's picture, or their initials when they haven't given one. Their name is always written beside it */
+export function Face({ name, photo, size = "large" }: { name: string; photo?: string; size?: "small" | "large" }) {
+  const box = size === "small" ? "size-9 text-sm" : "size-20 text-xl";
+  if (photo) return <Image src={photo} alt="" width={240} height={240} className={`${box} shrink-0 rounded-full object-cover`} />;
   return (
-    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-stone-800 font-semibold text-white ${small ? "size-9 text-sm" : "size-16 text-xl"}`}>
+    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-stone-800 font-semibold text-white ${box}`}>
       {name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?"}
     </span>
   );
