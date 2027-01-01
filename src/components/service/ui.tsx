@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { SERVICE } from "@/lib/project-data";
 
 export const FOCUS =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--accent)]";
@@ -6,8 +7,11 @@ export const PRIMARY = `inline-flex min-h-11 items-center justify-center rounded
 export const GHOST = `inline-flex min-h-11 items-center justify-center rounded-full border border-stone-300 bg-white px-5 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40 ${FOCUS}`;
 export const FIELD = `min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 placeholder:text-stone-500 ${FOCUS}`;
 
-/** The red Public AI mark beside the service's name */
+/** The logo. A town that gives the service a name of its own gets that name beside the mark */
 export function Logo({ name, large = false }: { name: string; large?: boolean }) {
+  if (name === SERVICE) {
+    return <span className="block shrink-0"><Image src="/public-ai-uk-logo.svg" alt="" width={649} height={110} priority className={large ? "h-10 w-auto" : "h-7 w-auto"} /><span className="sr-only">{name}</span></span>;
+  }
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <Image src="/logo-mark.png" alt="" width={600} height={551} priority className={large ? "h-10 w-auto" : "h-7 w-auto"} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GREENS, homeOf, HOUSES, ICONS, LANDMARKS, LANES, NAMES, PARK, PATH, POND, RAILWAY, REPORTS, RIVER, STREETS, TOWN, TREES, WHOLE, type Part, type Place, type Spot, type StoryMap } from "@/lib/town-data";
+import { BRIDGE, GREENS, homeOf, HOUSES, ICONS, LANDMARKS, LANES, NAMES, PARK, PATH, POND, RAILWAY, REPORTS, RIVER, SIGHTS, STREETS, TOWN, TREES, WHOLE, type Part, type Place, type Spot, type StoryMap } from "@/lib/town-data";
 import { useService, type State } from "./store";
 import { FOCUS, PRIMARY } from "./ui";
 
@@ -13,6 +13,9 @@ function On({ spot: [x, y], part: [left, top, width, height], children }: { spot
   if (at.some((n) => n < 0 || n > 1)) return null;
   return <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%` }}>{children}</div>;
 }
+
+/** Tiles, slate, thatch and paint */
+const ROOFS = ["#e9c3ab", "#e6dcc6", "#c9d0d6", "#eed9a2", "#e2cfc4", "#d9c0b2", "#dfe0cf"];
 
 /** The town, or a part of it. What goes on top keeps its size however large the map is */
 export function TownMap({ part = WHOLE, label, street, hasReports, children }: { part?: Part; label: string; street?: keyof typeof STREETS; hasReports?: boolean; children?: React.ReactNode }) {
@@ -28,17 +31,18 @@ export function TownMap({ part = WHOLE, label, street, hasReports, children }: {
         <path d={RIVER} stroke="#b3d6e5" strokeWidth="25" />
         <ellipse cx={POND[0]} cy={POND[1]} rx={POND[2]} ry={POND[3]} fill="#b3d6e5" stroke="#98c3d6" strokeWidth="1.5" />
         <path d={PATH} stroke="#f7f4ea" strokeWidth="3" strokeDasharray="5 4" strokeLinecap="butt" />
-        {HOUSES.map(([x, y, width, height]) => <rect key={`${x} ${y}`} x={x} y={y} width={width} height={height} rx="1.5" fill="#e3dccf" stroke="#d3cabb" strokeWidth="0.8" />)}
+        {HOUSES.map(([x, y, width, height], i) => <rect key={`${x} ${y}`} x={x} y={y} width={width} height={height} rx="1.5" fill={ROOFS[(i * 5) % ROOFS.length]} stroke="#1c1917" strokeOpacity="0.14" strokeWidth="0.8" />)}
         {LANDMARKS.map(([x, y, width, height]) => <rect key={`${x} ${y}`} x={x} y={y} width={width} height={height} rx="1.5" fill="#cdbfa9" stroke="#b3a48c" strokeWidth="0.8" />)}
         <path d={RAILWAY} stroke="#b9b4aa" strokeWidth="3" />
         <path d={RAILWAY} stroke="#f3f0e9" strokeWidth="1.5" strokeDasharray="6 6" strokeLinecap="butt" />
         {roads.map((d) => <path key={d} d={d} stroke="#cfc8bb" strokeWidth={LANES.includes(d) ? 9 : 13} />)}
         {roads.map((d) => <path key={d} d={d} stroke="white" strokeWidth={LANES.includes(d) ? 7 : 11} />)}
         {TREES.map(([x, y, r]) => <circle key={`${x} ${y}`} cx={x} cy={y} r={r} fill="#a9c590" stroke="#93b378" strokeWidth="0.8" />)}
+        <path d={BRIDGE} stroke="#a08c6e" strokeWidth="3" />
         {street && <path d={STREETS[street]} stroke="var(--accent)" strokeOpacity="0.75" strokeWidth="11" />}
         {hasReports && REPORTS.map(([x, y]) => <circle key={x} cx={x} cy={y} r="2.6" fill="var(--accent)" fillOpacity="0.8" stroke="white" strokeWidth="0.7" />)}
       </svg>
-      <On spot={[268, 112]} part={part}><span aria-hidden className="whitespace-nowrap text-xs italic text-[#2f6076]">River Sample</span></On>
+      {SIGHTS.map(([name, x, y, isWideOnly]) => <On key={name} spot={[x, y]} part={part}><span aria-hidden className={`whitespace-nowrap text-xs italic text-stone-700 [text-shadow:0_0_3px_white,0_0_3px_white] ${isWideOnly ? "@max-xl:hidden" : ""}`}>{name}</span></On>)}
       {NAMES.map(([name, ...spot]) => <On key={name} spot={spot} part={part}><span aria-hidden className={`whitespace-nowrap text-xs [text-shadow:0_0_3px_white,0_0_3px_white] ${name === street ? "font-semibold text-stone-900" : "text-stone-600"}`}>{name}</span></On>)}
       {mine && <On spot={mine} part={part}><span className="block rounded-full bg-stone-900 px-2 py-0.5 text-xs font-semibold text-white ring-2 ring-white">You</span></On>}
       {children}

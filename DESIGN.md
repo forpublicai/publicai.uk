@@ -122,11 +122,11 @@
 - **The "Mobile" size on a large screen has its words beside it**, so that it can be as tall as a phone
 - **Copy, Helpful and Not helpful are pictures,** each with a name to hover over or hear
 - **"See it as" names three people:** Helen, Halina and Priya. During the tour it goes to their part, and after that it opens the service as them. Each is introduced in a line or two under the window
-- **The town has a map.** It is drawn by hand in `src/lib/town-data.ts`, as the town is invented: stone for land, soft blue and green for the river and the park, and the service's own accent for what someone is asked about or needs to see. It has its own screen, and stories and public projects show the part that matters. Each pin has a picture of what is there and a short name: red where people are being asked something, dark for the rest. Names and pins keep their size when the map shrinks, and a narrow window lists the other places under it
+- **The town has a map.** It is drawn by hand in `src/lib/town-data.ts`, as the town is invented: stone for land, soft blue and green for the river and the park, pale painted roofs, and the service's own accent for what someone is asked about or needs to see. It has its own screen, and stories and public projects show the part that matters. Each pin has a picture of what is there and a short name: red where people are being asked something, dark for the rest. Names and pins keep their size when the map shrinks, and a narrow window lists the other places under it. A few sights have names with some character, such as the River Dawdle and the Duck Parliament
 - **Pointing at the slider shows the chapter's name and a picture of it.** The pictures are in `public/tour/previews.webp`. Make them again with `scripts/tour-previews.mjs` when the service or the tour changes how it looks
 - **Inside, it looks and reads like a normal service.** No "demo", "sample" or "made-up" labels
 - Layout inside follows the window's width, not the screen's: use `@3xl:` and `@max-3xl:`, never `md:`
-- The service is called "Public AI UK", beside the red Public AI mark. It never uses a crown, a coat of arms or GOV.UK's look
+- The service is called "Public AI UK" and shows that logo. If an administrator renames it, the new name stands beside the red mark. It never uses a crown, a coat of arms or GOV.UK's look
 - Buttons use `--accent`, which an administrator can change: `#c8321c` to begin with, as white text on `#f0442c` is below 4.5:1. The mark stays red
 - Real services (BBC, GOV.UK, legislation.gov.uk) are named and linked, and never given words, stories or rules
 - In the pitch, every claim about GOV.UK, another country or a published proposal links to its source, and the table says when it was checked
