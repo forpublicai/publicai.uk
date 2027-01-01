@@ -210,6 +210,28 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   await expect.poll(() => sounds.length).toBeGreaterThan(0);
 });
 
+test("the sound button starts the sound when the browser refused it at first", async ({ page }) => {
+  // As a browser does for a link from elsewhere, until something is pressed
+  await page.addInitScript(() => {
+    const start = HTMLMediaElement.prototype.play;
+    let isPressed = false;
+    window.addEventListener("pointerdown", () => { isPressed = true; }, true);
+    HTMLMediaElement.prototype.play = function () {
+      return isPressed ? start.call(this) : Promise.reject(new DOMException("No press yet", "NotAllowedError"));
+    };
+  });
+  await page.goto(`${origin}/#watch-true`);
+  const sound = page.getByRole("button", { name: "Sound" });
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  const heard = () => page.locator("audio").evaluate((a: HTMLAudioElement) => !a.paused && !a.muted);
+  expect(await heard()).toBe(false);
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(heard).toBe(true);
+  await sound.click();
+  await expect.poll(heard).toBe(false);
+});
+
 test("nothing moves by itself for someone who asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin);
