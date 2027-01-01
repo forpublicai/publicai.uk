@@ -588,7 +588,7 @@ test("the maps in chats, on projects and at home do what the big one does", asyn
   await check("corner");
 });
 
-test("after a press the tour's pointer fades where it is", async ({ page }) => {
+test("the tour's pointer is plain to see as it presses, and then fades where it is", async ({ page }) => {
   await page.goto(origin);
   await page.getByRole("button", { name: "Watch the demo" }).click();
   // From one scene that ends with a press into another
@@ -606,6 +606,7 @@ test("after a press the tour's pointer fades where it is", async ({ page }) => {
   });
   const pressed = seen.findLastIndex((s) => s.isPressed);
   expect(pressed).toBeGreaterThan(0);
+  expect(Math.min(...seen.filter((s) => s.isPressed).map((s) => s.opacity))).toBeGreaterThan(0.95);
   const after = seen.slice(pressed).filter((s) => s.opacity > 0);
   expect(Math.max(...after.map((s) => Math.hypot(s.x - after[0].x, s.y - after[0].y)))).toBeLessThan(5);
   expect(seen[seen.length - 1].opacity).toBe(0);

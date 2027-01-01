@@ -56,10 +56,12 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
   const { t, scene: i } = now;
   const scene = SCENES[i];
   // It fades where it is: moving it here would show it jump
-  arrow.style.opacity = "0";
-  arrow.removeAttribute("data-pressed");
+  const rest = () => {
+    arrow.style.opacity = "0";
+    arrow.removeAttribute("data-pressed");
+  };
   // Nothing points at anything while the splash screen stands still
-  if (!scene || t === OPENING) return;
+  if (!scene || t === OPENING) return rest();
   const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const into = t - STARTS[i];
   const target = scene.click ? named(root, scene.click) : undefined;
@@ -75,14 +77,14 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
     const part = (into / scene.seconds - 0.25) / 0.5;
     if (to > from) scroller.scrollTop = from + (to - from) * (isStill ? Number(part > 0) : ease(part));
   }
-  if (!target) return;
   const left = scene.seconds - into;
-  if (left >= 2.2) return;
+  if (!target || left >= 2.2) return rest();
   const box = target.getBoundingClientRect();
   const frame = root.getBoundingClientRect();
   const end = { x: box.left - frame.left + Math.min(box.width / 2, 120), y: box.top - frame.top + box.height / 2 };
   const start = { x: frame.width * 0.62, y: frame.height * 0.45 };
   const part = isStill ? 1 : ease((2 - left) / 1.2);
+  // Set once a frame. Hidden first and measured in between, its fade would start again every time
   arrow.style.opacity = String(Math.min(1, Math.max(0, (2.2 - left) / 0.3)));
   arrow.style.transform = `translate(${start.x + (end.x - start.x) * part}px, ${start.y + (end.y - start.y) * part}px)`;
   arrow.toggleAttribute("data-pressed", left < 0.45);
