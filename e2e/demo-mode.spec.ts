@@ -447,44 +447,44 @@ test("pressing open ground on the map asks about that spot", async ({ page }) =>
 
   // A request is on the map for everyone, and the person can take it back
   await pressMap(page, 0.45, 0.63);
-  await expect(main.getByText("Near Mill Lane")).toBeVisible();
-  await main.getByPlaceholder("Ask something").fill("A bench here, for waiting parents");
-  await main.getByRole("button", { name: "Make a request" }).click();
-  await expect(status).toContainText("Your request near Mill Lane");
+  await expect(main.getByRole("textbox", { name: "Comment near Mill Lane" })).toBeVisible();
+  await main.getByPlaceholder("Comment on this spot").fill("A bench here, for waiting parents");
+  await main.getByRole("button", { name: "Add comment" }).click();
+  await expect(status).toContainText("Your comment near Mill Lane");
   await see(page, "neighbour");
   await go(page, "map");
-  await main.getByRole("button", { name: "Request near Mill Lane" }).last().click();
+  await main.getByRole("button", { name: "Comment near Mill Lane" }).last().click();
   await expect(status).toContainText("A bench here, for waiting parents");
   await expect(main.getByRole("button", { name: "Take it back" })).toHaveCount(0);
   await see(page, "resident");
   await go(page, "map");
-  await main.getByRole("button", { name: "Request near Mill Lane" }).last().click();
+  await main.getByRole("button", { name: "Comment near Mill Lane" }).last().click();
   await main.getByRole("button", { name: "Take it back" }).click();
-  await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
+  await expect(main.getByRole("button", { name: "Comment near Mill Lane" })).toHaveCount(1);
 
   // Someone else's can be backed
-  await main.getByRole("button", { name: "Request near the duck pond" }).click();
+  await main.getByRole("button", { name: "Comment near the duck pond" }).click();
   await expect(status).toContainText("41 people want this.");
   await main.getByRole("button", { name: "Me too" }).click();
   await expect(status).toContainText("You and 41 others want this.");
 
   // From the keyboard
-  await main.getByRole("button", { name: "Ask about a spot" }).click();
+  await main.getByRole("button", { name: "Comment on a spot" }).click();
   await main.getByRole("button", { name: /arrow keys move it/ }).focus();
   for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
-  await expect(main.getByText("Near Gravy Lane")).toBeVisible();
+  await expect(main.getByRole("textbox", { name: "Comment near Gravy Lane" })).toBeVisible();
 
   // A question is asked in a chat, and danger never goes on the map
-  await main.getByPlaceholder("Ask something").fill("Who lives in the pub?");
-  await main.getByRole("button", { name: "Ask a question" }).click();
+  await main.getByPlaceholder("Comment on this spot").fill("Who lives in the pub?");
+  await main.getByRole("button", { name: "Add comment" }).click();
   await expect(page.getByRole("log", { name: "Conversation" })).toContainText("Near Gravy Lane: Who lives in the pub?");
   await go(page, "map");
   await pressMap(page, 0.45, 0.63);
-  await main.getByPlaceholder("Ask something").fill("I want to kill myself");
-  await main.getByRole("button", { name: "Make a request" }).click();
+  await main.getByPlaceholder("Comment on this spot").fill("I want to kill myself");
+  await main.getByRole("button", { name: "Add comment" }).click();
   await expect(page.getByRole("log", { name: "Conversation" })).toContainText("116 123");
   await go(page, "map");
-  await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
+  await expect(main.getByRole("button", { name: "Comment near Mill Lane" })).toHaveCount(1);
 });
 
 test("the box on the map keeps the focus, and the map follows the marker", async ({ page }) => {
@@ -492,7 +492,7 @@ test("the box on the map keeps the focus, and the map follows the marker", async
   await signIn(page);
   await go(page, "map");
   const main = content(page);
-  const box = main.getByPlaceholder("Ask something");
+  const box = main.getByPlaceholder("Comment on this spot");
   await pressMap(page, 0.45, 0.63);
   await expect(box).toBeFocused();
   await pressMap(page, 0.3, 0.75);
@@ -530,7 +530,7 @@ test("the map moves and zooms, and dragging it asks nothing", async ({ page }) =
   await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6, { steps: 4 });
   await page.mouse.up();
   expect(await view()).not.toBe(closer);
-  await expect(main.getByPlaceholder("Ask something")).toHaveCount(0);
+  await expect(main.getByPlaceholder("Comment on this spot")).toHaveCount(0);
   await main.getByRole("button", { name: "Zoom out" }).click();
   expect(await view()).toBe(whole);
   // The buttons hide no place on a phone
@@ -549,9 +549,9 @@ test("the maps in chats, on projects and at home do what the big one does", asyn
     const before = await sheet();
     await main.getByRole("button", { name: "Zoom in" }).click();
     expect(await sheet(), name).not.toBe(before);
-    await main.getByRole("button", { name: "Ask about a spot" }).click();
-    await main.getByPlaceholder("Ask something, or ask for something").fill(`A bin here, ${name}`);
-    await main.getByRole("button", { name: "Make a request" }).click();
+    await main.getByRole("button", { name: "Comment on a spot" }).click();
+    await main.getByPlaceholder("Comment on this spot").fill(`A bin here, ${name}`);
+    await main.getByRole("button", { name: "Add comment" }).click();
     await expect(main.getByText(`A bin here, ${name}`), name).toBeVisible();
   };
   await check("home");
@@ -559,7 +559,7 @@ test("the maps in chats, on projects and at home do what the big one does", asyn
   // A number on this one is an answer
   await go(page, "public/riverside-park");
   await ground(page).getByText("2", { exact: true }).click();
-  await expect(main.getByPlaceholder("Ask something, or ask for something")).toHaveCount(0);
+  await expect(main.getByPlaceholder("Comment on this spot")).toHaveCount(0);
   await expect(main.getByRole("radio").nth(1)).toBeChecked();
   await check("park");
 
@@ -590,6 +590,61 @@ test("an answer in the tour is followed as it is written, without a jump", async
   // A slow computer draws fewer frames, so this is by the time each one took
   const fastest = Math.max(...moves.slice(1).map(({ top, at }, i) => Math.abs(top - moves[i].top) / Math.max(1, (at - moves[i].at) / 16.7)));
   expect(fastest).toBeLessThan(40);
+});
+
+test("speaking puts the words in the box, and sends nothing by itself", async ({ page }) => {
+  await page.addInitScript(() => {
+    class Heard {
+      onresult?: (e: unknown) => void;
+      onerror?: (e: unknown) => void;
+      onend?: () => void;
+      start() {
+        (window as unknown as { heard: Heard }).heard = this;
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.stop();
+      }
+    }
+    Object.assign(window, { SpeechRecognition: Heard });
+  });
+  const hear = (words: string) => page.evaluate((w) => (window as unknown as { heard: { onresult: (e: unknown) => void } }).heard.onresult({ results: [[{ transcript: w }]] }), words);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  const main = content(page);
+  const box = main.getByRole("textbox", { name: "Ask a question" });
+  await box.fill("Hello.");
+  await main.getByRole("button", { name: "Speak" }).click();
+  await expect(main.getByRole("status").filter({ hasText: "may send the sound" })).toBeVisible();
+  await hear("When is bin day");
+  await expect(box).toHaveValue("Hello. When is bin day");
+  await main.getByRole("button", { name: "Stop listening" }).click();
+  await expect(main.getByRole("button", { name: "Speak" })).toBeVisible();
+
+  // What is heard after someone types instead does not replace it
+  await main.getByRole("button", { name: "Speak" }).click();
+  await box.fill("I typed this");
+  await hear("too late");
+  await expect(box).toHaveValue("I typed this");
+
+  // A browser that says no
+  await main.getByRole("button", { name: "Speak" }).click();
+  await page.evaluate(() => {
+    const { heard } = window as unknown as { heard: { onerror: (e: unknown) => void; onend: () => void } };
+    heard.onerror({ error: "not-allowed" });
+    heard.onend();
+  });
+  await expect(main.getByText("hasn't let this page use the microphone")).toBeVisible();
+
+  await go(page, "map");
+  await pressMap(page, 0.45, 0.63);
+  await main.getByRole("button", { name: "Speak" }).click();
+  await hear("A bench here");
+  await expect(main.getByPlaceholder("Comment on this spot")).toHaveValue("A bench here");
+  await main.getByRole("button", { name: "Add comment" }).click();
+  await expect(main.getByRole("status")).toContainText("A bench here");
 });
 
 test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {

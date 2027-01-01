@@ -240,7 +240,7 @@ function DemoContent() {
         </h1>
         <p>
           It stays in your browser. This site is a demo: the people, places and answers are made up, no AI model
-          is connected, and what you type is not sent anywhere.
+          is connected, and what you type is not sent anywhere. Speaking is different, and is explained below.
         </p>
         <p>This page describes how a prototype works. It is not a legal privacy notice.</p>
       </div>
@@ -250,6 +250,16 @@ function DemoContent() {
           The demo&apos;s answers are already in the page. Your question is not sent to this site, to an
           AI model or to a search. Closing or reloading the page clears it, with everything else you
           changed in the demo.
+        </p>
+      </Section>
+
+      <Section title="If you speak">
+        <p>
+          Some browsers can turn your voice into words, and there the boxes have a microphone. It is off
+          until you press it, and your browser asks you first. Where your browser can do this on your
+          own device, the demo asks it to. Otherwise the sound may go to the company that makes your
+          browser, or one it uses, under its own privacy terms. This site never receives the sound. The
+          words go in the box, and stay in your browser like anything you type.
         </p>
       </Section>
 
