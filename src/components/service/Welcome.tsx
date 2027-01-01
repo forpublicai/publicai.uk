@@ -11,27 +11,30 @@ const BOX = "size-5 shrink-0 accent-stone-900";
 
 /** The first visit: who they are, what is already known, and what to connect */
 export function Welcome() {
-  const { state, update } = useService();
+  const { state, update, shown } = useService();
+  const tour = shown?.welcome;
   const saved = state.people[state.role];
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(tour?.step ?? 0);
   const [name, setName] = useState(saved.name);
   const [area, setArea] = useState(saved.area);
-  const [household, setHousehold] = useState<string[]>([]);
+  const [household, setHousehold] = useState<string[]>(tour?.household ?? []);
   // Off until they say so: it opens records about them
-  const [records, setRecords] = useState(false);
+  const [records, setRecords] = useState(Boolean(tour));
   const [wrong, setWrong] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string[]>(state.connected);
+  if (tour && tour.chosen !== chosen) setChosen(tour.chosen);
   const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(step);
 
   useEffect(() => {
-    if (step === 0) return;
+    if (step === first.current) return;
     heading.current?.focus({ preventScroll: true });
     heading.current?.closest("[data-scroll]")?.scrollTo(0, 0);
   }, [step]);
 
   const found = lookUp(area, household, records);
   const kept = found.filter((f) => !wrong.includes(f.text));
-  const useful = new Set(["bins", "streets", "whats-on", "bbc-news", "govuk", ...kept.flatMap((f) => f.connection ?? [])]);
+  const useful = new Set(["bins", "streets", "whats-on", "bbc-news", "govuk", ...(household.includes("I look after someone") ? ["surgery", "neighbours"] : []), ...kept.flatMap((f) => f.connection ?? [])]);
   const suggested = CONNECTIONS.filter((c) => (useful.has(c.id) || state.connected.includes(c.id)) && !state.off.includes(c.id));
   const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 

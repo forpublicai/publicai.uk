@@ -1,7 +1,8 @@
 import type { SampleSource } from "@/lib/samples";
-import type { Person, PublicProject } from "@/lib/service-data";
+import type { PublicProject } from "@/lib/service-data";
 
-// Short stories the demo can be opened in, each told by the person it happens to. All made up, by
+// Short stories, each one a chat with the person it happens to. The tour in tour-data.ts plays them, and
+// the same chats can be carried on by hand. All made up, by
 // the rules at the top of samples.ts: Samplebury only, and never a real rule, time limit or fee.
 // What each one is meant to show sits in `why`, which is only ever shown outside the window.
 
@@ -32,34 +33,19 @@ export interface Beat {
 
 export interface Story {
   id: string;
-  /** Its button, above the window */
+  /** Its chapter in the tour, and its name in the list on the page */
   label: string;
   title: string;
-  person: Person;
-  connected: string[];
-  memories: string[];
   project?: PublicProject;
   beats: Beat[];
   why: string;
 }
-
-const person = (name: string, number: string, area: string, language = "English"): Person => ({
-  name,
-  phone: `7700 900${number}`,
-  email: `${name.split(" ")[0].toLowerCase()}@samplebury.example`,
-  area: `${area}, Samplebury`,
-  language,
-  about: "",
-});
 
 export const STORIES: Story[] = [
   {
     id: "mum",
     label: "Mum's coming home",
     title: "Mum's coming home",
-    person: person("Helen Marsh", "141", "Town centre"),
-    connected: ["surgery", "neighbours", "whats-on"],
-    memories: ["Looks after her mum, Jean", "Jean has said Helen can speak for her", "Works until six"],
     beats: [
       {
         when: "Thursday, 21:40",
@@ -95,9 +81,6 @@ export const STORIES: Story[] = [
     id: "corner",
     label: "The school corner",
     title: "The corner by the school",
-    person: person("Amy Doyle", "152", "Mill Lane"),
-    connected: ["streets", "neighbours"],
-    memories: ["Walks her daughter to Riverside Primary"],
     project: {
       id: "school-corner",
       name: "Mill Lane corner",
@@ -151,9 +134,6 @@ export const STORIES: Story[] = [
     id: "true",
     label: "Is this true?",
     title: "Is the water safe?",
-    person: person("Dev Malik", "163", "Mill Lane"),
-    connected: ["post", "neighbours"],
-    memories: ["Lives on Mill Lane", "In the parents' group"],
     beats: [
       {
         when: "Sunday, 19:05",
@@ -185,9 +165,6 @@ export const STORIES: Story[] = [
     id: "letter",
     label: "A letter from school",
     title: "List ze szkoły",
-    person: person("Halina Wójcik", "174", "Station Road", "Polski"),
-    connected: [],
-    memories: ["Reads Polish", "Has a son, Antek, who is nine"],
     beats: [
       {
         when: "Monday, 18:20",
@@ -217,43 +194,5 @@ export const STORIES: Story[] = [
       },
     ],
     why: "Nobody will get rich helping a mother read her own post. That's what public services are for.",
-  },
-  {
-    id: "joan",
-    label: "After Joan",
-    title: "Joan",
-    person: person("Alan Price", "185", "Mill Lane"),
-    connected: ["surgery", "library", "council-tax", "buses"],
-    memories: ["Was married to Joan for 44 years"],
-    beats: [
-      {
-        when: "Tuesday, 06:15",
-        says: "My wife died on Sunday. The surgery's just texted to remind her about a check-up",
-        answer: "I'm so sorry, Alan. That message should never have reached you.\n\nI can tell the places here that write to Joan. You'd say it once, to me, and not again to each of them. **None of this has to be today.**",
-        steps: [
-          { who: "Riverside Surgery", what: "Stop her reminders" },
-          { who: "Samplebury Council", what: "Put the council tax in your name. Keep the help with your bins, which Joan arranged" },
-          { who: "Samplebury Library", what: "Close her card" },
-          { who: "Samplebury Buses", what: "Cancel her pass" },
-        ],
-        next: "Please tell them",
-      },
-      {
-        when: "Tuesday, 09:30",
-        answer: "They all know now, and none of them will write to Joan again. The surgery is sorry about the text.\n\nShe had a book out, *The River at Night*. The library says to keep it as long as you like.\n\nI'll leave you be. Shall I look in on Friday?",
-        steps: [
-          { who: "Riverside Surgery", what: "Done", isDone: true },
-          { who: "Samplebury Council", what: "Done. The bins stay as they were", isDone: true },
-          { who: "Samplebury Library", what: "Done. No rush with the book", isDone: true },
-          { who: "Samplebury Buses", what: "Done", isDone: true },
-        ],
-        next: "Yes. Friday",
-      },
-      {
-        when: "Friday, 10:00",
-        answer: "Morning, Alan. Nothing needs doing.\n\nJoan's lunch club meets on Wednesday. They'd love to see you, or they could bring something round. Either is fine, and so is neither.",
-      },
-    ],
-    why: "He only had to say it once. That needs one front door that the council, the surgery and the library share, and a person who decides who is told.",
   },
 ];

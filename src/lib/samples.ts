@@ -1,6 +1,6 @@
 import type { ModeId } from "@/lib/modes";
 
-// The conversations in the demo. All of it is made up, and the bar outside the demo's window says so.
+// The conversations in the demo. All of it is made up, and the About page says so.
 // Inside the window they read as a normal service would, so they never mention a demo or a sample.
 // Before changing one:
 // - Keep to Samplebury, which doesn't exist, and to made-up papers, firms and guides. Never put
