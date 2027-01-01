@@ -8,7 +8,7 @@ const YEAR = "https://gds.blog.gov.uk/2026/07/01/gov-uk-app-one-year-of-easier-f
 const PROSPECT = "https://www.prospectmagazine.co.uk/ideas/media/69423/artificial-intelligence-journalism-reinvention";
 const NEWS_STUDY = "https://www.ebu.ch/news/2025/10/ai-s-systemic-distortion-of-news-is-consistent-across-languages-and-territories-international-study-by-public-service-broadcaste";
 const OPENAI = "https://www.gov.uk/government/news/openai-to-expand-into-uk-data-hosting-after-major-growth-deal";
-const RESET = "https://committees.parliament.uk/writtenevidence/165636/html/";
+const EVIDENCE = "https://committees.parliament.uk/writtenevidence/165636/html/";
 const COMMITTEE = "https://publications.parliament.uk/pa/cm5902/cmselect/cmcumeds/140/report.html";
 const WHITE_PAPER = "https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper";
 const NHS_APP = "https://www.england.nhs.uk/2025/12/record-numbers-using-nhs-app-to-manage-health/";
@@ -81,9 +81,9 @@ export function Pitch() {
           </Part>
           <Part title="What it is">
             <ul className="space-y-4">
-              <li><strong>A public option for AI.</strong> What the BBC is for news. You can still use any other assistant, and this one sets a standard for the rest.</li>
               <li><strong>An assistant anyone can use.</strong> As easy as the ones people already have, built on open models and answerable to the public here.</li>
               <li><strong>A way into public life.</strong> Bins, library books, planning notices, the surgery, the repair café, the headlines. You connect the ones you use.</li>
+              <li><strong>A public option for AI.</strong> What the BBC is for news. You can still use any other assistant, and this one sets a standard for the rest.</li>
               <li><strong>Something others can build on.</strong> A council, a charity or a small British company could add a service without building an assistant of its own.</li>
             </ul>
           </Part>
@@ -98,7 +98,9 @@ export function Pitch() {
             <p>People now ask an assistant what happened today. One in five UK adults <a href={OFCOM} className={LINK}>used AI to keep up with the news</a> in the past month. The answers often aren&apos;t good enough. In a study the BBC led in 2025, journalists checked more than 3,000 of them, and <a href={NEWS_STUDY} className={LINK}>45% had at least one significant problem</a>. In 2026 Full Fact tested five chatbots for 70 days and found <a href={FULL_FACT} className={LINK}>old figures given as current, and different answers on different days</a>.</p>
             <p>Part of the cause may be money. Many publishers block assistants that take their work for nothing, so answers get built from whatever is left. A public service can do the opposite: license the reporting, name the reporter, link to the story and pay for it.</p>
             <p>So we&apos;d start with checking. Did this happen? Who reported it, and when? People ask that every day, and a wrong answer does harm. It also runs the other way: when 212 people ask about the same rumour, a newsroom should hear about it.</p>
-            <p>The BBC is the obvious place to begin, because it is still <a href={OFCOM} className={LINK}>where most people get their news</a>. Its Charter runs out at the end of December 2027, and the next one is being written now. The government&apos;s <a href={WHITE_PAPER} className={LINK}>white paper</a> would give it a new core purpose in research and technology, AI included. Reset Tech <a href={RESET} className={LINK}>told Parliament</a> that the BBC should build a public service assistant on open models, and license its journalism to other AI companies on fair terms. MPs <a href={COMMITTEE} className={LINK}>reported the idea</a>, though they didn&apos;t rule on it. Local papers and other publishers should be able to join on the same terms.</p>
+            <p>The BBC is the obvious place to begin, because it is still <a href={OFCOM} className={LINK}>where most people get their news</a>. Its Charter runs out at the end of December 2027, and the next one is being written now. The government&apos;s <a href={WHITE_PAPER} className={LINK}>white paper</a> would give it a new core purpose in research and technology, AI included.</p>
+            <p><strong>We aren&apos;t the first to say the BBC should do this.</strong> In October 2026 the committee of MPs looking at the Charter <a href={COMMITTEE} className={LINK}>reported the idea</a>: a public service AI model, made by the BBC with AI companies, that people could trust as an alternative. It didn&apos;t rule on that, but it did recommend giving the BBC a public purpose on innovation and technology. <a href={EVIDENCE} className={LINK}>Evidence sent to the committee</a> sets out how an assistant could work.</p>
+            <p>It shouldn&apos;t stop at the BBC. Local papers and other publishers should be able to join on the same terms.</p>
           </Use>
           <Use name="The NHS" title="Good for the NHS" chapter="mum" watch="Mum's coming home">
             <p>On an average day in August 2026, <a href={DELAYS} className={LINK}>13,704 people in England&apos;s acute hospitals</a> were well enough to leave and still there. The main reason is a lack of care or beds elsewhere, and no assistant can make up for that. But some of the work of going home is messages, between a ward, a surgery, a council and a family that all keep separate lists.</p>
@@ -179,7 +181,7 @@ export function Pitch() {
       <footer className="border-t border-stone-300">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-sm text-stone-600">
           <span className="relative h-8 w-32"><Image src="/public-AI-logo.png" alt="Public AI" fill sizes="128px" className="object-contain object-left" /></span>
-          <p className="flex-1 basis-72">This is a proposal. No public body named here has endorsed it.</p>
+          <p className="flex-1 basis-72">This is a proposal. No public body named here has endorsed it, and no company or charity is putting it forward.</p>
           <Link href="/privacy" className={`inline-flex min-h-11 items-center ${LINK}`}>Privacy</Link>
         </div>
       </footer>

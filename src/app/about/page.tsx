@@ -35,7 +35,7 @@ export default function AboutPage() {
           <p className="text-xl">This site shows what a public AI service for the UK could be like. It is a demo, not a working service, and not part of the government.</p>
         </div>
         <Part title="What you can do here">
-          <p>Try <Link href="/" className={LINK}>the demo</Link>. Play the four-minute tour, which follows Helen as her mum comes home from hospital. Pause it anywhere and click around yourself: what you click is explained underneath. You can also join as someone new, or see what an administrator sees. Then read <Link href="/#proposal" className={LINK}>the proposal</Link>, which says why we think the UK should have a service like this and how it compares with GOV.UK Chat.</p>
+          <p>Try <Link href="/" className={LINK}>the demo</Link>. Play the four-minute tour, which follows Helen as her mum comes home from hospital. Pause it anywhere and click around yourself: what you click is explained underneath. You can also see it as Halina, whose letters come in a language she doesn&apos;t read, or as Priya, who runs it. Then read <Link href="/#proposal" className={LINK}>the proposal</Link>, which says why we think the UK should have a service like this and how it compares with GOV.UK Chat.</p>
         </Part>
         <Part title="What is real">
           <p>The proposal is real, and its facts link to their sources. Everything in the demo is made up: the people, the town, the council and the answers. No AI model is connected, and no council, broadcaster or public body is taking part. The voices in the tour are made by a computer.</p>

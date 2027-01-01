@@ -16,25 +16,40 @@ import { Welcome } from "./Welcome";
 import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
-import { CHAPTERS, SCENES, shownIn, type Scene } from "./tour-data";
+import { CHAPTERS, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
 import { FOCUS, Initials, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
 
-const VIEWS: Record<Role, string> = { resident: "Helen, a resident", newcomer: "Someone new", admin: "Priya, who runs it" };
+/** Who the service can be seen as, where the tour gets to them, and where looking around as them begins */
+const VIEWS: { role: Role; label: string; chapter: Chapter; place: string; intro: string }[] = [
+  { role: "resident", label: "Helen, a resident", chapter: "joining", place: "home", intro: "Helen works until six. Her daughter is at the primary school, and her mum lives on her own. Click anything, and this space says why it works the way it does." },
+  { role: "neighbour", label: "Halina, a mum", chapter: "letter", place: "chat/letter", intro: "Halina reads Polish. Her nine-year-old usually translates for her, and this letter is about him. Press the red button to carry on for her." },
+  { role: "admin", label: "Priya, who runs it", chapter: "admin", place: "admin", intro: "Priya looks after the service for the town. She sees how it's doing and approves what changes, and she can't read anyone's chats." },
+];
 
 const never = () => () => {};
 
+interface Used {
+  name: string;
+  at: string;
+  /** Someone just chosen, who is introduced first */
+  intro?: string;
+}
+
 /** The space under the window: what is being said, or why the thing just used works the way it does. It is no part of the service. */
-function Explainer({ state, scene, isPoster, used, onFillCode }: { state: State; scene?: Scene; isPoster: boolean; used: { name: string; at: string }; onFillCode: () => void }) {
+function Explainer({ state, playing, isPoster, used, onFillCode }: { state: State; playing?: Scene; isPoster: boolean; used: Used; onFillCode: () => void }) {
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
+  const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
   const hasSharedLink = useSyncExternalStore(never, () => packedInAddress(window.location) !== null, () => false);
-  const isCode = !scene && state.codeSent && !state.signedIn;
+  const isCode = !playing && state.codeSent && !state.signedIn;
   // It belongs to the chat it was said in, which is the newest, and gives way to what is pressed there
   const isAsked = place[0] === "chat" && place[1] === state.chats[0]?.id;
   const fallback = isAsked && (state.fallback === "urgent" || !isExplained(pressed)) ? state.fallback : null;
-  const title = scene ? CHAPTERS[scene.chapter] : isPoster ? "How this works" : fallback || isCode ? "About this demo" : "Why it works like this";
+  // The film says nothing about a link that can't be opened
+  const scene = hasSharedLink && isPoster ? undefined : playing;
+  const title = scene ? CHAPTERS[scene.chapter] : fallback || isCode || hasSharedLink ? "About this demo" : person ? `Meet ${person.label.split(",")[0]}` : "Why it works like this";
   return (
     <aside aria-label="About this demo" className="min-h-33 px-4 pt-3 md:min-h-22 md:px-0">
       <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">{title}</h2>
@@ -49,8 +64,8 @@ function Explainer({ state, scene, isPoster, used, onFillCode }: { state: State;
           <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. <button type="button" onClick={onFillCode} className={`-my-3 min-h-11 rounded-full px-2 font-semibold underline underline-offset-4 ${NOTE_FOCUS}`}>Fill it in</button></>
         ) : hasSharedLink ? (
           <>Your link holds a shared conversation, which can&apos;t be opened in this demo.</>
-        ) : isPoster ? (
-          <>Play it like a film, drag the slider to go back or forward, and pause to take over. Whatever you click, this space says why it&apos;s there.</>
+        ) : person ? (
+          person.intro
         ) : (
           reasonFor(state, place, pressed)
         )}
@@ -59,19 +74,17 @@ function Explainer({ state, scene, isPoster, used, onFillCode }: { state: State;
   );
 }
 
-/** Over the window, until someone chooses */
-function Poster({ onWatch, onLook }: { onWatch: () => void; onLook: () => void }) {
+/** Over the window while the tour plays behind it without sound, until someone chooses. To one side where there is room, so that the film can be seen */
+function Poster({ onWatch, onLook, onTake }: { onWatch: () => void; onLook: () => void; onTake: () => void }) {
   return (
-    <div onClick={onLook} className="absolute inset-0 z-10 flex overflow-y-auto bg-stone-900/45 p-4">
-      <div onClick={(e) => e.stopPropagation()} className="m-auto w-full max-w-md space-y-4 bg-white p-6 md:space-y-5 md:p-9">
-        <h2 className="font-serif text-2xl font-semibold leading-tight text-stone-900 md:text-3xl">Helen&apos;s mum comes home from hospital tomorrow</h2>
-        <p className="leading-relaxed text-stone-700">See what a public AI service could do for her, her street and her town. Four minutes, with sound.</p>
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          <button type="button" onClick={onWatch} className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c93418] px-6 font-semibold text-white hover:bg-[#b02c13] focus-visible:ring-offset-2 ${NOTE_FOCUS}`}>
-            <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>Watch the demo
-          </button>
-          <button type="button" onClick={onLook} className={`min-h-12 rounded-full px-2 font-semibold text-stone-900 underline underline-offset-4 ${NOTE_FOCUS}`}>Look around yourself</button>
-        </div>
+    <div onClick={onTake} className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden @3xl:justify-end @3xl:pr-10">
+      <div onClick={(e) => e.stopPropagation()} className="flex size-[min(21.5rem,96vw)] shrink-0 flex-col items-center justify-center gap-3 rounded-full bg-white/80 px-8 text-center shadow-[0_0_4rem_rgb(28_25_23/0.28)] backdrop-blur-md @3xl:size-[25rem] @3xl:gap-4">
+        <h2 className="font-serif text-2xl font-semibold leading-tight text-balance text-stone-900 md:text-3xl">Helen&apos;s mum comes home from hospital tomorrow</h2>
+        <p className="text-[0.9375rem] leading-snug text-balance text-stone-800 md:text-base">Four minutes, with sound. Stop it and click around whenever you like.</p>
+        <button type="button" onClick={onWatch} className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c93418] px-6 font-semibold text-white hover:bg-[#b02c13] focus-visible:ring-offset-2 ${NOTE_FOCUS}`}>
+          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>Watch the demo
+        </button>
+        <button type="button" onClick={onLook} className={`-mt-1 min-h-11 rounded-full px-3 font-semibold text-stone-900 underline underline-offset-4 ${NOTE_FOCUS}`}>Look around yourself</button>
       </div>
     </div>
   );
@@ -223,32 +236,33 @@ const FRAMES = {
 const WATCH = /^#watch(?:-(\w+))?$/;
 
 export function ServiceDemo() {
-  const [state, setState] = useState(() => startAs("resident"));
+  const [state, setState] = useState(() => SCENES[0].state());
   const [code, setCode] = useState("");
   const [frame, setFrame] = useState<keyof typeof FRAMES>("desktop");
   const [isPoster, setPoster] = useState(true);
   // The scene in the window, until someone takes over
-  const [scene, setScene] = useState<number | null>(null);
+  const [scene, setScene] = useState<number | null>(0);
   const [count, setCount] = useState(0);
   // Changes when what is in the window is someone else's, or another visit
-  const [visit, setVisit] = useState("start");
+  const [visit, setVisit] = useState("scene 0");
   // What was used last, and where that left the window. Somewhere else, it no longer needs explaining
-  const [used, setUsed] = useState({ name: "", at: "" });
+  const [used, setUsed] = useState<Used>({ name: "", at: "" });
   const tour = useRef<TourHandle>(null);
   const section = useRef<HTMLElement>(null);
   const view = useRef<HTMLDivElement>(null);
+  const isAsked = useRef(false);
 
   const update = useCallback((change: (s: State) => Partial<State>) => setState((s) => ({ ...s, ...change(s) })), []);
   const shown = useMemo(() => (scene === null ? undefined : shownIn(SCENES[scene], count)), [scene, count]);
   const service = useMemo(() => ({ state, update, shown }), [state, update, shown]);
 
-  const onScene = useCallback((i: number, isLive: boolean) => {
+  const onScene = useCallback((i: number, isLive: boolean, isQuiet: boolean) => {
     const next = SCENES[i];
     const s = next.state();
     const answer = next.place.startsWith("chat/") ? s.chats.find((c) => `chat/${c.id}` === next.place)?.messages.at(-1) : undefined;
     setState(isLive && answer ? { ...s, arriving: answer.id } : s);
     setScene(i);
-    setPoster(false);
+    if (!isQuiet) setPoster(false);
     setVisit(s.signedIn && s.welcomed ? next.chapter : `scene ${i}`);
   }, []);
 
@@ -269,23 +283,40 @@ export function ServiceDemo() {
     const watch = () => {
       const asked = WATCH.exec(window.location.hash);
       if (!asked) return;
+      isAsked.current = true;
       // So that the same link works a second time
       window.location.replace("#/home");
       section.current?.scrollIntoView({ block: "start" });
       tour.current?.watch(asked[1]);
     };
     watch();
+    if (!isAsked.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) tour.current?.preview();
     window.addEventListener("hashchange", watch);
     return () => window.removeEventListener("hashchange", watch);
   }, []);
 
   const see = (role: Role) => {
-    takeOver();
+    const { chapter, place, intro } = VIEWS.find((v) => v.role === role)!;
+    if (isPoster) return tour.current?.watch(chapter);
+    if (scene !== null) return tour.current?.goTo(chapter);
     setCode("");
     setVisit(role);
-    // What people changed stays changed from one of them to the next, but the tour's own doings don't
-    setState((s) => (scene === null && s.signedIn && role !== "newcomer" ? { ...s, ...switchTo(role, s) } : startAs(role)));
-    go(role === "admin" ? "admin" : "home");
+    setUsed({ name: "", at: "", intro });
+    // What people changed stays changed from one of them to the next
+    setState((s) => (s.signedIn ? { ...s, ...switchTo(role, s) } : startAs(role)));
+    tour.current?.mark(chapter);
+    go(place);
+  };
+
+  const lookAround = () => {
+    tour.current?.stop();
+    tour.current?.mark("joining");
+    setPoster(false);
+    setScene(null);
+    setCode("");
+    setVisit("resident");
+    setState(startAs("resident"));
+    setUsed({ name: "", at: "", intro: VIEWS[0].intro });
   };
 
   return (
@@ -296,9 +327,9 @@ export function ServiceDemo() {
           data-service
           style={{ "--accent": state.settings.accent } as React.CSSProperties}
           className={`@container relative overflow-hidden bg-white text-stone-900 ${FRAMES[frame]}`}
-          onPointerDownCapture={() => scene !== null && takeOver()}
-          onWheelCapture={() => scene !== null && takeOver()}
-          onKeyDownCapture={() => scene !== null && takeOver()}
+          onPointerDownCapture={() => scene !== null && !isPoster && takeOver()}
+          onWheelCapture={() => scene !== null && !isPoster && takeOver()}
+          onKeyDownCapture={() => scene !== null && !isPoster && takeOver()}
           onClick={(e) => {
             const on = (e.target as Element).closest("button, a, label, [role=switch]");
             // A link leads somewhere, and that is what to explain
@@ -309,14 +340,13 @@ export function ServiceDemo() {
             <ServiceContext value={service}>{!state.signedIn ? <SignIn key={visit} code={shown?.code ?? code} setCode={setCode} /> : state.welcomed ? <Shell key={visit} tourPlace={scene === null ? undefined : SCENES[scene].place} /> : <Welcome key={visit} />}</ServiceContext>
           </div>
           <Pointer />
-          {isPoster && <Poster onWatch={() => tour.current?.watch()} onLook={takeOver} />}
+          {isPoster && <Poster onWatch={() => tour.current?.watch()} onLook={lookAround} onTake={takeOver} />}
         </div>
-        <Explainer state={state} scene={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} onFillCode={() => setCode(SIGN_IN_CODE)} />
+        <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} onFillCode={() => setCode(SIGN_IN_CODE)} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-3 md:px-0">
           <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
-          <select aria-label="See it as" value={scene === null ? state.role : ""} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${NOTE_FOCUS}`}>
-            {scene !== null && <option value="" disabled>See it as…</option>}
-            {(["resident", "newcomer", "admin"] as const).map((role) => <option key={role} value={role}>{VIEWS[role]}</option>)}
+          <select aria-label="See it as" value={state.role === "newcomer" ? "resident" : state.role} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${NOTE_FOCUS}`}>
+            {VIEWS.map(({ role, label }) => <option key={role} value={role}>{label}</option>)}
           </select>
           <div role="group" aria-label="Preview size" className="hidden shrink-0 gap-2 md:flex">
             {(["desktop", "mobile"] as const).map((f) => (

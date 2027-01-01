@@ -70,6 +70,26 @@ export interface TourHandle {
   /** Stops, and leaves the window to whoever wants it */
   stop: () => void;
   watch: (chapter?: string) => void;
+  /** Plays without sound, behind the opening, until someone chooses */
+  preview: () => void;
+  /** Goes to a chapter, and carries on playing if it was */
+  goTo: (chapter: string) => void;
+  /** Moves the slider to a chapter, and leaves the window alone */
+  mark: (chapter: string) => void;
+}
+
+const COLUMNS = 5;
+const TILE = { width: 208, height: 116 };
+
+/** What the slider would go to, over the place it is pointed at. scripts/tour-previews.mjs makes the pictures */
+function Peek({ x, t }: { x: string; t: number }) {
+  const i = sceneAt(t);
+  return (
+    <span aria-hidden data-peek className="pointer-events-none absolute bottom-10 z-20 -translate-x-1/2 bg-white p-1.5 text-left shadow-lg shadow-stone-900/25" style={{ left: x }}>
+      <span className="block bg-stone-100" style={{ ...TILE, backgroundImage: "url(/tour/previews.webp)", backgroundSize: `${COLUMNS * TILE.width}px auto`, backgroundPosition: `-${(i % COLUMNS) * TILE.width}px -${Math.floor(i / COLUMNS) * TILE.height}px` }} />
+      <span className="mt-1 flex justify-between gap-3 px-1 text-sm leading-tight text-stone-900"><strong>{CHAPTERS[SCENES[i].chapter]}</strong><span className="tabular-nums text-stone-600">{clock(t)}</span></span>
+    </span>
+  );
 }
 
 export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
@@ -78,16 +98,19 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   view: React.RefObject<HTMLDivElement | null>;
   /** Whether the window is showing the tour, or what someone did after leaving it */
   isOn: boolean;
-  onScene: (index: number, isLive: boolean) => void;
+  onScene: (index: number, isLive: boolean, isQuiet: boolean) => void;
   onFill: (count: number) => void;
   onEnd: () => void;
 }) {
   const [time, setTime] = useState(0);
   const [isPlaying, setPlaying] = useState(false);
   const [isMuted, setMuted] = useState(false);
+  // Playing behind the opening, with no sound asked for
+  const [isQuiet, setQuiet] = useState(false);
+  const [peek, setPeek] = useState<{ x: string; t: number } | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   // What the next frame needs, kept out of the render
-  const at = useRef({ t: 0, scene: -1, count: -1, from: new Map<Element, number>(), wait: 0, frame: 0, last: 0, isSilent: false, wasPlaying: false });
+  const at = useRef({ t: 0, scene: -1, count: -1, from: new Map<Element, number>(), wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
 
   const draw = useCallback(() => drawAt(view, at.current), [view]);
 
@@ -97,7 +120,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     const i = sceneAt(t);
     if (i !== now.scene) {
       Object.assign(now, { scene: i, from: new Map(), count: -1, wait: 6 });
-      onScene(i, isLive);
+      onScene(i, isLive, now.isQuiet);
     }
     const count = filled(SCENES[i], t - STARTS[i]);
     if (count !== now.count) {
@@ -110,34 +133,46 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   const halt = useCallback(() => {
     cancelAnimationFrame(at.current.frame);
     audio.current?.pause();
+    at.current.isQuiet = false;
     setPlaying(false);
+    setQuiet(false);
   }, []);
 
-  const play = useCallback((from: number) => {
+  const play = useCallback((from: number, quietly = false) => {
     const now = at.current;
     const sound = audio.current!;
     cancelAnimationFrame(now.frame);
     now.last = performance.now();
     // So that the scene is put back as it was, if someone has been using the window
     now.scene = -1;
+    now.isSilent = now.isQuiet = quietly;
     show(from, true);
     setPlaying(true);
-    now.isSilent = false;
-    if (sound.error) sound.load();
-    sound.currentTime = from;
-    sound.play().catch((e: Error) => {
-      if (e.name === "AbortError") return;
-      // A browser that won't start with sound will often start without it
-      sound.muted = true;
-      setMuted(true);
-      return sound.play().catch((again: Error) => { if (again.name !== "AbortError") now.isSilent = true; });
-    });
+    setQuiet(quietly);
+    if (!quietly) {
+      if (sound.error) sound.load();
+      sound.currentTime = from;
+      sound.play().catch((e: Error) => {
+        if (e.name === "AbortError") return;
+        // A browser that won't start with sound will often start without it
+        sound.muted = true;
+        setMuted(true);
+        return sound.play().catch((again: Error) => { if (again.name !== "AbortError") now.isSilent = true; });
+      });
+    }
     const next = (ms: number) => {
-      const since = Math.min(0.25, (ms - now.last) / 1000);
+      // Behind the opening it waits while the page is scrolled past it
+      const isAway = now.isQuiet && (view.current?.getBoundingClientRect().bottom ?? 0) < 0;
+      const since = isAway ? 0 : Math.min(0.25, (ms - now.last) / 1000);
       now.last = ms;
       // The recording keeps the time. Without it, a clock does
       const t = now.isSilent ? now.t + since : Math.max(sound.currentTime, sound.seeking ? now.t : 0);
-      if (t >= LENGTH - 0.15 || sound.ended) {
+      if (t >= LENGTH - 0.15 || (!now.isSilent && sound.ended)) {
+        if (now.isQuiet) {
+          now.t = 0;
+          now.frame = requestAnimationFrame(next);
+          return;
+        }
         halt();
         setTime(LENGTH);
         now.t = LENGTH;
@@ -151,7 +186,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
       now.frame = requestAnimationFrame(next);
     };
     now.frame = requestAnimationFrame(next);
-  }, [show, draw, halt, onEnd]);
+  }, [show, draw, halt, onEnd, view]);
 
   const resume = () => play(at.current.t >= LENGTH - 0.2 ? 0 : at.current.t);
 
@@ -162,7 +197,13 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
       draw();
     },
     watch: (chapter) => play(chapter ? chapterStart(chapter) ?? 0 : 0),
-  }), [halt, play, draw]);
+    preview: () => play(0, true),
+    goTo: (chapter) => (isPlaying ? play(chapterStart(chapter)) : show(chapterStart(chapter), false)),
+    mark: (chapter) => {
+      at.current.t = chapterStart(chapter);
+      setTime(at.current.t);
+    },
+  }), [halt, play, draw, show, isPlaying]);
 
   // After a move of the slider, once the window has changed
   useEffect(() => {
@@ -178,6 +219,13 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     if (at.current.wasPlaying) resume();
     at.current.wasPlaying = false;
   };
+  const point = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== "mouse" && e.type !== "pointerdown" && !e.currentTarget.hasPointerCapture(e.pointerId) && !peek) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const t = Math.min(LENGTH - 1, Math.max(0, ((x - 8) / (box.width - 16)) * LENGTH));
+    setPeek({ x: `clamp(50px, ${Math.round(x)}px, calc(100% + 20px))`, t });
+  };
   const chapter = SCENES[sceneAt(time)].chapter;
   const chapters = Object.keys(CHAPTERS) as Chapter[];
   const ROUND = `flex size-11 shrink-0 items-center justify-center rounded-full ${FOCUS}`;
@@ -185,11 +233,12 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   return (
     <>
       <audio ref={audio} src="/tour/narration.mp3" preload="none" muted={isMuted} onError={() => { at.current.isSilent = true; }} />
-      <div role="group" aria-label="Tour" className="flex min-w-0 flex-1 basis-80 items-center gap-1">
+      <div role="group" aria-label="Tour" data-scenes={JSON.stringify(STARTS.slice(1).concat(LENGTH))} className="flex min-w-0 flex-1 basis-80 items-center gap-1">
         <button type="button" aria-label={isPlaying ? "Pause" : "Play"} onClick={() => (isPlaying ? halt() : resume())} className={`${ROUND} bg-stone-900 text-white hover:bg-stone-700 focus-visible:ring-offset-2`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={isPlaying ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5v14l11-7z"} /></svg>
         </button>
-        <span className="relative ml-2 flex h-11 min-w-0 flex-1 items-center">
+        <span className="relative ml-2 flex h-11 min-w-0 flex-1 items-center" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setPeek(null)} onPointerCancel={() => setPeek(null)} onPointerUp={(e) => e.pointerType !== "mouse" && setPeek(null)}>
+          {peek && <Peek {...peek} />}
           <input
             type="range" min={0} max={Math.floor(LENGTH)} step={0.5} value={Math.min(time, Math.floor(LENGTH))}
             aria-label="Where the tour has got to" aria-valuetext={`${clock(time)}, ${CHAPTERS[chapter]}`}
@@ -203,11 +252,16 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
             }}
             className={`h-11 w-full cursor-pointer rounded-full accent-stone-900 ${FOCUS}`}
           />
-          {chapters.slice(1).map((c) => <span key={c} aria-hidden className="pointer-events-none absolute bottom-1.5 h-1.5 w-0.5 bg-stone-500" style={{ left: `calc(8px + (100% - 16px) * ${chapterStart(c) / LENGTH})` }} />)}
+          {/* The chapters, under the slider. The one pointed at stands out */}
+          {chapters.map((c, i) => {
+            const [start, end] = [chapterStart(c), i + 1 < chapters.length ? chapterStart(chapters[i + 1]) : LENGTH];
+            const isPointed = peek && SCENES[sceneAt(peek.t)].chapter === c;
+            return <span key={c} aria-hidden className={`pointer-events-none absolute bottom-1.5 h-1 ${isPointed ? "bg-stone-900" : "bg-stone-400"}`} style={{ left: `calc(8px + (100% - 16px) * ${start / LENGTH})`, width: `calc((100% - 16px) * ${(end - start) / LENGTH} - 2px)` }} />;
+          })}
         </span>
         <span aria-hidden className="w-20 shrink-0 text-center text-sm tabular-nums text-stone-600">{clock(time)} / {clock(LENGTH)}</span>
-        <button type="button" aria-label="Sound" aria-pressed={!isMuted} onClick={() => setMuted(!isMuted)} className={`${ROUND} hover:bg-stone-300/60`}>
-          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${isMuted ? "M16 9.5l5 5M21 9.5l-5 5" : "M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"}`} /></svg>
+        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={() => (isQuiet ? play(at.current.t) : setMuted(!isMuted))} className={`${ROUND} hover:bg-stone-300/60`}>
+          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${isMuted || isQuiet ? "M16 9.5l5 5M21 9.5l-5 5" : "M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"}`} /></svg>
         </button>
       </div>
     </>

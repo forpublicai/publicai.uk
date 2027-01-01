@@ -8,7 +8,7 @@ import {
   ROLES, type Change, type Person, type PublicProject, type Release, type Role, type Settings,
 } from "@/lib/service-data";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
-import { HALINA, STORIES, type Step, type Story } from "@/lib/story-data";
+import { STORIES, type Step, type Story } from "@/lib/story-data";
 import { ADMIN_INBOX, ADMIN_PROJECTS, RESIDENT_INBOX, RESIDENT_PROJECTS, type InboxItem, type Project } from "@/lib/project-data";
 
 // The demo's whole state. It lives in this page's memory alone: nothing is sent or stored, and a
@@ -162,6 +162,14 @@ const RESIDENT: Personal = {
   following: ["riverside-park", "library", "service"],
 };
 
+const NEIGHBOUR: Personal = {
+  ...NOBODY,
+  welcomed: true,
+  memories: ["Reads Polish", "Has a son, Antek, who is nine"],
+  chats: [storyChat("letter", 0)],
+  following: ["library"],
+};
+
 const ADMIN: Personal = {
   ...NOBODY,
   welcomed: true,
@@ -177,7 +185,7 @@ const ADMIN: Personal = {
 export const START: State = {
   ...NOBODY,
   role: "newcomer",
-  others: { newcomer: NOBODY, resident: RESIDENT, admin: ADMIN },
+  others: { newcomer: NOBODY, resident: RESIDENT, neighbour: NEIGHBOUR, admin: ADMIN },
   signedIn: false,
   codeSent: false,
   way: "phone",
@@ -250,13 +258,11 @@ export function residentAt(beats: [id: string, beat: number][], settled = false)
 }
 
 /** The resident before they have joined */
-export const joining = (): State => ({ ...START, people: { ...PEOPLE, newcomer: PEOPLE.resident } });
+export const joining = (): State => START;
 
 /** The neighbour the school wrote to */
-export const halinaAt = (beat: number): State => {
-  const s = startAs("resident");
-  return { ...s, people: { ...PEOPLE, resident: HALINA.person }, memories: HALINA.memories, connected: [], projects: [], inbox: [], chats: [storyChat("letter", beat)], following: ["library"] };
-};
+/** Halina, whose letter comes in a language they don't read, as far into it as `beat` */
+export const halinaAt = (beat: number): State => ({ ...startAs("neighbour"), chats: [storyChat("letter", beat)] });
 
 /** Publishes a change as a new release */
 export const release = (s: State, title: string, settings: Settings, changeId?: number): Partial<State> => ({
