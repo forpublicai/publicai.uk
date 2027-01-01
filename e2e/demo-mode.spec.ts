@@ -315,6 +315,7 @@ test("choosing a person goes to their part of the tour, or to their own account"
 
 test("pointing at the slider shows which chapter is there", async ({ page }) => {
   await page.goto(origin);
+  await slider(page).scrollIntoViewIfNeeded();
   const box = (await slider(page).boundingBox())!;
   const middle = (STARTS[SCENES.findIndex((s) => s.chapter === "corner")] + 5) / LENGTH;
   await page.mouse.move(box.x + 8 + (box.width - 16) * middle, box.y + box.height / 2);
@@ -756,7 +757,7 @@ test("a profile is saved, and nobody else sees it", async ({ page }) => {
   await expect(service(page)).not.toContainText("A letter about a debt");
 });
 
-test("a shared conversation isn't shown, and the bar says why", async ({ page }) => {
+test("a shared conversation isn't shown, and the opening says why", async ({ page }) => {
   const link = conversationLink(origin, {
     mode: "justice",
     messages: [
@@ -765,9 +766,10 @@ test("a shared conversation isn't shown, and the bar says why", async ({ page })
     ],
   })!;
   await page.goto(link);
-  await expect(bar(page)).toContainText("a shared conversation, which can't be opened in this demo");
+  const note = page.getByRole("status").filter({ hasText: "a shared conversation, which can't be opened in this demo" });
+  await expect(note).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 390, height: 664 });
-  await expect(page.getByRole("status").filter({ hasText: "a shared conversation" })).toBeInViewport({ ratio: 1 });
+  await expect(note).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("A forged answer")).toHaveCount(0);
 });
 
@@ -810,7 +812,6 @@ async function fits(page: Page, places: string[]) {
 test("the opening choice can be reached on a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 553 });
   await page.goto(origin);
-  await expect(page.getByText("A demo", { exact: true })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("heading", { name: "What if the UK had its own public AI?" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Look around yourself" })).toBeInViewport({ ratio: 1 });
 });

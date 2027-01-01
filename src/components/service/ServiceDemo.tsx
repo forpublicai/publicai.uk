@@ -41,17 +41,15 @@ interface Used {
 }
 
 /** The space under the window: what is being said, or why the thing just used works the way it does. It is no part of the service. */
-function Explainer({ state, playing, isPoster, isAsked: isWhy, used }: { state: State; playing?: Scene; isPoster: boolean; isAsked: boolean; used: Used }) {
+function Explainer({ state, playing: scene, isAsked: isWhy, used }: { state: State; playing?: Scene; isAsked: boolean; used: Used }) {
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
   const hasSharedLink = useSharedLink();
-  const isCode = !playing && state.codeSent && !state.signedIn;
+  const isCode = !scene && state.codeSent && !state.signedIn;
   // It belongs to the chat it was said in, which is the newest, and gives way to what is pressed there
   const isAsked = place[0] === "chat" && place[1] === state.chats[0]?.id;
   const fallback = isAsked && (state.fallback === "urgent" || !isExplained(pressed)) ? state.fallback : null;
-  // The film says nothing about a link that can't be opened
-  const scene = hasSharedLink && isPoster ? undefined : playing;
   const title = scene ? CHAPTERS[scene.chapter] : fallback || isCode || hasSharedLink ? "About this demo" : person ? `Meet ${person.label.split(",")[0]}` : "Why it works like this";
   // On a phone the service needs the room, so why something works as it does is said when it is asked for
   const isNeeded = Boolean(fallback || isCode || hasSharedLink || person);
@@ -80,21 +78,19 @@ function Explainer({ state, playing, isPoster, isAsked: isWhy, used }: { state: 
   );
 }
 
-/** What this is, before anything else. Over the window on a large screen, and above it on a phone. The tour plays without sound until someone chooses. */
-function Poster({ isWide, onWatch, onLook }: { isWide: boolean; onWatch: () => void; onLook: () => void }) {
+/** What this is, before anything else. Under it the tour plays without sound until someone chooses. */
+function Opening({ onWatch, onLook }: { onWatch: () => void; onLook: () => void }) {
   const hasSharedLink = useSharedLink();
   return (
-    <div className="flex items-center justify-center md:absolute md:inset-0 md:z-30 md:overflow-hidden">
-      <div onClick={(e) => e.stopPropagation()} className={`flex shrink-0 flex-col items-center justify-center gap-3 px-6 pb-7 pt-6 text-center max-md:w-full md:rounded-full md:bg-white/80 md:px-8 md:py-0 md:shadow-[0_0_4rem_rgb(28_25_23/0.28)] md:backdrop-blur-md ${isWide ? "md:size-[26rem]" : "md:size-[21.5rem]"}`}>
-        {/* On a large screen this is under the window */}
-        {hasSharedLink && <p role="status" className="text-[0.9375rem] leading-snug text-stone-800 md:hidden">{NO_SHARED_CHAT}</p>}
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">A demo</p>
-        <h2 className={`font-serif text-[1.75rem] font-semibold leading-tight text-balance text-stone-900 ${isWide ? "" : "md:text-2xl"}`}>What if the UK had its own public AI?</h2>
-        <p className="max-w-xs text-base leading-snug text-balance text-stone-800">Helen&apos;s mum comes home from hospital tomorrow. See how it helps, in four minutes, with sound.</p>
+    <div className="flex flex-col items-center gap-3 px-6 pb-7 pt-6 text-center md:gap-4 md:pb-8 md:pt-8">
+      {hasSharedLink && <p role="status" className="text-[0.9375rem] leading-snug text-stone-800">{NO_SHARED_CHAT}</p>}
+      <h2 className="font-serif text-[1.75rem] font-semibold leading-tight text-balance text-stone-900 md:text-5xl">What if the UK had its own public AI?</h2>
+      <p className="max-w-xs text-base leading-snug text-balance text-stone-800 md:max-w-none md:text-xl">Helen&apos;s mum comes home from hospital tomorrow. See how it helps, in four minutes, with sound.</p>
+      <div className="flex flex-col items-center gap-3 md:flex-row md:gap-4">
         <button type="button" onClick={onWatch} className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c93418] px-6 font-semibold text-white hover:bg-[#b02c13] focus-visible:ring-offset-2 ${NOTE_FOCUS}`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>Watch the demo
         </button>
-        <button type="button" onClick={onLook} className={`-my-1 min-h-11 rounded-full px-3 font-semibold text-stone-900 underline underline-offset-4 ${NOTE_FOCUS}`}>Look around yourself</button>
+        <button type="button" onClick={onLook} className={`min-h-11 rounded-full px-3 font-semibold text-stone-900 underline underline-offset-4 max-md:-my-1 ${NOTE_FOCUS}`}>Look around yourself</button>
       </div>
     </div>
   );
@@ -341,6 +337,8 @@ export function ServiceDemo() {
       if (!phone.matches && at !== null) section.current?.scrollIntoView({ block: "start" });
     };
     fit();
+    // The opening has gone from above it. Chosen from further down, the window could be out of sight
+    if (!phone.matches && place.getBoundingClientRect().top < 0) place.scrollIntoView({ block: "start" });
     phone.addEventListener("change", fit);
     return () => {
       phone.removeEventListener("change", fit);
@@ -390,9 +388,9 @@ export function ServiceDemo() {
     // On a phone it has the whole screen once someone has chosen. Its place in the page keeps its height, so that nothing behind it moves
     <div className="max-md:h-[47rem]">
     <section ref={section} aria-label="Demo" className={`border-b border-stone-300 bg-stone-200 md:px-6 md:pt-4 ${isPoster ? "max-md:h-full max-md:overflow-hidden" : "max-md:fixed max-md:inset-0 max-md:z-50 max-md:flex max-md:flex-col max-md:border-0"}`}>
+      {isPoster && <Opening onWatch={() => tour.current?.watch()} onLook={lookAround} />}
       <div className={`mx-auto w-full max-w-5xl ${isPoster ? "" : "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col"} ${frame === "mobile" ? "md:flex md:items-center md:justify-center md:gap-10 md:pb-4" : ""}`}>
-        <div className={`relative ${isPoster ? "" : "max-md:min-h-0 max-md:flex-1"} ${frame === "mobile" ? "md:shrink-0" : ""}`} onClick={() => isPoster && (isPhone() ? tour.current?.watch() : takeOver())}>
-          {isPoster && <Poster isWide={frame === "desktop"} onWatch={() => tour.current?.watch()} onLook={lookAround} />}
+        <div className={`relative ${isPoster ? "" : "max-md:min-h-0 max-md:flex-1"} ${frame === "mobile" ? "md:shrink-0" : ""}`} onClick={() => isPoster && tour.current?.watch()}>
           <div
             ref={view}
             data-service
@@ -414,7 +412,7 @@ export function ServiceDemo() {
           </div>
         </div>
         <div className={`${isPoster ? "max-md:hidden" : "max-md:shrink-0 max-md:border-t max-md:border-stone-300"} ${frame === "mobile" ? "md:min-w-0 md:max-w-sm md:flex-1 md:space-y-4" : ""}`}>
-          <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} isAsked={isWhy} used={used} />
+          <Explainer state={state} playing={scene === null ? undefined : SCENES[scene]} isAsked={isWhy} used={used} />
           <div className="flex items-center gap-x-2 gap-y-1 px-2 py-1 md:flex-wrap md:gap-x-4 md:px-0 md:pb-3 md:pt-0">
             <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
             <select aria-label="See it as" value={state.role === "newcomer" ? "resident" : state.role} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 min-w-0 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${scene === null ? "" : "max-md:hidden"} ${NOTE_FOCUS}`}>
