@@ -13,7 +13,7 @@ import { PublicProjectList, PublicProjectPage } from "./PublicProjects";
 import { ServicePage, Services } from "./Services";
 import { SignIn } from "./SignIn";
 import { Welcome } from "./Welcome";
-import { reasonFor } from "./reasons";
+import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
 import { CHAPTERS, SCENES, shownIn, type Scene } from "./tour-data";
@@ -26,20 +26,24 @@ const VIEWS: Record<Role, string> = { resident: "Helen, a resident", newcomer: "
 const never = () => () => {};
 
 /** The space under the window: what is being said, or why the thing just used works the way it does. It is no part of the service. */
-function Explainer({ state, scene, isPoster, pressed, onFillCode }: { state: State; scene?: Scene; isPoster: boolean; pressed: string; onFillCode: () => void }) {
+function Explainer({ state, scene, isPoster, used, onFillCode }: { state: State; scene?: Scene; isPoster: boolean; used: { name: string; at: string }; onFillCode: () => void }) {
   const place = usePlace();
+  const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const hasSharedLink = useSyncExternalStore(never, () => packedInAddress(window.location) !== null, () => false);
   const isCode = !scene && state.codeSent && !state.signedIn;
-  const title = scene ? CHAPTERS[scene.chapter] : isPoster ? "How this works" : state.fallback || isCode ? "About this demo" : "Why it works like this";
+  // It belongs to the chat it was said in, which is the newest, and gives way to what is pressed there
+  const isAsked = place[0] === "chat" && place[1] === state.chats[0]?.id;
+  const fallback = isAsked && (state.fallback === "urgent" || !isExplained(pressed)) ? state.fallback : null;
+  const title = scene ? CHAPTERS[scene.chapter] : isPoster ? "How this works" : fallback || isCode ? "About this demo" : "Why it works like this";
   return (
     <aside aria-label="About this demo" className="min-h-33 px-4 pt-3 md:min-h-22 md:px-0">
       <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">{title}</h2>
       <p role={scene ? undefined : "status"} className="mt-1 text-[0.9375rem] leading-snug text-stone-800 md:text-base">
         {scene ? (
           scene.voice ? <><strong>{scene.voice}:</strong> &ldquo;{scene.says}&rdquo;</> : scene.says
-        ) : state.fallback === "urgent" ? (
+        ) : fallback === "urgent" ? (
           <strong>This demo can&apos;t get you help, and nobody has seen what you typed. The phone numbers are real. Please use them.</strong>
-        ) : state.fallback === "none" ? (
+        ) : fallback === "none" ? (
           <>This demo has no answer written for that question, and it didn&apos;t search for one.</>
         ) : isCode ? (
           <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. <button type="button" onClick={onFillCode} className={`-my-3 min-h-11 rounded-full px-2 font-semibold underline underline-offset-4 ${NOTE_FOCUS}`}>Fill it in</button></>
@@ -58,9 +62,9 @@ function Explainer({ state, scene, isPoster, pressed, onFillCode }: { state: Sta
 /** Over the window, until someone chooses */
 function Poster({ onWatch, onLook }: { onWatch: () => void; onLook: () => void }) {
   return (
-    <div onClick={onLook} className="absolute inset-0 z-10 flex items-center justify-center bg-stone-900/45 p-5">
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-5 bg-white p-7 md:p-9">
-        <h2 className="font-serif text-3xl font-semibold leading-tight text-stone-900">Helen&apos;s mum comes home from hospital tomorrow</h2>
+    <div onClick={onLook} className="absolute inset-0 z-10 flex overflow-y-auto bg-stone-900/45 p-4">
+      <div onClick={(e) => e.stopPropagation()} className="m-auto w-full max-w-md space-y-4 bg-white p-6 md:space-y-5 md:p-9">
+        <h2 className="font-serif text-2xl font-semibold leading-tight text-stone-900 md:text-3xl">Helen&apos;s mum comes home from hospital tomorrow</h2>
         <p className="leading-relaxed text-stone-700">See what a public AI service could do for her, her street and her town. Four minutes, with sound.</p>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           <button type="button" onClick={onWatch} className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c93418] px-6 font-semibold text-white hover:bg-[#b02c13] focus-visible:ring-offset-2 ${NOTE_FOCUS}`}>
@@ -212,8 +216,8 @@ function Shell({ tourPlace }: { tourPlace?: string }) {
 }
 
 const FRAMES = {
-  desktop: "h-[calc(100dvh-18.25rem)] md:h-[clamp(28rem,calc(100dvh-14.5rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
-  mobile: "h-[calc(100dvh-18.25rem)] md:mx-auto md:h-[clamp(28rem,calc(100dvh-14.5rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
+  desktop: "h-[max(23rem,calc(100dvh-18.25rem))] md:h-[clamp(28rem,calc(100dvh-14.5rem),46rem)] md:rounded-xl md:border md:border-stone-300 md:shadow-2xl md:shadow-stone-900/15",
+  mobile: "h-[max(23rem,calc(100dvh-18.25rem))] md:mx-auto md:h-[clamp(28rem,calc(100dvh-14.5rem),50rem)] md:w-[24.375rem] md:rounded-[2.25rem] md:border-8 md:border-stone-900 md:shadow-2xl md:shadow-stone-900/20",
 };
 
 const WATCH = /^#watch(?:-(\w+))?$/;
@@ -228,7 +232,8 @@ export function ServiceDemo() {
   const [count, setCount] = useState(0);
   // Changes when what is in the window is someone else's, or another visit
   const [visit, setVisit] = useState("start");
-  const [pressed, setPressed] = useState("");
+  // What was used last, and where that left the window. Somewhere else, it no longer needs explaining
+  const [used, setUsed] = useState({ name: "", at: "" });
   const tour = useRef<TourHandle>(null);
   const section = useRef<HTMLElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -251,7 +256,7 @@ export function ServiceDemo() {
   const takeOver = useCallback(() => {
     tour.current?.stop();
     setPoster(false);
-    setPressed("");
+    setUsed({ name: "", at: "" });
     if (scene === null) return;
     // Not a new page to go Back to. Next.js catches replaceState, and would undo a link clicked just after
     window.location.replace(`#/${SCENES[scene].place}`);
@@ -295,9 +300,9 @@ export function ServiceDemo() {
           onWheelCapture={() => scene !== null && takeOver()}
           onKeyDownCapture={() => scene !== null && takeOver()}
           onClick={(e) => {
-            const used = (e.target as Element).closest("button, a, label, [role=switch]");
+            const on = (e.target as Element).closest("button, a, label, [role=switch]");
             // A link leads somewhere, and that is what to explain
-            if (used) setPressed(used.tagName === "A" ? "" : (used.getAttribute("aria-label") ?? used.textContent ?? "").trim());
+            if (on) setUsed({ name: on.tagName === "A" ? "" : (on.getAttribute("aria-label") ?? on.textContent ?? "").trim(), at: window.location.hash });
           }}
         >
           <div inert={isPoster} className={`h-full ${state.largeText ? "[zoom:1.15]" : ""}`}>
@@ -306,7 +311,7 @@ export function ServiceDemo() {
           <Pointer />
           {isPoster && <Poster onWatch={() => tour.current?.watch()} onLook={takeOver} />}
         </div>
-        <Explainer state={state} scene={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} pressed={pressed} onFillCode={() => setCode(SIGN_IN_CODE)} />
+        <Explainer state={state} scene={scene === null ? undefined : SCENES[scene]} isPoster={isPoster} used={used} onFillCode={() => setCode(SIGN_IN_CODE)} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-3 md:px-0">
           <Tour ref={tour} view={view} isOn={scene !== null} onScene={onScene} onFill={setCount} onEnd={takeOver} />
           <select aria-label="See it as" value={scene === null ? state.role : ""} onChange={(e) => see(e.target.value as Role)} className={`min-h-11 rounded-full border border-stone-400 bg-transparent px-3 text-sm font-semibold ${NOTE_FOCUS}`}>

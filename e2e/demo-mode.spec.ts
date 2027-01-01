@@ -422,6 +422,12 @@ test("a question it has no answer for says so, and goes nowhere", async ({ page 
   await expect(page.getByRole("complementary", { name: "About this demo" })).toContainText("it didn't search for one");
   await expect(chat).toContainText("In an emergency, call 999");
   await expect(chat.getByRole("link", { name: /Citizens Advice/ })).toHaveAttribute("href", "https://www.citizensadvice.org.uk/");
+  // Said once, and then what is used next is explained again
+  await chat.getByRole("button", { name: "Helpful", exact: true }).click();
+  await expect(bar(page)).toContainText("These are counted");
+  await go(page, "services");
+  await expect(bar(page)).toContainText("People choose the ones they use.");
+  await page.goBack();
   expect(sent.filter((r) => /zanzibarine|\/api\//i.test(r))).toEqual([]);
   expect(page.url()).not.toContain("zanzibarine");
   await chat.getByRole("button", { name: "My landlord won't fix the boiler. What can I do?" }).click();
@@ -587,6 +593,13 @@ async function fits(page: Page, places: string[]) {
     expect(over, place).toEqual([0, 0]);
   }
 }
+
+test("the opening choice can be reached on a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 553 });
+  await page.goto(origin);
+  await expect(page.getByRole("heading", { name: /^Helen's mum/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Look around yourself" })).toBeInViewport({ ratio: 1 });
+});
 
 test("every screen fits a narrow phone, and the menu opens", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });

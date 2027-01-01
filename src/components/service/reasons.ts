@@ -47,6 +47,8 @@ const PLACES: [RegExp, string][] = [
   [/^chat/, "Each answer names where it came from. When it doesn't know, it says so and doesn't guess."],
 ];
 
+export const isExplained = (pressed: string) => PRESSED.some(([name]) => name.test(pressed));
+
 /** Why what someone just used is there */
 export function reasonFor(state: State, place: string[], pressed: string): string {
   const press = PRESSED.find(([name]) => name.test(pressed));
