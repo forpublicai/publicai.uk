@@ -8,9 +8,9 @@ import { FIELD, Field, FOCUS, Logo, PRIMARY } from "./ui";
 const LINK = `min-h-11 w-full rounded-full text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`;
 
 // Looks like signing in by phone or email, but takes no real number or address: both are given and
-// can't be changed, nothing is sent, and the code is in the bar outside the window.
+// can't be changed, nothing is sent, and the code is shown under the window.
 export function SignIn({ code, setCode }: { code: string; setCode: (code: string) => void }) {
-  const { state, update } = useService();
+  const { state, update, shown } = useService();
   const [isWrong, setWrong] = useState(false);
   const { phone, email } = state.people[state.role];
   const isPhone = state.way === "phone";
@@ -40,7 +40,8 @@ export function SignIn({ code, setCode }: { code: string; setCode: (code: string
             </div>
             <Field label="Code">
               <input
-                autoFocus
+                // The tour must not take the focus from its own controls
+                autoFocus={!shown}
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={6}

@@ -25,7 +25,7 @@ function setCookie(name: string, value: string, maxAgeSeconds: number) {
 
 const neverChanges = () => () => {};
 
-/** The notice before the site when a model answers. In demo mode, the bar above the service says it. */
+/** The notice before the site when a model answers. Demo mode has no such notice: the About page says what is real. */
 export default function DemoConsentGate() {
   // null on the server, which draws no notice because it hasn't read the cookie
   const storedConsent = useSyncExternalStore(

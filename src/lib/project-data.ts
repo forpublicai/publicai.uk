@@ -66,7 +66,7 @@ export interface Project {
 
 export const FREQUENCIES = ["Every day", "Every weekday", "Every Monday", "Once a month"];
 export const PROJECT_ROLES = ["Can help", "Can only look"];
-export const CONTACTS = ["Dev Carter", "Ruth Ellis", "Tomasz Nowak", "Farah Aziz"];
+export const CONTACTS = ["Mark Marsh", "Ruth Ellis", "Tomasz Nowak", "Farah Aziz"];
 export const SKILLS = [
   { name: "Write letters", detail: "Drafts letters and comments in your words" },
   { name: "Explain documents", detail: "Turns a letter or notice into plain English" },
@@ -123,7 +123,7 @@ export const RESIDENT_PROJECTS: Project[] = [
         name: "Comment on the plan",
         versions: [
           { by: SERVICE, when: "19 May", text: ["I am writing about plan SB/0124.", "The plan has 24 flats and 10 parking spaces.", COMMENT[2]] },
-          { by: "Sam Carter", when: "21 May", text: COMMENT },
+          { by: "Helen Marsh", when: "21 May", text: COMMENT },
         ],
         reworked: [
           "I live on Mill Lane, and I am writing to object to plan SB/0124.",

@@ -1,5 +1,5 @@
-// What the demo starts with. Everything here is made up, and the bar outside the demo's window says
-// so. Keep to the rules at the top of samples.ts: Samplebury only, no real people or public bodies.
+// What the demo starts with. Everything here is made up, and the About page says so.
+// Keep to the rules at the top of samples.ts: Samplebury only, no real people or public bodies.
 // The phone numbers are from the ranges Ofcom keeps free for use in drama, so they ring nobody, and the
 // email addresses end in .example, which nobody can own.
 
@@ -25,12 +25,12 @@ export const PEOPLE: Record<Role, Person> = {
     about: "",
   },
   resident: {
-    name: "Sam Carter",
+    name: "Helen Marsh",
     phone: "7700 900123",
-    email: "sam@samplebury.example",
+    email: "helen@samplebury.example",
     area: "Mill Lane, Samplebury",
     language: "English",
-    about: "I rent a flat near the river. Keep answers short.",
+    about: "I work until six. Keep answers short.",
   },
   admin: {
     name: "Priya Shah",
@@ -48,6 +48,9 @@ export const LANGUAGES = ["English", "Cymraeg", "Polski", "ਪੰਜਾਬੀ", 
 
 export const MEMORIES = [
   "Rents a flat on Mill Lane",
+  "Looks after her mum, Jean",
+  "Jean has said Helen can speak for her",
+  "Walks her daughter to Riverside Primary",
   "Prefers short answers",
   "Follows the plan for flats on Mill Lane",
 ];
