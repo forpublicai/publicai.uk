@@ -24,8 +24,32 @@ function scrollerOf(element: Element | null | undefined, root: Element) {
   }
 }
 
+/** In a chat: the new question glides to the top, and then the end of its answer stays in sight while it is written */
+function follow(root: Element, now: { t: number; at: number; followed: number }, into: number, seconds: number, since: number, isStill: boolean) {
+  const log = root.querySelector("[role=log]");
+  const list = log?.parentElement;
+  const question = log?.querySelector("[data-last-question]");
+  if (!list || !question || !log.lastElementChild) return;
+  // Stopped here, it stays as it is
+  if (!since && now.followed === now.t) return;
+  const top = list.getBoundingClientRect().top;
+  const start = list.scrollTop + question.getBoundingClientRect().top - top - 16;
+  const end = Math.max(start, list.scrollTop + log.lastElementChild.getBoundingClientRect().bottom - top - list.clientHeight + 28);
+  if (!since || isStill) {
+    list.scrollTop = start + (end - start) * (isStill ? Number(into > seconds / 4) : ease((into / seconds - 0.25) / 0.5));
+    now.at = list.scrollTop;
+    return;
+  }
+  // It gains speed and slows down, and a picture that appears all at once doesn't make it jump
+  const from = now.at < 0 ? list.scrollTop : now.at;
+  const gap = end - from;
+  now.at = from + Math.sign(gap) * Math.min(Math.abs(gap) * (1 - Math.exp(-5 * since)), 420 * Math.min(1, into / 0.5) * since);
+  now.followed = now.t;
+  list.scrollTop = now.at;
+}
+
 /** Puts the pointer and the scrolling where they belong at this moment */
-function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; scene: number; from: Map<Element, number> }) {
+function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; scene: number; from: Map<Element, number>; at: number; followed: number }, since = 0) {
   const root = view.current;
   const arrow = root?.querySelector<HTMLElement>("[data-pointer]");
   if (!root || !arrow) return;
@@ -36,8 +60,10 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
   const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const into = t - STARTS[i];
   const target = scene.click ? named(root, scene.click) : undefined;
-  const aim = scene.place.startsWith("chat") ? root.querySelector("[role=log]")?.lastElementChild : scene.shows ? named(root, scene.shows) : target;
-  for (const shown of new Set([aim, target])) {
+  const isChat = scene.place.startsWith("chat");
+  if (isChat) follow(root, now, into, scene.seconds, since, isStill);
+  const aim = scene.shows ? named(root, scene.shows) : target;
+  for (const shown of isChat ? [] : new Set([aim, target])) {
     const scroller = scrollerOf(shown, root);
     if (!shown || !scroller) continue;
     const from = now.from.get(scroller) ?? scroller.scrollTop;
@@ -110,16 +136,16 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   const [peek, setPeek] = useState<{ x: string; t: number } | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   // What the next frame needs, kept out of the render
-  const at = useRef({ t: STARTS[OPENING], scene: -1, count: -1, from: new Map<Element, number>(), wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
+  const at = useRef({ t: STARTS[OPENING], scene: -1, count: -1, from: new Map<Element, number>(), at: -1, followed: -1, wait: 0, frame: 0, last: 0, isSilent: false, isQuiet: false, wasPlaying: false });
 
-  const draw = useCallback(() => drawAt(view, at.current), [view]);
+  const draw = useCallback((since?: number) => drawAt(view, at.current, since), [view]);
 
   const show = useCallback((t: number, isLive: boolean) => {
     const now = at.current;
     now.t = t;
     const i = sceneAt(t);
     if (i !== now.scene) {
-      Object.assign(now, { scene: i, from: new Map(), count: -1, wait: 6 });
+      Object.assign(now, { scene: i, from: new Map(), at: -1, count: -1, wait: 6 });
       onScene(i, isLive, now.isQuiet);
     }
     const count = filled(SCENES[i], t - STARTS[i]);
@@ -183,7 +209,7 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
       show(t, true);
       // A new scene needs a moment to appear and settle before it can be scrolled from where it starts
       if (now.wait > 0) now.wait--;
-      else draw();
+      else draw(since);
       now.frame = requestAnimationFrame(next);
     };
     now.frame = requestAnimationFrame(next);

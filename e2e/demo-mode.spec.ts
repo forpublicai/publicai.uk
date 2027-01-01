@@ -538,6 +538,60 @@ test("the map moves and zooms, and dragging it asks nothing", async ({ page }) =
   for (const { name } of TOWN.filter((p) => p.project !== "school-corner")) await main.getByRole("button", { name, exact: true }).click();
 });
 
+test("the maps in chats, on projects and at home do what the big one does", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  const main = content(page);
+  const sheet = () => ground(page).evaluate((el) => el.querySelector("svg")!.getAttribute("viewBox"));
+  const check = async (name: string) => {
+    await ground(page).scrollIntoViewIfNeeded();
+    await expect(main.getByRole("button", { name: "Zoom out" }), name).toBeVisible();
+    const before = await sheet();
+    await main.getByRole("button", { name: "Zoom in" }).click();
+    expect(await sheet(), name).not.toBe(before);
+    await main.getByRole("button", { name: "Ask about a spot" }).click();
+    await main.getByPlaceholder("Ask something, or ask for something").fill(`A bin here, ${name}`);
+    await main.getByRole("button", { name: "Make a request" }).click();
+    await expect(main.getByText(`A bin here, ${name}`), name).toBeVisible();
+  };
+  await check("home");
+
+  // A number on this one is an answer
+  await go(page, "public/riverside-park");
+  await ground(page).getByText("2", { exact: true }).click();
+  await expect(main.getByPlaceholder("Ask something, or ask for something")).toHaveCount(0);
+  await expect(main.getByRole("radio").nth(1)).toBeChecked();
+  await check("park");
+
+  // The corner by the school, whose own pin would cover the reports
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "The corner by the school" }).click();
+  await expect(main.getByText("Each dot is a report, with no name on it.")).toBeVisible();
+  await expect(ground(page).getByRole("button", { name: "Mill Lane corner" })).toHaveCount(0);
+  await check("corner");
+});
+
+test("an answer in the tour is followed as it is written, without a jump", async ({ page }) => {
+  await page.goto(origin);
+  const scene = SCENES.findIndex((s) => s.says.startsWith("Twenty-six said yes"));
+  await page.getByRole("button", { name: "Watch the demo" }).click();
+  await slider(page).fill(String(Math.floor(STARTS[scene]) - 1));
+  await expect(page.getByRole("log")).toContainText("Yes. Ask them");
+  const moves = await page.getByRole("log").evaluate(async (log) => {
+    const list = log.parentElement!;
+    const seen: { top: number; at: number }[] = [];
+    const from = performance.now();
+    while (performance.now() - from < 6500) {
+      seen.push({ top: list.scrollTop, at: await new Promise<number>(requestAnimationFrame) });
+    }
+    return seen;
+  });
+  const moved = moves[moves.length - 1].top - moves[0].top;
+  expect(moved).toBeGreaterThan(100);
+  // A slow computer draws fewer frames, so this is by the time each one took
+  const fastest = Math.max(...moves.slice(1).map(({ top, at }, i) => Math.abs(top - moves[i].top) / Math.max(1, (at - moves[i].at) / 16.7)));
+  expect(fastest).toBeLessThan(40);
+});
+
 test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {
   const check = async () => {
     const map = (await service(page).locator("div", { has: page.getByRole("img", { name: "Map of Samplebury" }) }).filter({ hasNot: page.getByRole("status") }).first().boundingBox())!;
