@@ -238,16 +238,18 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
   };
   const chapter = SCENES[sceneAt(time)].chapter;
   const chapters = Object.keys(CHAPTERS) as Chapter[];
+  // On a phone there is only room for these while the tour is on
+  const away = isOn ? "" : "max-md:hidden";
   const ROUND = `flex size-11 shrink-0 items-center justify-center rounded-full ${FOCUS}`;
 
   return (
     <>
       <audio ref={audio} src="/tour/narration.mp3" preload="none" muted={isMuted} onError={() => { at.current.isSilent = true; }} />
-      <div role="group" aria-label="Tour" data-scenes={JSON.stringify(STARTS.slice(1).concat(LENGTH))} className="flex min-w-0 flex-1 basis-80 items-center gap-1">
+      <div role="group" aria-label="Tour" data-scenes={JSON.stringify(STARTS.slice(1).concat(LENGTH))} className={`flex min-w-0 items-center gap-1 md:flex-1 md:basis-80 ${isOn ? "max-md:flex-1" : ""}`}>
         <button type="button" aria-label={isPlaying ? "Pause" : "Play"} onClick={() => (isPlaying ? halt() : resume())} className={`${ROUND} bg-stone-900 text-white hover:bg-stone-700 focus-visible:ring-offset-2`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={isPlaying ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5v14l11-7z"} /></svg>
         </button>
-        <span className="relative ml-2 flex h-11 min-w-0 flex-1 items-center" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setPeek(null)} onPointerCancel={() => setPeek(null)} onPointerUp={(e) => e.pointerType !== "mouse" && setPeek(null)}>
+        <span className={`relative ml-2 flex h-11 min-w-0 flex-1 items-center ${away}`} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setPeek(null)} onPointerCancel={() => setPeek(null)} onPointerUp={(e) => e.pointerType !== "mouse" && setPeek(null)}>
           {peek && <Peek {...peek} />}
           <input
             type="range" min={0} max={Math.floor(LENGTH)} step={0.5} value={Math.min(time, Math.floor(LENGTH))}
@@ -269,8 +271,8 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
             return <span key={c} aria-hidden className={`pointer-events-none absolute bottom-1.5 h-1 ${isPointed ? "bg-stone-900" : "bg-stone-400"}`} style={{ left: `calc(8px + (100% - 16px) * ${start / LENGTH})`, width: `calc((100% - 16px) * ${(end - start) / LENGTH} - 2px)` }} />;
           })}
         </span>
-        <span aria-hidden className="w-20 shrink-0 text-center text-sm tabular-nums text-stone-600">{clock(time)} / {clock(LENGTH)}</span>
-        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={switchSound} className={`${ROUND} hover:bg-stone-300/60`}>
+        <span aria-hidden className="w-20 shrink-0 text-center text-sm tabular-nums text-stone-600 max-md:hidden">{clock(time)} / {clock(LENGTH)}</span>
+        <button type="button" aria-label="Sound" aria-pressed={!isMuted && !isQuiet} onClick={switchSound} className={`${ROUND} hover:bg-stone-300/60 ${away}`}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${isMuted || isQuiet ? "M16 9.5l5 5M21 9.5l-5 5" : "M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"}`} /></svg>
         </button>
       </div>

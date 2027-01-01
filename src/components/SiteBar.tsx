@@ -6,8 +6,8 @@ const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 /** The site's own bar, above the demo and never part of it */
 export function SiteBar({ page }: { page: "home" | "about" }) {
   const logo = (
-    <span className="relative block h-8 w-32">
-      <Image src="/public-AI-logo.png" alt="Public AI" fill sizes="128px" className="object-contain" priority />
+    <span className="relative block h-8 w-42">
+      <Image src="/public-ai-uk-logo.svg" alt="Public AI UK" fill sizes="168px" className="object-contain" priority />
     </span>
   );
   const place = `absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-sm ${FOCUS}`;
