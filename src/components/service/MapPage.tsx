@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { near, WHOLE, type Ask, type Part, type Spot } from "@/lib/town-data";
+import { flushSync } from "react-dom";
+import { near, WHOLE, type Ask, type Part, type Spot, type StoryMap } from "@/lib/town-data";
 import { urgentHelp } from "@/lib/urgent";
 import { ask } from "./ChatView";
 import { newId, useService } from "./store";
-import { Badge, colorOf, LABEL, MINE, On, onMap, Sign, TownMap } from "./TownMap";
+import { Badge, colorOf, LABEL, MINE, On, onMap, PIN, Sign, TownMap } from "./TownMap";
 import { FIELD, FOCUS, GHOST, PRIMARY } from "./ui";
 
 const BUBBLE = "M5 2h22a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4h-7l-4 7-4-7H5a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z";
@@ -15,10 +16,12 @@ const SPEAK = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://
 
 const CLOSEST = 4;
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
+/** As much of the sheet as a map of this shape can show */
+const widest = (shape: number) => Math.min(WHOLE[2], WHOLE[3] / shape);
 /** A part of the sheet of this width, around this point of it, which stays `at` the same place in the window */
-function partAround([x, y]: Spot, width: number, at: Spot = [0.5, 0.5]): Part {
-  const w = clamp(width, WHOLE[2] / CLOSEST, WHOLE[2]);
-  const h = (w * WHOLE[3]) / WHOLE[2];
+function partAround([x, y]: Spot, width: number, shape: number, at: Spot = [0.5, 0.5]): Part {
+  const w = clamp(width, WHOLE[2] / CLOSEST, widest(shape));
+  const h = w * shape;
   return [clamp(x - at[0] * w, 0, WHOLE[2] - w), clamp(y - at[1] * h, 0, WHOLE[3] - h), w, h];
 }
 
@@ -40,23 +43,43 @@ const Tool = ({ name, d, ...rest }: { name: string; d: string } & React.Componen
 
 type Open = { place: string } | { ask: string } | { draft: Spot };
 
-/** What is going on, and where. Pressing anywhere else asks about that spot */
-export function MapPage() {
+interface Shows {
+  label: string;
+  /** What it starts on. Without one it is the whole town, on a page of its own */
+  start?: Part;
+  /** What it says under it */
+  caption?: React.ReactNode;
+  street?: StoryMap["street"];
+  hasReports?: boolean;
+  /** A project whose own pin is left out, as the map is about it */
+  project?: string;
+  /** Places to keep clear of other pins */
+  spots?: Spot[];
+  /** More to put on it */
+  marks?: (part: Part) => React.ReactNode;
+}
+
+/** The map, wherever it is: what is going on, and where. Pressing anywhere else asks about that spot */
+function LiveMap({ label, start, caption, street, hasReports, project, spots = [], marks }: Shows) {
+  const isPage = !start;
+  const shape = start ? start[3] / start[2] : WHOLE[3] / WHOLE[2];
   const service = useService();
   const { state, update } = service;
-  const places = onMap(state);
+  const places = onMap(state).filter((p) => (!project || p.project !== project) && !spots.some(([x, y]) => Math.hypot(p.spot[0] - x, p.spot[1] - y) < 60));
   const [open, setOpen] = useState<Open>({ place: "" });
   const [text, setText] = useState("");
-  const [part, setPart] = useState<Part>(WHOLE);
+  const [part, setPart] = useState<Part>(start ?? WHOLE);
   const [isDragged, setDragged] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLInputElement>(null);
   const frame = useRef(0);
-  const press = useRef<{ x: number; y: number; part: Part; isMoved: boolean } | null>(null);
+  const isMoved = useRef(false);
+  const press = useRef<{ x: number; y: number; part: Part } | null>(null);
 
   const draft = "draft" in open ? open.draft : undefined;
   const asked: Ask | undefined = "ask" in open ? state.asks.find((a) => a.id === open.ask) : undefined;
-  const place = draft || asked ? undefined : places.find((p) => "place" in open && p.name === open.place) ?? places[0];
-  const isWhole = part[2] === WHOLE[2];
+  const place = draft || asked ? undefined : places.find((p) => "place" in open && p.name === open.place) ?? (isPage ? places[0] : undefined);
+  const isWhole = part[2] > widest(shape) - 0.5;
 
   const glide = (to: Part) => {
     cancelAnimationFrame(frame.current);
@@ -73,12 +96,12 @@ export function MapPage() {
     frame.current = requestAnimationFrame(step);
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  const zoom = (by: number) => glide(partAround(draft ?? asked?.spot ?? [part[0] + part[2] / 2, part[1] + part[3] / 2], part[2] / by));
+  const zoom = (by: number) => glide(partAround(draft ?? asked?.spot ?? [part[0] + part[2] / 2, part[1] + part[3] / 2], part[2] / by, shape));
 
   /** How far across and down the sheet something is, from 0 to 1 */
   const within = (e: { clientX: number; clientY: number }): Spot => {
-    const box = sheet.current!.getBoundingClientRect();
-    return [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+    const area = sheet.current!.getBoundingClientRect();
+    return [(e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height];
   };
 
   // Pinching a trackpad, or Ctrl and the wheel. The wheel alone still scrolls the page
@@ -88,42 +111,57 @@ export function MapPage() {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       cancelAnimationFrame(frame.current);
-      const box = on.getBoundingClientRect();
-      const at: Spot = [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
-      setPart((p) => partAround([p[0] + at[0] * p[2], p[1] + at[1] * p[3]], p[2] * Math.exp(clamp(e.deltaY, -50, 50) * 0.01), at));
+      const area = on.getBoundingClientRect();
+      const at: Spot = [(e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height];
+      setPart((p) => partAround([p[0] + at[0] * p[2], p[1] + at[1] * p[3]], p[2] * Math.exp(clamp(e.deltaY, -50, 50) * 0.01), shape, at));
     };
     on.addEventListener("wheel", turn, { passive: false });
     return () => on.removeEventListener("wheel", turn);
-  }, []);
+  }, [shape]);
 
-  const startDraft = (spot: Spot) => setOpen({ draft: [clamp(spot[0], 8, WHOLE[2] - 8), clamp(spot[1], 24, WHOLE[3] - 8)] });
+  const startDraft = (spot: Spot) => {
+    const [x, y]: Spot = [clamp(spot[0], 8, WHOLE[2] - 8), clamp(spot[1], 24, WHOLE[3] - 8)];
+    setOpen({ draft: [x, y] });
+    // The map follows a marker that the arrow keys take past its edge
+    const [left, top, w, h] = part;
+    if (x < left + w * 0.1 || x > left + w * 0.9 || y < top + h * 0.15 || y > top + h * 0.9) setPart(partAround([x, y], w, shape));
+  };
+  const cancel = () => {
+    setText("");
+    setOpen({ place: "" });
+  };
   const ground = {
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.button !== 0 || (e.target as Element).closest("button")) return;
+      // A press that began on a pin asks nothing, wherever it ends
+      isMoved.current = Boolean((e.target as Element).closest("button"));
+      if (e.button !== 0 || isMoved.current) return;
       cancelAnimationFrame(frame.current);
-      press.current = { x: e.clientX, y: e.clientY, part, isMoved: false };
+      press.current = { x: e.clientX, y: e.clientY, part };
     },
     onPointerMove: (e: React.PointerEvent) => {
       const from = press.current;
       if (!from) return;
       const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
-      if (!from.isMoved && Math.hypot(dx, dy) < 5) return;
-      if (!from.isMoved) {
-        from.isMoved = true;
+      if (!isMoved.current && Math.hypot(dx, dy) < 5) return;
+      if (!isMoved.current) {
+        isMoved.current = true;
         e.currentTarget.setPointerCapture(e.pointerId);
-        setDragged(from.part[2] < WHOLE[2]);
+        setDragged(true);
       }
-      const box = sheet.current!.getBoundingClientRect();
+      const area = sheet.current!.getBoundingClientRect();
       const [x, y, w, h] = from.part;
-      setPart([clamp(x - (dx / box.width) * w, 0, WHOLE[2] - w), clamp(y - (dy / box.height) * h, 0, WHOLE[3] - h), w, h]);
+      setPart([clamp(x - (dx / area.width) * w, 0, WHOLE[2] - w), clamp(y - (dy / area.height) * h, 0, WHOLE[3] - h), w, h]);
     },
-    onPointerUp: (e: React.PointerEvent) => {
-      const from = press.current;
+    onPointerUp: () => {
       press.current = null;
       setDragged(false);
-      if (!from || from.isMoved) return;
+    },
+    // After the press has moved the focus, so that it ends up in the box and a phone shows its keyboard
+    onClick: (e: React.MouseEvent) => {
+      if (isMoved.current || (e.target as Element).closest("button")) return;
       const [x, y] = within(e);
-      startDraft([part[0] + x * part[2], part[1] + y * part[3]]);
+      flushSync(() => setOpen({ draft: [clamp(part[0] + x * part[2], 8, WHOLE[2] - 8), clamp(part[1] + y * part[3], 24, WHOLE[3] - 8)] }));
+      box.current?.focus();
     },
     onPointerCancel: () => {
       press.current = null;
@@ -149,19 +187,28 @@ export function MapPage() {
   const isBacked = asked && state.backed.includes(asked.id);
   const PANEL = "flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-stone-200 px-5 py-3";
 
+  const tools = (
+    <div className={`flex shrink-0 overflow-hidden rounded-lg border border-stone-300 ${isPage ? "divide-stone-200 shadow-md shadow-stone-900/15 @lg:flex-col @lg:divide-y @max-lg:divide-x" : "divide-x divide-stone-200"}`}>
+      <Tool name="Zoom in" d="M12 5v14M5 12h14" disabled={part[2] <= WHOLE[2] / CLOSEST + 0.5} onClick={() => zoom(1.6)} />
+      <Tool name="Zoom out" d="M5 12h14" disabled={isWhole} onClick={() => zoom(1 / 1.6)} />
+      {/* The way in from the keyboard, too */}
+      <Tool name="Ask about a spot" d="M4 5h16v11h-5l-3 4-3-4H4zM12 8v5M9.5 10.5h5" onClick={() => startDraft(isWhole ? MINE(state) ?? [320, 210] : [part[0] + part[2] / 2, part[1] + part[3] / 2])} />
+    </div>
+  );
+
   return (
-    <div className="@container flex h-full min-h-80 flex-col @max-3xl:overflow-y-auto">
-      <h1 className="sr-only">Map of Samplebury</h1>
+    <div className={`@container flex flex-col ${isPage ? "h-full min-h-80 @max-3xl:overflow-y-auto" : ""}`}>
+      {isPage && <h1 className="sr-only">{label}</h1>}
       {/* Fills the space, with the edges of the town cut off, but never so far that a place on it is lost */}
-      <div className="[container-type:size] relative max-h-[calc(112cqw*420/640)] min-h-0 flex-1 overflow-hidden @max-lg:h-[calc(112cqw*420/640)] @max-lg:flex-none">
+      <div className={`relative overflow-hidden ${isPage ? "[container-type:size] max-h-[calc(112cqw*420/640)] min-h-0 flex-1 @max-lg:h-[calc(112cqw*420/640)] @max-lg:flex-none" : ""}`}>
         <div
           ref={sheet}
           data-ground
           {...ground}
-          style={{ cursor: isDragged ? "grabbing" : SPEAK, touchAction: isWhole ? "pan-y" : "none" }}
-          className="absolute left-1/2 top-1/2 w-[max(100cqw,calc(100cqh*640/420))] -translate-x-1/2 -translate-y-1/2 select-none"
+          style={{ cursor: isDragged ? "grabbing" : SPEAK, touchAction: isWhole || !isPage ? "pan-y" : "none" }}
+          className={`select-none ${isPage ? "absolute left-1/2 top-1/2 w-[max(100cqw,calc(100cqh*640/420))] -translate-x-1/2 -translate-y-1/2" : ""}`}
         >
-          <TownMap label="Map of Samplebury" part={part} isClose={part[2] < WHOLE[2] * 0.7}>
+          <TownMap label={label} street={street} hasReports={hasReports} part={part} isClose={part[2] < WHOLE[2] * 0.7}>
             {state.asks.map((a) => (
               <On key={a.id} spot={a.spot} part={part}>
                 <button type="button" aria-label={`Request near ${near(a.spot)}`} aria-pressed={a === asked} onClick={() => setOpen({ ask: a.id })} className={`group relative flex h-9 w-9 -translate-y-1/2 cursor-pointer items-end justify-center rounded-lg hover:z-20 aria-pressed:z-10 ${FOCUS}`}>
@@ -182,12 +229,14 @@ export function MapPage() {
                 </button>
               </On>
             ))}
+            {marks?.(part)}
             {draft && (
               <On spot={draft} part={part}>
                 <button
                   type="button"
                   aria-label={`Near ${near(draft)}. The arrow keys move it`}
                   onKeyDown={(e) => {
+                    if (e.key === "Escape") return cancel();
                     const by = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
                     if (!by) return;
                     e.preventDefault();
@@ -199,23 +248,25 @@ export function MapPage() {
             )}
           </TownMap>
         </div>
-        <div className="absolute right-3 top-3 flex flex-col divide-stone-200 @lg:divide-y @max-lg:bottom-2 @max-lg:right-2 @max-lg:top-auto @max-lg:flex-row @max-lg:divide-x overflow-hidden rounded-lg border border-stone-300 shadow-md shadow-stone-900/15">
-          <Tool name="Zoom in" d="M12 5v14M5 12h14" disabled={part[2] <= WHOLE[2] / CLOSEST + 0.5} onClick={() => zoom(1.6)} />
-          <Tool name="Zoom out" d="M5 12h14" disabled={isWhole} onClick={() => zoom(1 / 1.6)} />
-          {/* The way in from the keyboard, too */}
-          <Tool name="Ask about a spot" d="M4 5h16v11h-5l-3 4-3-4H4zM12 8v5M9.5 10.5h5" onClick={() => startDraft(isWhole ? MINE(state) ?? [320, 210] : [part[0] + part[2] / 2, part[1] + part[3] / 2])} />
-        </div>
+        {isPage && <div className="absolute right-3 top-3 @max-lg:bottom-2 @max-lg:right-2 @max-lg:top-auto">{tools}</div>}
       </div>
+      {/* Beside an answer it is small, so nothing may cover it */}
+      {!isPage && (
+        <div className="flex items-center justify-between gap-3 border-t border-stone-200 py-2 pl-4 pr-2 text-sm text-stone-600">
+          <div className="min-w-0">{caption}</div>
+          {tools}
+        </div>
+      )}
       {draft && (
-        <form onSubmit={request} onKeyDown={(e) => e.key === "Escape" && setOpen({ place: "" })} className={PANEL}>
+        <form onSubmit={request} onKeyDown={(e) => e.key === "Escape" && cancel()} className={PANEL}>
           <label className="min-w-0 flex-1 basis-64">
             <strong className="mb-1 block">Near {near(draft)}</strong>
-            <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask something, or ask for something" autoComplete="off" className={FIELD} />
+            <input ref={box} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask something, or ask for something" autoComplete="off" className={FIELD} />
           </label>
           <span className="flex flex-wrap items-center gap-2 self-end">
             <button type="submit" disabled={!text.trim()} className={PRIMARY}>Make a request</button>
             <button type="button" disabled={!text.trim()} onClick={question} className={`${GHOST} disabled:opacity-40`}>Ask a question</button>
-            <button type="button" onClick={() => setOpen({ place: "" })} className={`min-h-11 rounded-full px-2 text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`}>Cancel</button>
+            <button type="button" onClick={cancel} className={`min-h-11 rounded-full px-2 text-sm font-semibold text-stone-700 underline underline-offset-4 ${FOCUS}`}>Cancel</button>
           </span>
         </form>
       )}
@@ -240,7 +291,7 @@ export function MapPage() {
         </div>
       )}
       {/* A narrow window has room under the map for the rest of them */}
-      <ul className="border-t border-stone-200 px-3 py-2 @lg:hidden">
+      {isPage && <ul className="border-t border-stone-200 px-3 py-2 @lg:hidden">
         {places.filter((p) => p !== place).map((p) => (
           <li key={p.name}>
             <a href={`#/${p.place}`} className={`flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 hover:bg-stone-100 ${FOCUS}`}>
@@ -249,7 +300,44 @@ export function MapPage() {
             </a>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }
+
+export const MapPage = () => <LiveMap label="Map of Samplebury" />;
+
+const FRAME = "overflow-hidden rounded-xl border border-stone-200";
+
+/** A map that goes with an answer or a project */
+export const MapFigure = ({ map: { part, caption, ...map } }: { map: StoryMap }) => (
+  <div lang="en" className={FRAME}><LiveMap label={caption} start={part} caption={caption} {...map} /></div>
+);
+
+/** The places a question is about, numbered as its answers are */
+export const ChoiceMap = ({ project, part, spots, chosen, onChoose }: { project: string; part: Part; spots: Spot[]; chosen?: number; onChoose: (i: number) => void }) => (
+  <div className={FRAME}>
+    <LiveMap
+      label="Where each of the answers is"
+      start={part}
+      caption="Choose here or from the list."
+      project={project}
+      spots={spots}
+      marks={(now) => spots.map((spot, i) => (
+        <On key={i} spot={spot} part={now}>
+          {/* The answers under the map do the same, from the keyboard too */}
+          <button type="button" tabIndex={-1} aria-hidden onClick={() => onChoose(i)} className="relative z-10 flex size-11 cursor-pointer items-center justify-center">
+            <span className={`${PIN} size-8 text-sm font-bold ${chosen === i ? "bg-[var(--accent)] text-white" : "bg-white text-stone-900"}`}>{i + 1}</span>
+          </button>
+        </On>
+      ))}
+    />
+  </div>
+);
+
+/** What is near them, on the home page */
+export const NearMap = () => (
+  <div className={FRAME}>
+    <LiveMap label="Near you" start={[50, 96, 560, 250]} caption={<a href="#/map" className={`inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 ${FOCUS}`}>Open the map</a>} />
+  </div>
+);

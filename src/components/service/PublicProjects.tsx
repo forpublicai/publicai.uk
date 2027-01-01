@@ -4,7 +4,7 @@ import { type PublicProject, type Task } from "@/lib/service-data";
 import { ask, Composer } from "./ChatView";
 import { EMPTY_PROJECT } from "@/lib/project-data";
 import { everyone, go, newId, useService } from "./store";
-import { ChoiceMap, MapFigure } from "./TownMap";
+import { ChoiceMap, MapFigure } from "./MapPage";
 import { FOCUS, GHOST, LIST, Page, Section } from "./ui";
 
 const STATES: Record<Task["state"], string> = { doing: "Doing now", waiting: "Waiting", done: "Done" };
@@ -59,7 +59,7 @@ function Question({ project }: { project: PublicProject }) {
         <h2 className="text-xl font-semibold leading-tight">{question}</h2>
         <p className="mt-1 text-stone-600">{why} Closes {closes}.</p>
       </div>
-      {part && <ChoiceMap part={part} spots={options.flatMap((o) => o.spot ? [o.spot] : [])} chosen={chosen} onChoose={choose} />}
+      {part && <ChoiceMap project={project.id} part={part} spots={options.flatMap((o) => o.spot ? [o.spot] : [])} chosen={chosen} onChoose={choose} />}
       <div className="space-y-2">
         {options.map(({ label }, i) => (
           <label key={label} className="relative flex min-h-12 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-stone-300 px-4 py-2 has-checked:border-stone-800 has-focus-visible:ring-2 has-focus-visible:ring-[var(--accent)] has-focus-visible:ring-offset-2">
@@ -98,6 +98,7 @@ export function PublicProjectPage({ project }: { project: PublicProject }) {
         {
           ...EMPTY_PROJECT,
           id,
+          icon: project.icon,
           name: `My ${project.name}`,
           purpose: project.mission,
           from: project.id,

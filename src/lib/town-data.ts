@@ -74,10 +74,12 @@ export interface StoryMap {
   street?: keyof typeof STREETS;
   /** Shows each report of the corner by the school */
   hasReports?: boolean;
+  /** The project it is about, whose own pin would cover what it shows */
+  project?: string;
 }
 
 /** The corner by the school, with everyone who reported it */
-export const CORNER_MAP: StoryMap = { part: [CORNER[0] - 120, CORNER[1] - 56, 240, 112], caption: "Each dot is a report, with no name on it.", hasReports: true };
+export const CORNER_MAP: StoryMap = { part: [CORNER[0] - 120, CORNER[1] - 56, 240, 112], caption: "Each dot is a report, with no name on it.", hasReports: true, project: "school-corner" };
 
 /** What each pin shows, drawn on a square of 24 */
 export const ICONS = {

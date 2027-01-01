@@ -6,7 +6,7 @@ import { urgentHelp } from "@/lib/urgent";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
 import { AnswerText } from "@/components/demo/AnswerText";
 import { publicReply, go, newId, nextBeat, reply, starters, useService, withProject, type Chat, type Message, type Service, type State } from "./store";
-import { MapFigure, MapLink } from "./TownMap";
+import { MapFigure, NearMap } from "./MapPage";
 import { FIELD, FOCUS, GHOST, LIST, PRIMARY } from "./ui";
 
 /** Adds a question and its answer, to a chat that exists or to a new one */
@@ -78,19 +78,20 @@ export function Composer({ label, onSend }: { label: string; onSend: (text: stri
   );
 }
 
-const STEPS = 24;
-
-/** An answer that arrives a few words at a time */
+/** An answer that arrives a few words at a time: at once for someone who is waiting, and at the narrator's pace in the tour */
 function Arriving({ text, onDone }: { text: string; onDone: () => void }) {
+  const { shown } = useService();
   const [step, setStep] = useState(0);
+  const all = text.split(/(?<=\s)/);
+  const [seconds] = useState(shown?.writing ?? 0.85);
+  const steps = Math.min(all.length, Math.ceil(seconds / 0.035));
   useEffect(() => {
     const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = setTimeout(() => (isStill || step >= STEPS ? onDone() : setStep(step + 1)), isStill ? 0 : step === 0 ? 600 : 35);
+    const timer = setTimeout(() => (isStill || step >= steps ? onDone() : setStep(step + 1)), isStill ? 0 : step === 0 ? 600 : (seconds * 1000) / steps);
     return () => clearTimeout(timer);
-  }, [step, onDone]);
+  }, [step, steps, seconds, onDone]);
   if (step === 0) return <p className="text-stone-500 motion-safe:animate-pulse">Looking it up…</p>;
-  const all = text.split(/(?<=\s)/);
-  return <AnswerText text={all.slice(0, Math.ceil((all.length * step) / STEPS)).join("")} isArriving />;
+  return <AnswerText text={all.slice(0, Math.ceil((all.length * step) / steps)).join("")} isArriving />;
 }
 
 const COPY = "M9 9h10v11H9zM6 15H5V4h10v2";
@@ -224,7 +225,8 @@ function ChatOptions({ chat, onDone }: { chat: Chat; onDone: () => void }) {
 
 export function ChatView({ chat }: { chat: Chat }) {
   const service = useService();
-  const { state, update } = service;
+  const { state, update, shown } = service;
+  const isTour = Boolean(shown);
   const end = useRef<HTMLDivElement>(null);
   const [isOpen, setOpen] = useState(false);
   const about = state.publicProjects.find((p) => p.id === chat.publicProject);
@@ -236,12 +238,28 @@ export function ChatView({ chat }: { chat: Chat }) {
   const beat = chat.messages.findLast((m) => m.beat !== undefined);
   const onward = beat?.next ? beat : undefined;
 
-  // The newest question stays at the top, with its answer under it. There is room for it while the answer arrives
+  // The last answer always has room for its question to stay at the top, so that nothing jumps once it has arrived
   useEffect(() => {
+    const list = end.current!;
+    const measure = () => list.style.setProperty("--room", `${list.clientHeight - (list.querySelector<HTMLElement>("[data-last-question]")?.offsetHeight ?? 0) - 72}px`);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(list);
+    return () => watch.disconnect();
+  }, [chat.messages.length]);
+
+  // The newest question goes to the top, with its answer under it. In the tour, Tour takes it there
+  const before = useRef(0);
+  useEffect(() => {
+    const isNew = before.current > 0 && chat.messages.length > before.current;
+    before.current = chat.messages.length;
+    if (isNew && isTour) return;
     // By hand, as scrollIntoView would move the whole page too
     const [list, question] = [end.current, end.current?.querySelector("[data-last-question]")];
-    if (list && question) list.scrollTop += question.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
-  }, [chat.id, chat.messages.length]);
+    if (!list || !question) return;
+    const top = list.scrollTop + question.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
+    list.scrollTo({ top, behavior: isNew && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
+  }, [chat.messages.length, isTour]);
 
   // A question asked during an answer waits for it
   useEffect(() => {
@@ -261,7 +279,7 @@ export function ChatView({ chat }: { chat: Chat }) {
       </div>
       {isOpen && <ChatOptions chat={chat} onDone={() => setOpen(false)} />}
       <div className="flex-1 overflow-y-auto" ref={end}>
-        <div role="log" aria-label="Conversation" className={`mx-auto max-w-2xl space-y-6 px-5 pt-8 ${isBusy ? "pb-[80dvh]" : "pb-8"}`}>
+        <div role="log" aria-label="Conversation" className="mx-auto max-w-2xl space-y-6 px-5 py-8">
           {about && <p className="text-sm text-stone-600">What you say here shows on the project&apos;s page for everyone, without your name.</p>}
           {chat.messages.map((m, i) =>
             m.from === "person" ? (
@@ -274,7 +292,7 @@ export function ChatView({ chat }: { chat: Chat }) {
                 </div>
               </div>
             ) : (
-              <div key={m.id} className="space-y-6">
+              <div key={m.id} className={`space-y-6 ${i === chat.messages.length - 1 ? "min-h-[var(--room)]" : ""}`}>
                 {m.when && <When>{m.when}</When>}
                 <Answer message={m} chat={chat} isLast={i === chat.messages.length - 1} />
               </div>
@@ -338,7 +356,7 @@ export function Home() {
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-stone-600">Near you</h2>
-        <MapLink />
+        <NearMap />
       </section>
     </div>
   );

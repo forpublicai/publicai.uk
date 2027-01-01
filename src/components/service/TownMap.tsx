@@ -1,8 +1,7 @@
 "use client";
 
-import { BRIDGE, GREENS, homeOf, HOUSES, ICONS, LANDMARKS, LANES, NAMES, PARK, PATH, POND, RAILWAY, REPORTS, RIVER, SIGHTS, STREETS, TOWN, TREES, WHOLE, type Part, type Place, type Spot, type StoryMap } from "@/lib/town-data";
+import { BRIDGE, GREENS, homeOf, HOUSES, ICONS, LANDMARKS, LANES, NAMES, PARK, PATH, POND, RAILWAY, REPORTS, RIVER, SIGHTS, STREETS, TOWN, TREES, WHOLE, type Part, type Place, type Spot } from "@/lib/town-data";
 import { useService, type State } from "./store";
-import { FOCUS } from "./ui";
 
 export const MINE = (s: State) => homeOf(s.people[s.role].area);
 
@@ -59,59 +58,18 @@ export function TownMap({ part = WHOLE, label, street, hasReports, isClose, chil
   );
 }
 
-/** A map that goes with an answer or a project */
-export function MapFigure({ map: { part, caption, street, hasReports } }: { map: StoryMap }) {
-  return (
-    <figure lang="en" className="overflow-hidden rounded-xl border border-stone-200">
-      <TownMap part={part} label={caption} street={street} hasReports={hasReports} />
-      <figcaption className="px-4 py-2.5 text-sm text-stone-600">{caption}</figcaption>
-    </figure>
-  );
-}
-
-const PIN = "flex items-center justify-center rounded-full ring-2 ring-white shadow-md shadow-stone-900/30";
+export const PIN = "flex items-center justify-center rounded-full ring-2 ring-white shadow-md shadow-stone-900/30";
 /** Red where people are being asked something, dark for the rest */
 export const colorOf = (p: Place) => (p.project ? "var(--accent)" : "#44403c");
 
 export const Sign = ({ icon }: { icon: keyof typeof ICONS }) => <path d={ICONS[icon]} fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
 
-/** The places a question is about, numbered as its answers are */
-export function ChoiceMap({ part, spots, chosen, onChoose }: { part: Part; spots: Spot[]; chosen?: number; onChoose: (i: number) => void }) {
-  return (
-    <div className="overflow-hidden rounded-xl border border-stone-200">
-      <TownMap part={part} label="Where each of the answers is">
-        {spots.map((spot, i) => (
-          <On key={i} spot={spot} part={part}>
-            {/* The answers under the map do the same, from the keyboard too */}
-            <button type="button" tabIndex={-1} aria-hidden onClick={() => onChoose(i)} className="flex size-11 items-center justify-center">
-              <span className={`${PIN} size-8 text-sm font-bold ${chosen === i ? "bg-[var(--accent)] text-white" : "bg-white text-stone-900"}`}>{i + 1}</span>
-            </button>
-          </On>
-        ))}
-      </TownMap>
-    </div>
-  );
-}
-
 export const onMap = (s: State) =>
   TOWN.filter((p) => (!p.project || (s.publicProjects.some((x) => x.id === p.project) && !s.paused.includes(p.project))) && (!p.service || !s.off.includes(p.service)));
 
 /** A place's picture in a circle */
-export const Badge = ({ place, size, isPin }: { place: Place; size: string; isPin?: boolean }) => (
-  <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full ${size} ${isPin ? PIN : ""}`} style={{ background: colorOf(place) }}>
+export const Badge = ({ place, size }: { place: Place; size: string }) => (
+  <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full ${size}`} style={{ background: colorOf(place) }}>
     <svg viewBox="0 0 24 24" className="size-[58%]"><Sign icon={place.icon} /></svg>
   </span>
 );
-
-/** A glance at the map, which opens it */
-export function MapLink() {
-  const { state } = useService();
-  const part: Part = [60, 130, 500, 190];
-  return (
-    <a href="#/map" aria-label="Open the map" className={`block overflow-hidden rounded-xl border border-stone-200 hover:border-stone-400 ${FOCUS}`}>
-      <TownMap part={part} label="">
-        {onMap(state).map((p) => <On key={p.name} spot={p.spot} part={part}><Badge place={p} size="size-6" isPin /></On>)}
-      </TownMap>
-    </a>
-  );
-}

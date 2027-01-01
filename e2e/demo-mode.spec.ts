@@ -333,7 +333,8 @@ test("the tour starts with who Helen is, then types in the phone number", async 
   // The service itself knows nobody yet. The card has gone before anything is pressed
   await start(page, 6.5);
   await expect(page.locator("[data-card]")).toHaveCSS("opacity", "0");
-  await expect(service(page).getByRole("heading", { name: "Welcome", exact: true })).toBeVisible();
+  await expect(service(page).getByRole("heading", { name: "Public AI UK", exact: true })).toBeVisible();
+  await expect(service(page).getByRole("button", { name: "Log in" })).toBeVisible();
   await start(page, Math.ceil(STARTS[1]));
   const number = page.getByLabel("UK mobile number");
   await expect(number).not.toHaveValue("7700 900123");
@@ -486,6 +487,32 @@ test("pressing open ground on the map asks about that spot", async ({ page }) =>
   await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
 });
 
+test("the box on the map keeps the focus, and the map follows the marker", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await go(page, "map");
+  const main = content(page);
+  const box = main.getByPlaceholder("Ask something");
+  await pressMap(page, 0.45, 0.63);
+  await expect(box).toBeFocused();
+  await pressMap(page, 0.3, 0.75);
+  await expect(box).toBeFocused();
+  // What was cancelled does not come back at the next spot
+  await box.fill("Never mind");
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await pressMap(page, 0.45, 0.63);
+  await expect(box).toHaveValue("");
+
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  const marker = main.getByRole("button", { name: /arrow keys move it/ });
+  await marker.focus();
+  for (let i = 0; i < 25; i++) await page.keyboard.press("ArrowRight");
+  await expect(marker).toBeFocused();
+  await expect(marker).toBeInViewport();
+});
+
 test("the map moves and zooms, and dragging it asks nothing", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page);
@@ -509,6 +536,60 @@ test("the map moves and zooms, and dragging it asks nothing", async ({ page }) =
   // The buttons hide no place on a phone
   await page.setViewportSize({ width: 390, height: 664 });
   for (const { name } of TOWN.filter((p) => p.project !== "school-corner")) await main.getByRole("button", { name, exact: true }).click();
+});
+
+test("the maps in chats, on projects and at home do what the big one does", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  const main = content(page);
+  const sheet = () => ground(page).evaluate((el) => el.querySelector("svg")!.getAttribute("viewBox"));
+  const check = async (name: string) => {
+    await ground(page).scrollIntoViewIfNeeded();
+    await expect(main.getByRole("button", { name: "Zoom out" }), name).toBeVisible();
+    const before = await sheet();
+    await main.getByRole("button", { name: "Zoom in" }).click();
+    expect(await sheet(), name).not.toBe(before);
+    await main.getByRole("button", { name: "Ask about a spot" }).click();
+    await main.getByPlaceholder("Ask something, or ask for something").fill(`A bin here, ${name}`);
+    await main.getByRole("button", { name: "Make a request" }).click();
+    await expect(main.getByText(`A bin here, ${name}`), name).toBeVisible();
+  };
+  await check("home");
+
+  // A number on this one is an answer
+  await go(page, "public/riverside-park");
+  await ground(page).getByText("2", { exact: true }).click();
+  await expect(main.getByPlaceholder("Ask something, or ask for something")).toHaveCount(0);
+  await expect(main.getByRole("radio").nth(1)).toBeChecked();
+  await check("park");
+
+  // The corner by the school, whose own pin would cover the reports
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "The corner by the school" }).click();
+  await expect(main.getByText("Each dot is a report, with no name on it.")).toBeVisible();
+  await expect(ground(page).getByRole("button", { name: "Mill Lane corner" })).toHaveCount(0);
+  await check("corner");
+});
+
+test("an answer in the tour is followed as it is written, without a jump", async ({ page }) => {
+  await page.goto(origin);
+  const scene = SCENES.findIndex((s) => s.says.startsWith("Twenty-six said yes"));
+  await page.getByRole("button", { name: "Watch the demo" }).click();
+  await slider(page).fill(String(Math.floor(STARTS[scene]) - 1));
+  await expect(page.getByRole("log")).toContainText("Yes. Ask them");
+  const moves = await page.getByRole("log").evaluate(async (log) => {
+    const list = log.parentElement!;
+    const seen: { top: number; at: number }[] = [];
+    const from = performance.now();
+    while (performance.now() - from < 6500) {
+      seen.push({ top: list.scrollTop, at: await new Promise<number>(requestAnimationFrame) });
+    }
+    return seen;
+  });
+  const moved = moves[moves.length - 1].top - moves[0].top;
+  expect(moved).toBeGreaterThan(100);
+  // A slow computer draws fewer frames, so this is by the time each one took
+  const fastest = Math.max(...moves.slice(1).map(({ top, at }, i) => Math.abs(top - moves[i].top) / Math.max(1, (at - moves[i].at) / 16.7)));
+  expect(fastest).toBeLessThan(40);
 });
 
 test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {
@@ -662,9 +743,13 @@ test("email is a second way in", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
 });
 
-test("a person's own projects and chats come before the public projects", async ({ page }) => {
+test("the list has private projects, then public ones, then chats, each in one line", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("heading")).toHaveText(["Your projects", "Your chats", "Public projects"]);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("heading")).toHaveText(["Projects", "Public projects", "Recents"]);
+  const list = (name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("region", { name, exact: true }).getByRole("listitem");
+  await expect(list("Projects")).toHaveText(["Mill Lane flatsNeeds you", "Getting the boiler fixedNeeds you"]);
+  await expect(list("Public projects").first().locator("svg")).toBeVisible();
+  await expect(list("Recents").locator("svg")).toHaveCount(0);
 });
 
 test("answering a project moves its task on, and changes the file", async ({ page }) => {
@@ -837,7 +922,7 @@ test("someone in danger sees real help at once, and it stays off public pages", 
 
 test("a public project counts an answer, and shows what people said", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("link", { name: /Where should the three new benches go/ }).first().click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Riverside Park" }).click();
   await page.getByRole("radio", { name: "Along the river path" }).check();
   await expect(page.getByText("82 people")).toBeVisible();
   await page.getByRole("radio", { name: "By the playground" }).check();

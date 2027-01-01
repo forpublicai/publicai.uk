@@ -309,6 +309,8 @@ export const release = (s: State, title: string, settings: Settings, changeId?: 
 export interface Shown {
   /** In the box for a question */
   typed?: string;
+  /** How many seconds an answer takes to be written */
+  writing?: number;
   /** In the box for a phone number */
   phone?: string;
   /** Where the first visit has got to */

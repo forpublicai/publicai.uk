@@ -198,6 +198,7 @@ export function filled({ types }: Scene, t: number) {
 export function shownIn(scene: Scene, count: number): Shown & { code?: string; meet?: number } {
   const what = scene.types?.what;
   return {
+    ...(scene.place.startsWith("chat/") && { writing: Math.min(5, scene.seconds * 0.4) }),
     ...(what === "meet" && { meet: count }),
     ...(what === "phone" && { phone: PHONE.slice(0, count) }),
     ...(what === "code" && { code: SIGN_IN_CODE.slice(0, count) }),
