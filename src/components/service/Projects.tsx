@@ -267,6 +267,7 @@ export function NewProject() {
       name: name.trim(),
       purpose: purpose.trim(),
       ...(from && {
+        icon: from.icon,
         skills: from.skills,
         tasks: from.tasks.map((title, i) => ({ id: `t${i}`, title, state: i === 0 ? ("doing" as const) : ("waiting" as const), detail: i === 0 ? "Started just now." : "Starts when the one before is done." })),
       }),

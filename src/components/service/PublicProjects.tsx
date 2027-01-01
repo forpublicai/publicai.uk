@@ -98,6 +98,7 @@ export function PublicProjectPage({ project }: { project: PublicProject }) {
         {
           ...EMPTY_PROJECT,
           id,
+          icon: project.icon,
           name: `My ${project.name}`,
           purpose: project.mission,
           from: project.id,

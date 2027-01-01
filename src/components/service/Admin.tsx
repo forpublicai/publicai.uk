@@ -304,6 +304,7 @@ function ProjectControls() {
             ...s.publicProjects,
             {
               id: `public-${id}`,
+              icon: project.icon,
               name: project.name,
               mission: project.purpose,
               runBy: by,

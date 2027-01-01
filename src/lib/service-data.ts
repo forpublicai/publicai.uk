@@ -1,4 +1,5 @@
 import type { Part, Spot, StoryMap } from "@/lib/town-data";
+import type { ProjectIcon } from "@/lib/project-data";
 
 // What the demo starts with. Everything here is made up, and the About page says so.
 // Keep to the rules at the top of samples.ts: Samplebury only, no real people or public bodies.
@@ -89,6 +90,7 @@ export interface Task {
 
 export interface PublicProject {
   id: string;
+  icon: ProjectIcon;
   name: string;
   mission: string;
   runBy: string;
@@ -106,6 +108,7 @@ export interface PublicProject {
 export const PUBLIC_PROJECTS: PublicProject[] = [
   {
     id: "riverside-park",
+    icon: "tree",
     name: "Riverside Park",
     mission: "Keep the park by the river safe, clean and well used.",
     runBy: "Samplebury Council, parks team",
@@ -134,6 +137,7 @@ export const PUBLIC_PROJECTS: PublicProject[] = [
   },
   {
     id: "library",
+    icon: "book",
     name: "Library Future",
     mission: "Find out what residents want from the library, and put it in front of councillors.",
     runBy: "Samplebury Council, libraries team",
@@ -161,6 +165,7 @@ export const PUBLIC_PROJECTS: PublicProject[] = [
   },
   {
     id: "night-bus",
+    icon: "bus",
     name: "Night Bus Watch",
     mission: "Track whether the night bus turns up, and tell the operator when it doesn't.",
     runBy: "Samplebury Bus Users",
@@ -185,6 +190,7 @@ export const PUBLIC_PROJECTS: PublicProject[] = [
   },
   {
     id: "service",
+    icon: "bubble",
     name: "Public AI UK",
     mission: "Make Public AI UK better, from what people say about it.",
     runBy: "the Public AI UK team",

@@ -85,6 +85,7 @@ export const STORIES: Story[] = [
     title: "The corner by the school",
     project: {
       id: "school-corner",
+      icon: "crossing",
       name: "Mill Lane corner",
       mission: "Make the corner by Riverside Primary safe to cross.",
       runBy: "26 parents and neighbours",

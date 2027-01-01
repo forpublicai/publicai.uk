@@ -112,8 +112,9 @@ export function MapPage() {
   };
   const ground = {
     onPointerDown: (e: React.PointerEvent) => {
-      isMoved.current = false;
-      if (e.button !== 0 || (e.target as Element).closest("button")) return;
+      // A press that began on a pin asks nothing, wherever it ends
+      isMoved.current = Boolean((e.target as Element).closest("button"));
+      if (e.button !== 0 || isMoved.current) return;
       cancelAnimationFrame(frame.current);
       press.current = { x: e.clientX, y: e.clientY, part };
     },
@@ -205,6 +206,7 @@ export function MapPage() {
                   type="button"
                   aria-label={`Near ${near(draft)}. The arrow keys move it`}
                   onKeyDown={(e) => {
+                    if (e.key === "Escape") return cancel();
                     const by = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
                     if (!by) return;
                     e.preventDefault();
