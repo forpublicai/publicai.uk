@@ -264,6 +264,15 @@ test("the tour plays without sound behind the opening, which waits for a choice"
   await expect.poll(() => sounds.length).toBeGreaterThan(0);
 });
 
+test("moved back to Helen's card before choosing, the opening says who Helen is", async ({ page }) => {
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByText("This is Helen. She works")).toBeHidden();
+  await slider(page).fill("3");
+  await expect(page.locator("[data-card]")).toHaveCSS("opacity", "1");
+  await expect(page.getByText("This is Helen. She works")).toBeVisible();
+});
+
 test("on a large screen the opening stays above the window, with the controls in sight", async ({ page }) => {
   const headline = page.getByRole("heading", { name: "What if the UK had its own public AI?" });
   const look = page.getByRole("button", { name: "Look around yourself" });
@@ -577,6 +586,29 @@ test("the maps in chats, on projects and at home do what the big one does", asyn
   await expect(main.getByText("Each dot is a report, with no name on it.")).toBeVisible();
   await expect(ground(page).getByRole("button", { name: "Mill Lane corner" })).toHaveCount(0);
   await check("corner");
+});
+
+test("after a press the tour's pointer fades where it is", async ({ page }) => {
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Watch the demo" }).click();
+  // From one scene that ends with a press into another
+  const scene = SCENES.findIndex((s) => s.click === "Sign in");
+  await slider(page).fill(String(Math.floor(STARTS[scene + 1]) - 1));
+  const seen = await page.locator("[data-pointer]").evaluate(async (pointer) => {
+    const all: { x: number; y: number; opacity: number; isPressed: boolean }[] = [];
+    const from = performance.now();
+    while (performance.now() - from < 3000) {
+      await new Promise(requestAnimationFrame);
+      const { e: x, f: y } = new DOMMatrix(getComputedStyle(pointer).transform);
+      all.push({ x, y, opacity: Number(getComputedStyle(pointer).opacity), isPressed: pointer.hasAttribute("data-pressed") });
+    }
+    return all;
+  });
+  const pressed = seen.findLastIndex((s) => s.isPressed);
+  expect(pressed).toBeGreaterThan(0);
+  const after = seen.slice(pressed).filter((s) => s.opacity > 0);
+  expect(Math.max(...after.map((s) => Math.hypot(s.x - after[0].x, s.y - after[0].y)))).toBeLessThan(5);
+  expect(seen[seen.length - 1].opacity).toBe(0);
 });
 
 test("an answer in the tour is followed as it is written, without a jump", async ({ page }) => {

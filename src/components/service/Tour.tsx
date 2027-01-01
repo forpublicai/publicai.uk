@@ -55,7 +55,9 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
   if (!root || !arrow) return;
   const { t, scene: i } = now;
   const scene = SCENES[i];
+  // It fades where it is: moving it here would show it jump
   arrow.style.opacity = "0";
+  arrow.removeAttribute("data-pressed");
   // Nothing points at anything while the splash screen stands still
   if (!scene || t === OPENING) return;
   const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -75,6 +77,7 @@ function drawAt(view: React.RefObject<HTMLElement | null>, now: { t: number; sce
   }
   if (!target) return;
   const left = scene.seconds - into;
+  if (left >= 2.2) return;
   const box = target.getBoundingClientRect();
   const frame = root.getBoundingClientRect();
   const end = { x: box.left - frame.left + Math.min(box.width / 2, 120), y: box.top - frame.top + box.height / 2 };
