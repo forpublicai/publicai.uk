@@ -146,7 +146,8 @@ export function Tour({ ref, view, isOn, onScene, onFill, onEnd }: {
     const i = sceneAt(t);
     if (i !== now.scene) {
       Object.assign(now, { scene: i, from: new Map(), at: -1, count: -1, wait: 6 });
-      onScene(i, isLive, now.isQuiet);
+      // Someone who drags the slider into the middle of a scene finds its answer already written
+      onScene(i, isLive && t - STARTS[i] < 0.5, now.isQuiet);
     }
     const count = filled(SCENES[i], t - STARTS[i]);
     if (count !== now.count) {

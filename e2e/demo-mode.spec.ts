@@ -590,6 +590,10 @@ test("an answer in the tour is followed as it is written, without a jump", async
   // A slow computer draws fewer frames, so this is by the time each one took
   const fastest = Math.max(...moves.slice(1).map(({ top, at }, i) => Math.abs(top - moves[i].top) / Math.max(1, (at - moves[i].at) / 16.7)));
   expect(fastest).toBeLessThan(40);
+
+  // Dragged into the middle of a scene, the answer is already there
+  await slider(page).fill(String(Math.floor(STARTS[scene - 1]) + 8));
+  await expect(page.getByRole("log").getByRole("button", { name: "Copy" }).last()).toBeVisible({ timeout: 1500 });
 });
 
 test("speaking puts the words in the box, and sends nothing by itself", async ({ page }) => {
