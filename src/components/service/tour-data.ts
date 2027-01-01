@@ -174,8 +174,9 @@ export const STARTS = SCENES.map((_, i) => SCENES.slice(0, i).reduce((t, s) => t
 export const LENGTH = STARTS.at(-1)! + SCENES.at(-1)!.seconds;
 
 export const sceneAt = (t: number) => Math.max(0, STARTS.findLastIndex((start) => start <= t));
-/** Where it plays from behind the opening: the story that the opening is about, and not the sign-in */
-export const OPENING = SCENES.findIndex((s) => s.chapter === "mum");
+/** What is in the window before anyone chooses: the splash screen alone, once the card about Helen has gone. It stands there for a while, as someone new to the page has enough to read, and then plays on */
+export const OPENING = 6.25;
+export const OPENING_HOLD = 7;
 export const chapterStart = (chapter: string) => STARTS[SCENES.findIndex((s) => s.chapter === chapter)];
 
 const PHONE = PEOPLE.resident.phone;
