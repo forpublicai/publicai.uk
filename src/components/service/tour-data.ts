@@ -1,5 +1,6 @@
 import { FIRST_CHANGE, PEOPLE, SIGN_IN_CODE } from "@/lib/service-data";
 import { STORIES } from "@/lib/story-data";
+import { STEPS } from "./Meet";
 import { halinaAt, joining, release, residentAt, startAs, type Shown, type State } from "./store";
 
 // The tour: a list of scenes, played in order by Tour.tsx. Each scene is the whole service as it stands
@@ -47,13 +48,13 @@ const approved = (): State => {
 
 export const SCENES: Scene[] = [
   {
-    chapter: "joining", seconds: 6.8, place: "home",
+    chapter: "joining", seconds: 8, place: "home",
     says: "This is Helen. She works until six, her daughter's at the primary school, and her mum lives on her own.",
-    // The three come at 1.4, 3 and 4.6 seconds, as they are said
-    state: joining, click: "Join", types: { what: "facts", from: -0.2, to: 4.6 },
+    // The three come at 1.4, 3 and 4.6 seconds, as they are said, and at 6.2 the card with them goes
+    state: joining, click: "Join", types: { what: "meet", from: -0.2, to: 6.2 },
   },
   {
-    chapter: "joining", seconds: 3.77, place: "home",
+    chapter: "joining", seconds: 3.57, place: "home",
     says: "Today, she's joining Public AI UK.",
     state: joining, click: "Text me a code", types: { what: "phone", from: 0.4, to: 2.3 },
   },
@@ -179,7 +180,7 @@ export const chapterStart = (chapter: string) => STARTS[SCENES.findIndex((s) => 
 
 const PHONE = PEOPLE.resident.phone;
 /** What fills in that isn't a story's first message, and how many steps it takes */
-const LENGTHS: Record<string, number> = { facts: 3, phone: PHONE.length, code: SIGN_IN_CODE.length, services: PICKS.length };
+const LENGTHS: Record<string, number> = { meet: STEPS, phone: PHONE.length, code: SIGN_IN_CODE.length, services: PICKS.length };
 const firstMessage = (id: string) => STORIES.find((s) => s.id === id)?.beats[0].says ?? "";
 
 /** How much of what a scene fills in is there yet, `t` seconds into it */
@@ -194,10 +195,10 @@ export function filled({ types }: Scene, t: number) {
 }
 
 /** What the window shows that isn't in the service's own state */
-export function shownIn(scene: Scene, count: number): Shown & { code?: string; facts?: number } {
+export function shownIn(scene: Scene, count: number): Shown & { code?: string; meet?: number } {
   const what = scene.types?.what;
   return {
-    ...(what === "facts" && { facts: count }),
+    ...(what === "meet" && { meet: count }),
     ...(what === "phone" && { phone: PHONE.slice(0, count) }),
     ...(what === "code" && { code: SIGN_IN_CODE.slice(0, count) }),
     ...(scene.place === "home" && what && !(what in LENGTHS) && { typed: firstMessage(what).slice(0, count) }),
