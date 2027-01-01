@@ -18,7 +18,7 @@ import { isExplained, reasonFor } from "./reasons";
 import { go, ServiceContext, startAs, switchTo, unread, usePlace, useService, type State } from "./store";
 import { Pointer, Tour, type TourHandle } from "./Tour";
 import { CHAPTERS, OPENING, SCENES, shownIn, type Chapter, type Scene } from "./tour-data";
-import { MapPage } from "./TownMap";
+import { MapPage } from "./MapPage";
 import { Face, FOCUS, Logo } from "./ui";
 
 const NOTE_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
@@ -419,7 +419,7 @@ export function ServiceDemo() {
             }}
           >
             <div inert={isPoster} className={`h-full ${state.largeText ? "[zoom:1.15]" : ""}`}>
-              <ServiceContext value={service}>{shown?.facts !== undefined ? <Meet key={visit} facts={shown.facts} /> : !state.signedIn ? <SignIn key={visit} code={shown?.code ?? code} setCode={setCode} /> : state.welcomed ? <Shell key={visit} tourPlace={scene === null ? undefined : SCENES[scene].place} /> : <Welcome key={visit} />}</ServiceContext>
+              <ServiceContext value={service}>{shown?.meet !== undefined ? <Meet key={visit} step={shown.meet} /> : !state.signedIn ? <SignIn key={visit} code={shown?.code ?? code} setCode={setCode} /> : state.welcomed ? <Shell key={visit} tourPlace={scene === null ? undefined : SCENES[scene].place} /> : <Welcome key={visit} />}</ServiceContext>
             </div>
             <Pointer />
           </div>

@@ -21,6 +21,8 @@ const PRESSED: [RegExp, string][] = [
   [/^Go back to (this|release)/, "Any change can be undone. Going back is a release too, so the record stays whole."],
   [/^Forget/, "What it remembers about you is a list you can read, and you can take anything off it."],
   [/^Send for approval$/, "Even an administrator can't change it alone and in silence. It goes on the list for approval first."],
+  [/^Make a request$/, "It goes to whoever looks after that spot, and onto the map without a name. So the next person can back it instead of starting again."],
+  [/^Me too$/, "Forty people asking for the same thing should look like forty people, and not like forty separate complaints."],
   [/^Use my (email|phone)/, "Email is a second way in, for people who have already joined with a UK number."],
 ];
 
@@ -34,7 +36,7 @@ const PLACES: [RegExp, string][] = [
   [/^public/, "A park or a library can have a project of its own, in the open. This is the part no private assistant has a reason to build."],
   [/^services\/.+/, "Each service says who runs it and what it would see about you, before you connect it."],
   [/^services/, "Councils, clubs, newsrooms and national services could each add themselves. People choose the ones they use."],
-  [/^map/, "Most local questions start with where. Press a place to see what's planned, what's on and what people are deciding there."],
+  [/^map/, "Most local questions start with where. Press a place to see what's going on there, or anywhere else to ask about it."],
   [/^inbox/, "It only interrupts you when something needs you. Everything else waits."],
   [/^profile/, "Everything it knows about you is on this page, in plain words. You can change it or delete it."],
   [/^admin\/changes/, "Every change to how it behaves waits here for a named person, and says in plain words what it would do."],

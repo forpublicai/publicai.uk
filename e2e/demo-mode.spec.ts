@@ -272,7 +272,7 @@ test("on a large screen the opening stays above the window, with the controls in
   // Pressed again, it doesn't undo what someone has done since
   await page.getByRole("link", { name: "Map", exact: true }).click();
   await look.click();
-  await expect(content(page).getByText("You", { exact: true })).toBeVisible();
+  await expect(content(page).getByText("Home", { exact: true })).toBeVisible();
 });
 
 test("the sound button starts the sound when the browser refused it at first", async ({ page }) => {
@@ -325,11 +325,15 @@ test("the tour starts with who Helen is, then types in the phone number", async 
   await page.goto(origin);
   const fact = (name: string) => service(page).locator("li").filter({ hasText: name });
   await start(page, 2);
-  await expect(service(page).getByRole("heading", { name: "Welcome, Helen" })).toBeVisible();
+  await expect(service(page).getByRole("heading", { name: "This is Helen" })).toBeVisible();
   await expect(fact("At work until six")).toHaveCSS("opacity", "1");
   await expect(fact("Mum lives on her own")).toHaveCSS("opacity", "0");
   await start(page, 6);
   await expect(fact("Mum lives on her own")).toHaveCSS("opacity", "1");
+  // The service itself knows nobody yet. The card has gone before anything is pressed
+  await start(page, 6.5);
+  await expect(page.locator("[data-card]")).toHaveCSS("opacity", "0");
+  await expect(service(page).getByRole("heading", { name: "Welcome", exact: true })).toBeVisible();
   await start(page, Math.ceil(STARTS[1]));
   const number = page.getByLabel("UK mobile number");
   await expect(number).not.toHaveValue("7700 900123");
@@ -401,7 +405,7 @@ test("the map shows what is going on, and each place leads on", async ({ page })
   await page.getByRole("link", { name: "Map", exact: true }).click();
   const main = content(page);
   await expect(bar(page)).toContainText("Most local questions start with where");
-  await expect(main.getByText("You", { exact: true })).toBeVisible();
+  await expect(main.getByText("Home", { exact: true })).toBeVisible();
   for (const { name, text } of TOWN.filter((p) => p.project !== "school-corner")) {
     await main.getByRole("button", { name }).click();
     await expect(main.getByRole("status")).toContainText(text);
@@ -421,6 +425,90 @@ test("the map shows what is going on, and each place leads on", async ({ page })
   await go(page, "map");
   await expect(main.getByRole("button", { name: "Library" })).toBeVisible();
   await expect(main.getByRole("button", { name: "Riverside Surgery" })).toHaveCount(0);
+});
+
+const ground = (page: Page) => page.locator("[data-ground]");
+/** Presses the map this far across and down it */
+const pressMap = async (page: Page, x: number, y: number) => {
+  const box = (await ground(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+};
+
+test("pressing open ground on the map asks about that spot", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await go(page, "map");
+  const main = content(page);
+  const status = main.getByRole("status");
+  const cursor = (on: ReturnType<typeof ground>) => on.evaluate((e) => getComputedStyle(e).cursor);
+  expect(await cursor(ground(page))).toContain("url(");
+  expect(await cursor(main.getByRole("button", { name: "Library" }))).toBe("pointer");
+
+  // A request is on the map for everyone, and the person can take it back
+  await pressMap(page, 0.45, 0.63);
+  await expect(main.getByText("Near Mill Lane")).toBeVisible();
+  await main.getByPlaceholder("Ask something").fill("A bench here, for waiting parents");
+  await main.getByRole("button", { name: "Make a request" }).click();
+  await expect(status).toContainText("Your request near Mill Lane");
+  await see(page, "neighbour");
+  await go(page, "map");
+  await main.getByRole("button", { name: "Request near Mill Lane" }).last().click();
+  await expect(status).toContainText("A bench here, for waiting parents");
+  await expect(main.getByRole("button", { name: "Take it back" })).toHaveCount(0);
+  await see(page, "resident");
+  await go(page, "map");
+  await main.getByRole("button", { name: "Request near Mill Lane" }).last().click();
+  await main.getByRole("button", { name: "Take it back" }).click();
+  await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
+
+  // Someone else's can be backed
+  await main.getByRole("button", { name: "Request near the duck pond" }).click();
+  await expect(status).toContainText("41 people want this.");
+  await main.getByRole("button", { name: "Me too" }).click();
+  await expect(status).toContainText("You and 41 others want this.");
+
+  // From the keyboard
+  await main.getByRole("button", { name: "Ask about a spot" }).click();
+  await main.getByRole("button", { name: /arrow keys move it/ }).focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+  await expect(main.getByText("Near Gravy Lane")).toBeVisible();
+
+  // A question is asked in a chat, and danger never goes on the map
+  await main.getByPlaceholder("Ask something").fill("Who lives in the pub?");
+  await main.getByRole("button", { name: "Ask a question" }).click();
+  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("Near Gravy Lane: Who lives in the pub?");
+  await go(page, "map");
+  await pressMap(page, 0.45, 0.63);
+  await main.getByPlaceholder("Ask something").fill("I want to kill myself");
+  await main.getByRole("button", { name: "Make a request" }).click();
+  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("116 123");
+  await go(page, "map");
+  await expect(main.getByRole("button", { name: "Request near Mill Lane" })).toHaveCount(1);
+});
+
+test("the map moves and zooms, and dragging it asks nothing", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await go(page, "map");
+  const main = content(page);
+  const view = () => page.getByRole("img", { name: "Map of Samplebury" }).getAttribute("viewBox");
+  const whole = await view();
+  await expect(main.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  const closer = await view();
+  expect(closer).not.toBe(whole);
+  const box = (await ground(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.66);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+  expect(await view()).not.toBe(closer);
+  await expect(main.getByPlaceholder("Ask something")).toHaveCount(0);
+  await main.getByRole("button", { name: "Zoom out" }).click();
+  expect(await view()).toBe(whole);
+  // The buttons hide no place on a phone
+  await page.setViewportSize({ width: 390, height: 664 });
+  for (const { name } of TOWN.filter((p) => p.project !== "school-corner")) await main.getByRole("button", { name, exact: true }).click();
 });
 
 test("every place stays on the map, however tall and narrow the window is", async ({ page }) => {

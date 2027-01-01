@@ -185,7 +185,7 @@ export const PUBLIC_PROJECTS: PublicProject[] = [
   },
   {
     id: "service",
-    name: "Better Public AI UK",
+    name: "Public AI UK",
     mission: "Make Public AI UK better, from what people say about it.",
     runBy: "the Public AI UK team",
     followers: 301,
@@ -270,7 +270,7 @@ export interface Change {
 export const FIRST_CHANGE: Change = {
   id: 1,
   title: "Say what the service is good at in the welcome",
-  by: "Better Public AI UK, a public project",
+  by: "Public AI UK, a public project",
   when: "Today, 09:12",
   lines: ["Welcome: “What do you need help with?” becomes “Ask about letters, local news or planning.”"],
   settings: { ...SETTINGS, welcome: "Ask about letters, local news or planning." },
