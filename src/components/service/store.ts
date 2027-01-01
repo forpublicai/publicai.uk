@@ -8,7 +8,7 @@ import {
   ROLES, type Change, type Person, type PublicProject, type Release, type Role, type Settings,
 } from "@/lib/service-data";
 import { CONNECTIONS, forPlace } from "@/lib/connection-data";
-import { STORIES, type Step, type Story } from "@/lib/story-data";
+import { HALINA, STORIES, type Step, type Story } from "@/lib/story-data";
 import { ADMIN_INBOX, ADMIN_PROJECTS, RESIDENT_INBOX, RESIDENT_PROJECTS, type InboxItem, type Project } from "@/lib/project-data";
 
 // The demo's whole state. It lives in this page's memory alone: nothing is sent or stored, and a
@@ -75,8 +75,6 @@ export interface Personal {
 }
 
 export interface State extends Personal {
-  /** The story being shown, if it is one, and how far it has got */
-  story: { id: string; beat: number } | null;
   role: Role;
   /** What belongs to each person. The one being shown is out of date here: theirs is in the state itself */
   others: Record<Role, Personal>;
@@ -105,6 +103,24 @@ export interface State extends Personal {
   team: typeof TEAM;
 }
 
+/** What one beat of a story adds to its chat */
+function beatMessages(story: Story, n: number): Message[] {
+  const beat = story.beats[n];
+  const before = story.beats[n - 1];
+  const said = beat.says ?? before?.next ?? "";
+  const id = `${story.id}-${n}`;
+  return [
+    { id: `${id}q`, from: "person", text: said, attached: beat.attached, lang: beat.lang, english: beat.english?.says ?? before?.english?.next, when: n === 0 ? beat.when : undefined },
+    { id, from: "service", text: beat.answer, sources: beat.sources, steps: beat.steps, next: beat.next, beat: n, lang: beat.lang, english: beat.english?.answer, when: n === 0 ? undefined : beat.when },
+  ];
+}
+
+/** A story as a chat, as far as one of its beats */
+const storyChat = (id: string, beat: number): Chat => {
+  const story = STORIES.find((s) => s.id === id)!;
+  return { id, title: story.title, messages: story.beats.slice(0, beat + 1).flatMap((_, n) => beatMessages(story, n)) };
+};
+
 const answered = (sample: Sample): Chat => ({
   id: sample.id,
   title: sample.label,
@@ -132,9 +148,10 @@ const NOBODY: Personal = {
 const RESIDENT: Personal = {
   ...NOBODY,
   welcomed: true,
-  connected: ["planning", "library", "bbc-news", "govuk", "post"],
+  connected: ["planning", "library", "surgery", "neighbours", "whats-on", "bbc-news", "govuk", "post"],
   memories: MEMORIES,
   chats: [
+    ...["mum", "true", "corner"].map((id) => storyChat(id, 0)),
     answered(samples.find((s) => s.id === "news-library")!),
     answered(samples.find((s) => s.id === "justice-debt")!),
     { ...answered(samples.find((s) => s.id === "planning-object")!), project: "mill-lane" },
@@ -159,7 +176,6 @@ const ADMIN: Personal = {
 
 export const START: State = {
   ...NOBODY,
-  story: null,
   role: "newcomer",
   others: { newcomer: NOBODY, resident: RESIDENT, admin: ADMIN },
   signedIn: false,
@@ -196,53 +212,69 @@ export function switchTo(role: Role, s: State): Partial<State> {
   return { ...s.others[role], others: { ...s.others, [s.role]: own(s) }, role, codeSent: false, fallback: null, arriving: null };
 }
 
-/** What one beat of a story adds to its chat */
-function beatMessages(story: Story, n: number): Message[] {
-  const beat = story.beats[n];
-  const before = story.beats[n - 1];
-  const said = beat.says ?? before?.next ?? "";
-  const id = `${story.id}-${n}`;
-  return [
-    { id: `${id}q`, from: "person", text: said, attached: beat.attached, lang: beat.lang, english: beat.english?.says ?? before?.english?.next, when: n === 0 ? beat.when : undefined },
-    { id, from: "service", text: beat.answer, sources: beat.sources, steps: beat.steps, next: beat.next, beat: n, lang: beat.lang, english: beat.english?.answer, when: n === 0 ? undefined : beat.when },
-  ];
-}
-
-/** The service as the person in a story has it, at the story's start */
-export function openStory(id: string): State {
-  const story = STORIES.find((s) => s.id === id)!;
-  return {
-    ...START,
-    ...NOBODY,
-    story: { id, beat: 0 },
-    role: "resident",
-    others: { ...START.others, newcomer: NOBODY },
-    people: { ...PEOPLE, resident: story.person },
-    signedIn: true,
-    welcomed: true,
-    connected: story.connected,
-    memories: story.memories,
-    chats: [{ id, title: story.title, messages: beatMessages(story, 0) }],
-    following: ["riverside-park", "library"],
-  };
-}
-
-/** Moves the story on, as if its button were the person's reply */
-export function nextBeat(s: State): Partial<State> {
-  const story = STORIES.find(({ id }) => id === s.story?.id);
-  const n = (s.story?.beat ?? 0) + 1;
+/** Moves a story's chat on, as if its button were the person's reply */
+export function nextBeat(s: State, chatId: string): Partial<State> {
+  const story = STORIES.find(({ id }) => id === chatId);
+  const n = (s.chats.find((c) => c.id === chatId)?.messages.findLast((m) => m.beat !== undefined)?.beat ?? 0) + 1;
   if (!story?.beats[n]) return {};
   const added = beatMessages(story, n);
   return {
-    story: { id: story.id, beat: n },
     fallback: null,
-    chats: s.chats.map((c) => (c.id === story.id ? { ...c, messages: [...c.messages, ...added] } : c)),
+    chats: s.chats.map((c) => (c.id === chatId ? { ...c, messages: [...c.messages, ...added] } : c)),
     arriving: added[1].id,
-    ...(story.beats[n].opensProject && story.project && { publicProjects: [story.project, ...s.publicProjects], following: [story.project.id, ...s.following] }),
+    ...(story.beats[n].opensProject && story.project && withStoryProject(s, story.project)),
   };
 }
 
+const withStoryProject = (s: State, project: PublicProject): Partial<State> => ({
+  publicProjects: [project, ...s.publicProjects.filter((p) => p.id !== project.id)],
+  following: [project.id, ...s.following.filter((id) => id !== project.id)],
+});
+
+/** The demo with someone in particular already signed in */
+export const startAs = (role: Role): State => ({ ...START, ...switchTo(role, START), signedIn: role !== "newcomer" });
+
+/** The resident part-way through the tour, with each story as far on as `beats` says, the newest first */
+export function residentAt(beats: [id: string, beat: number][], settled = false): State {
+  const s = startAs("resident");
+  const at: State = {
+    ...s,
+    connected: ["bins", "surgery", "library", "whats-on", "neighbours", "post"],
+    projects: settled ? s.projects : [],
+    inbox: settled ? s.inbox : [],
+    chats: [...beats.map(([id, n]) => storyChat(id, n)), ...(settled ? s.chats.filter((c) => !STORIES.some(({ id }) => id === c.id)) : [])],
+    following: ["riverside-park", "library"],
+  };
+  const project = STORIES.find(({ id }) => id === "corner")!.project!;
+  return beats.some(([id, n]) => id === "corner" && n > 0) ? { ...at, ...withStoryProject(at, project) } : at;
+}
+
+/** The resident before they have joined */
+export const joining = (): State => ({ ...START, people: { ...PEOPLE, newcomer: PEOPLE.resident } });
+
+/** The neighbour the school wrote to */
+export const halinaAt = (beat: number): State => {
+  const s = startAs("resident");
+  return { ...s, people: { ...PEOPLE, resident: HALINA.person }, memories: HALINA.memories, connected: [], projects: [], inbox: [], chats: [storyChat("letter", beat)], following: ["library"] };
+};
+
+/** Publishes a change as a new release */
+export const release = (s: State, title: string, settings: Settings, changeId?: number): Partial<State> => ({
+  settings,
+  changes: s.changes.filter((c) => c.id !== changeId),
+  releases: [{ number: s.releases[0].number + 1, title, by: s.people[s.role].name, when: "Just now", settings }, ...s.releases],
+});
+
+/** What the tour is showing in the window, which the person hasn't done themselves */
+export interface Shown {
+  /** In the box for a question */
+  typed?: string;
+  /** Where the first visit has got to */
+  welcome?: { step: number; household: string[]; chosen: string[] };
+}
+
 export interface Service {
+  shown?: Shown;
   state: State;
   update: (change: (state: State) => Partial<State>) => void;
 }

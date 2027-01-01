@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ACCENTS, ACCESS, MODELS, TEAM_ROLES, USE, type Change, type Settings } from "@/lib/service-data";
 import { CONNECTIONS, KINDS } from "@/lib/connection-data";
-import { everyone, newId, useService, withPerson } from "./store";
+import { everyone, newId, release as publish, useService, withPerson } from "./store";
 import { FIELD, Field, FOCUS, GHOST, LIST, Page, PRIMARY, Section, Switch } from "./ui";
 
 const TABS = [
@@ -112,13 +112,8 @@ function Changes() {
   const { state, update } = useService();
   const [news, setNews] = useState("");
   const release = (title: string, settings: Settings, changeId?: number) => {
-    const number = state.releases[0].number + 1;
-    update((s) => ({
-      settings,
-      changes: s.changes.filter((c) => c.id !== changeId),
-      releases: [{ number, title, by: s.people[s.role].name, when: "Just now", settings }, ...s.releases],
-    }));
-    setNews(`Release ${number} is live.`);
+    update((s) => publish(s, title, settings, changeId));
+    setNews(`Release ${state.releases[0].number + 1} is live.`);
   };
   /** Only what the change itself altered, so that approving one doesn't undo another */
   const applied = (change: Change) => {

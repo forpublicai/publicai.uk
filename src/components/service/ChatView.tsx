@@ -39,7 +39,10 @@ export function ask({ update }: Service, text: string, to: { chat?: string; publ
 }
 
 export function Composer({ label, onSend }: { label: string; onSend: (text: string) => void }) {
+  const { shown } = useService();
   const [text, setText] = useState("");
+  // What the tour types stays in the box when someone takes over from it
+  if (shown?.typed !== undefined && shown.typed !== text) setText(shown.typed);
   const send = () => {
     if (!text.trim()) return;
     onSend(text.trim());
@@ -217,9 +220,10 @@ export function ChatView({ chat }: { chat: Chat }) {
   const queued = state.queue.filter((q) => q.chat === chat.id);
   const next = queued[0];
   // In a story, the one reply that leads on
-  const onward = chat.id === state.story?.id ? chat.messages.find((m) => m.beat === state.story?.beat && m.next) : undefined;
+  const beat = chat.messages.findLast((m) => m.beat !== undefined);
+  const onward = beat?.next ? beat : undefined;
 
-  // The newest question stays at the top, with its answer under it
+  // The newest question stays at the top, with its answer under it. There is room for it while the answer arrives
   useEffect(() => {
     // By hand, as scrollIntoView would move the whole page too
     const [list, question] = [end.current, end.current?.querySelector("[data-last-question]")];
@@ -244,7 +248,7 @@ export function ChatView({ chat }: { chat: Chat }) {
       </div>
       {isOpen && <ChatOptions chat={chat} onDone={() => setOpen(false)} />}
       <div className="flex-1 overflow-y-auto" ref={end}>
-        <div role="log" aria-label="Conversation" className="mx-auto max-w-2xl space-y-6 px-5 py-8">
+        <div role="log" aria-label="Conversation" className={`mx-auto max-w-2xl space-y-6 px-5 pt-8 ${isBusy ? "pb-[80dvh]" : "pb-8"}`}>
           {about && <p className="text-sm text-stone-600">What you say here shows on the project&apos;s page for everyone, without your name.</p>}
           {chat.messages.map((m, i) =>
             m.from === "person" ? (
@@ -274,7 +278,7 @@ export function ChatView({ chat }: { chat: Chat }) {
         ))}
         {onward && (
           <div className="flex justify-end pt-2">
-            <button type="button" lang={onward.lang} disabled={isBusy} onClick={() => update(nextBeat)} className={PRIMARY}>{onward.next}</button>
+            <button type="button" lang={onward.lang} disabled={isBusy} onClick={() => update((s) => nextBeat(s, chat.id))} className={PRIMARY}>{onward.next}</button>
           </div>
         )}
         {/* On a phone, the reply that leads on takes its place */}
