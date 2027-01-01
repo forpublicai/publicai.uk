@@ -42,7 +42,7 @@ export const NAMES: [name: string, ...Spot][] = [
 /** What makes it this town and no other. The last of each says if it waits for a map with room for it */
 export const SIGHTS: [name: string, ...Spot, isWideOnly?: boolean][] = [
   ["River Dawdle", 268, 112], ["Gravy Lane", 306, 332], ["Wonky Bridge", 86, 92, true], ["Duck Parliament", 456, 203, true],
-  ["The Nervous Badger", 377, 382, true], ["Giant marrow allotments", 74, 362, true], ["Café, any day now", 436, 300, true],
+  ["The Nervous Badger", 377, 382, true], ["Giant marrows", 74, 362, true], ["Café, any day now", 436, 300, true],
 ];
 /** The bridge's two sides. They don't quite agree */
 export const BRIDGE = "M133 82L135 114M153 79L149 111";
