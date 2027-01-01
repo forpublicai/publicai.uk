@@ -766,6 +766,8 @@ test("a shared conversation isn't shown, and the bar says why", async ({ page })
   })!;
   await page.goto(link);
   await expect(bar(page)).toContainText("a shared conversation, which can't be opened in this demo");
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect(page.getByRole("status").filter({ hasText: "a shared conversation" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("A forged answer")).toHaveCount(0);
 });
 
@@ -826,7 +828,13 @@ test("on a phone the demo has the whole screen, says why when asked, and gives t
   expect(await isCovered()).toEqual([true, true]);
   const at = await page.evaluate(() => window.scrollY);
   expect(at).toBeGreaterThan(300);
+  // On its side the phone is wide enough for the demo to sit in the page, where it is still in view
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(service(page)).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 664 });
+  expect(await size()).toEqual([0, 0, 390, 664]);
   await page.getByRole("button", { name: "Close the demo" }).click();
+  await expect(page.locator("main a[href='#watch-true']")).toBeFocused();
   expect(await isCovered()).toEqual([false, false]);
   await expect(page.getByRole("button", { name: "Watch the demo" })).toBeAttached();
   expect(await page.evaluate(() => window.scrollY)).toBe(at);

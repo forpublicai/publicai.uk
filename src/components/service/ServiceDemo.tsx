@@ -30,6 +30,8 @@ const VIEWS: { role: Role; label: string; chapter: Chapter; place: string; intro
 ];
 
 const never = () => () => {};
+const useSharedLink = () => useSyncExternalStore(never, () => packedInAddress(window.location) !== null, () => false);
+const NO_SHARED_CHAT = "Your link holds a shared conversation, which can't be opened in this demo.";
 
 interface Used {
   name: string;
@@ -43,7 +45,7 @@ function Explainer({ state, playing, isPoster, isAsked: isWhy, used }: { state: 
   const place = usePlace();
   const pressed = used.at.replace(/^#\//, "") === place.join("/") ? used.name : "";
   const person = VIEWS.find((v) => v.intro === used.intro && v.place === (place.join("/") || "home"));
-  const hasSharedLink = useSyncExternalStore(never, () => packedInAddress(window.location) !== null, () => false);
+  const hasSharedLink = useSharedLink();
   const isCode = !playing && state.codeSent && !state.signedIn;
   // It belongs to the chat it was said in, which is the newest, and gives way to what is pressed there
   const isAsked = place[0] === "chat" && place[1] === state.chats[0]?.id;
@@ -67,7 +69,7 @@ function Explainer({ state, playing, isPoster, isAsked: isWhy, used }: { state: 
         ) : isCode ? (
           <>No {state.way === "phone" ? "text" : "email"} was sent. The code is <strong>{SIGN_IN_CODE}</strong>. Press it in the box to fill it in.</>
         ) : hasSharedLink ? (
-          <>Your link holds a shared conversation, which can&apos;t be opened in this demo.</>
+          NO_SHARED_CHAT
         ) : person ? (
           <span className="flex items-start gap-3"><Face name={person.label} photo={PEOPLE[person.role].photo} size="small" /><span>{person.intro}{person.role === "resident" && <> Click anything<span className="max-md:hidden">, and this space says why it works the way it does.</span><span className="md:hidden">, and press &ldquo;Why?&rdquo; to see why it works the way it does.</span></>}</span></span>
         ) : (
@@ -80,9 +82,12 @@ function Explainer({ state, playing, isPoster, isAsked: isWhy, used }: { state: 
 
 /** What this is, before anything else. Over the window on a large screen, and above it on a phone. The tour plays without sound until someone chooses. */
 function Poster({ isWide, onWatch, onLook }: { isWide: boolean; onWatch: () => void; onLook: () => void }) {
+  const hasSharedLink = useSharedLink();
   return (
     <div className="flex items-center justify-center md:absolute md:inset-0 md:z-30 md:overflow-hidden">
       <div onClick={(e) => e.stopPropagation()} className={`flex shrink-0 flex-col items-center justify-center gap-3 px-6 pb-7 pt-6 text-center max-md:w-full md:rounded-full md:bg-white/80 md:px-8 md:py-0 md:shadow-[0_0_4rem_rgb(28_25_23/0.28)] md:backdrop-blur-md ${isWide ? "md:size-[26rem]" : "md:size-[21.5rem]"}`}>
+        {/* On a large screen this is under the window */}
+        {hasSharedLink && <p role="status" className="text-[0.9375rem] leading-snug text-stone-800 md:hidden">{NO_SHARED_CHAT}</p>}
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">A demo</p>
         <h2 className={`font-serif text-[1.75rem] font-semibold leading-tight text-balance text-stone-900 ${isWide ? "" : "md:text-2xl"}`}>What if the UK had its own public AI?</h2>
         <p className="max-w-xs text-base leading-snug text-balance text-stone-800">Helen&apos;s mum comes home from hospital tomorrow. See how it helps, in four minutes, with sound.</p>
@@ -322,16 +327,28 @@ export function ServiceDemo() {
     const phone = window.matchMedia(PHONE);
     const place = section.current!.parentElement!;
     const others = [...place.parentElement!.children].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== place);
+    const opener = document.activeElement;
+    // Where the page was, to go back to
+    let at: number | null = null;
     const cover = (isCovered: boolean) => {
+      if (isCovered) at ??= window.scrollY;
       document.documentElement.style.overflow = isCovered ? "hidden" : "";
       for (const e of others) e.inert = isCovered;
     };
-    const fit = () => cover(phone.matches);
+    const fit = () => {
+      cover(phone.matches);
+      // Turned on its side, a phone can be wide enough for the demo to go back to its place in the page
+      if (!phone.matches && at !== null) section.current?.scrollIntoView({ block: "start" });
+    };
     fit();
     phone.addEventListener("change", fit);
     return () => {
       phone.removeEventListener("change", fit);
       cover(false);
+      if (phone.matches && at !== null) window.scrollTo(0, at);
+      // To the link that opened it, or else to the opening's own button
+      const last = opener instanceof HTMLAnchorElement && opener.isConnected ? opener : place.querySelector("button");
+      last?.focus({ preventScroll: true });
     };
   }, [isPoster]);
 
@@ -343,7 +360,6 @@ export function ServiceDemo() {
     tour.current?.goTo(SCENES[OPENING].chapter);
     setPoster(true);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) tour.current?.preview();
-    requestAnimationFrame(() => section.current?.querySelector("button")?.focus({ preventScroll: true }));
   };
 
   const see = (role: Role) => {

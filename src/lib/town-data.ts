@@ -34,10 +34,10 @@ export const TREES: [...Spot, number][] = [
 /** Open ground at the edge of the town */
 export const GREENS = ["M-10 136C30 122 60 116 96 112L92 196C50 200 20 206 -10 210Z", "M-10 312C30 306 60 306 84 312L88 388C50 394 20 396 -10 398Z", "M590 92C610 84 630 76 650 68L650 220C630 226 612 226 600 222Z"];
 /** The buildings people go to, which stand out from the houses */
-export const LANDMARKS: Part[] = [[106, 192, 26, 18], [96, 312, 28, 20], [524, 146, 30, 22], [196, 226, 30, 18], [520, 392, 56, 9], [344, 228, 24, 16]];
+export const LANDMARKS: Part[] = [[106, 192, 26, 18], [96, 312, 28, 20], [524, 146, 30, 22], [190, 273, 32, 17], [520, 392, 56, 9], [344, 228, 24, 16]];
 /** Street names, where there is room for them */
 export const NAMES: [name: string, ...Spot][] = [
-  ["Mill Lane", 82, 248], ["High Street", 178, 38], ["Station Road", 528, 318], ["Station", 548, 380], ["School", 199, 214],
+  ["Mill Lane", 82, 248], ["High Street", 192, 22], ["Station Road", 528, 318], ["Station", 548, 380], ["School", 206, 300],
 ];
 /** Left, top, width and height of each block of houses */
 export const HOUSES: Part[] = [
